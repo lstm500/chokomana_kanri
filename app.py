@@ -420,13 +420,34 @@ $('#activeSupporter').onchange=e=>{actorId=e.target.value;const a=supporters.fin
 $('#stampMessage').oninput=()=>{stampRequest=crypto.randomUUID()};
 $('#sendTargetStamp').onclick=()=>perform($('#sendTargetStamp'),async()=>{if(!stampTarget||!actorId||!selectedStamp)throw Error('送信者とスタンプを選んでください。');const message=$('#stampMessage').value.trim();await api('encourage',{request_id:stampRequest,supporter_id:actorId,target_type:stampTarget.type,target_key:stampTarget.key,source_app:stampTarget.source,stamp_key:selectedStamp,show_id:stampTarget.showId,...(message?{message_text:message}:{})});$('#stampDialog').close();toast(message?'スタンプとメッセージを届けました。':'スタンプを届けました。');loadShowRequests();await loadEncouragement();renderHome();renderTodayPlan();if(statsData)renderStatistics()});
 async function loadTodayPlan(){const who=token;const r=await api('today_plan');if(token!==who)return;todayPlan=r.plan;renderTodayPlan()}
+function planMedals(item, medals, events, today) {
+  if (!item.done) return [];
+  const seen = new Set();
+  return medals.filter(medal => {
+    if (medal.source_app !== item.source_app || !medal.grade) return false;
+    const event = medal.attempt_id && events.find(e => e.kind === 'unit_completed' &&
+      e.source_app === medal.source_app && e.entity_id === medal.attempt_id);
+    const when = medal.finished_at || event?.created_at || medal.created_at;
+    if (!when || day(when) !== today) return false;
+    const unit = medal.menu_id || event?.menu_id;
+    const normalize = value => plain(value || '').normalize('NFKC').replace(/\s+/g, '');
+    const title = medal.category_label || (event?.body || '').replace(/\s+\d+\/\d+$/, '');
+    const matches = item.attempt_id && medal.attempt_id ? item.attempt_id === medal.attempt_id :
+      item.menu_id && unit ? item.menu_id === unit :
+      !!title && normalize(item.label || item.name) === normalize(title);
+    if (!matches || (medal.attempt_id && seen.has(medal.attempt_id))) return false;
+    seen.add(medal.attempt_id);
+    return true;
+  });
+}
 function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
   const payload=todayPlan?.payload;
+  const planDay=day(new Date());
   const minutes=ms=>Math.max(0,Math.round(ms/60000));
   $('#planSummary').textContent=payload&&Number.isFinite(payload.remaining_ms)?
     '学習済み '+minutes(payload.spent_ms)+'分 · 残りの目安 '+minutes(payload.remaining_ms)+'分':'';
   const excluded=new Set(payload?.selection_context?.excluded_sources||[]);
-  const items=(payload?.items||[]).filter(item=>!excluded.has(item.source_app));if(!items.length){h.append(textNode('p','本体で「きょうやること」を表示すると、ここから課題ごとに応援できます。','empty'));return}for(const item of items){const row=textNode('div','','plan-support-row'+(item.done?' is-completed':'')),body=textNode('div','','grow');body.append(textNode('strong',plain(item.label||item.name||item.menu_id)),textNode('small',(SUBJECTS[item.source_app]||item.source_app)+' · '+(item.done?'✓ 本日達成済み':(item.reason||'これから取り組む課題'))),stampBadges('plan',item.plan_item_id,item.source_app));row.append(body,stampButton('plan',item.plan_item_id,item.source_app,plain(item.label||item.menu_id)));h.append(row)}}
+  const items=(payload?.items||[]).filter(item=>!excluded.has(item.source_app));if(!items.length){h.append(textNode('p','本体で「きょうやること」を表示すると、ここから課題ごとに応援できます。','empty'));return}for(const item of items){const row=textNode('div','','plan-support-row'+(item.done?' is-completed':'')),body=textNode('div','','grow');body.append(textNode('strong',plain(item.label||item.name||item.menu_id)),textNode('small',(SUBJECTS[item.source_app]||item.source_app)+' · '+(item.done?'✓ 本日達成済み':(item.reason||'これから取り組む課題'))));for(const medal of planMedals(item,state?.medals||[],state?.events||[],planDay))body.append(timelineMedal(medal));body.append(stampBadges('plan',item.plan_item_id,item.source_app));row.append(body,stampButton('plan',item.plan_item_id,item.source_app,plain(item.label||item.menu_id)));h.append(row)}}
 const ANALYSIS_NAMES = {
   kotoba: '国語', soroban: 'そろばん', geometry: '図形', english: '英語',
   moji: 'ひらがな・カタカナ', reading: '読書', geography: '社会・地理',
