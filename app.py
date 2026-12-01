@@ -765,6 +765,7 @@ function renderPriority(host, units, kind) {
     body.append(textNode('strong', ANALYSIS_NAMES[unit.source_app] + ' · ' + unit.label),
       textNode('p', '直近5回の平均 ' + averageLabel(unit.moving[0], unit.moving[2], 5), 'fine'));
     actions.append(analysisButton(unit, kind, true));
+    if (review) actions.append(analysisButton(unit, 'required'));
     row.append(body, actions);
     rows.append(row);
     if (!review) continue;
