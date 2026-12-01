@@ -222,6 +222,9 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
   padding-bottom: 72px;
 }
 #managerScroll:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.stats .card { display: flex; flex-direction: column; }
+.stats .card > b { margin-top: auto; }
+
 @media (max-width: 700px) {
   .layout { display: flex; flex-direction: column; }
   .layout > aside { flex: 0 0 auto; }
