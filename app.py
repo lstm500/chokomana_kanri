@@ -279,9 +279,9 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
           <option value="attempts">学習回数が多い順</option><option value="last">最近の学習順</option>
         </select>
       </label>
-      <label>修了状態
+      <label>単元の状態
         <select id="statsGraduation">
-          <option value="">すべて</option><option value="open">未認定</option><option value="done">修了認定済み</option>
+          <option value="">すべて</option><option value="open">未認定</option><option value="done">修了認定済み</option><option value="required">必須単元のみ</option>
         </select>
       </label>
       <button type="button" id="statsRefresh" class="secondary">記録を更新</button>
@@ -295,7 +295,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <p class="fine">5回平均・15回平均は、同じ単元で完了した学習の正答率を1回ずつ同じ重みで平均します。回数が足りないときは、集計した回数を表示します。</p>
       <p class="fine">☆は直近5回の平均が直近15回の平均より10ポイント以上高い単元、×は直近5回の平均が70％未満の単元です。両方に当てはまる場合は×を表示します。</p>
       <p class="fine">正答率は自動採点された最初の回答で集計します。過去の記録は、保存済みの正解数と出題数を使います。</p>
-      <p class="fine">重点単元は「きょう やること」で優先します。修了認定すると重点を解除します。</p>
+      <p class="fine">重点単元は「きょうやること」で優先します。必須単元は毎日1回分を追加します。修了認定すると、その単元の重点・必須設定を解除します。</p>
     </details>
   </section>
 </section>
@@ -486,7 +486,7 @@ function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
   $('#planSummary').textContent=payload&&Number.isFinite(payload.remaining_ms)?
     '学習済み '+minutes(payload.spent_ms)+'分 · 残りの目安 '+minutes(payload.remaining_ms)+'分':'';
   const excluded=new Set(payload?.selection_context?.excluded_sources||[]);
-  const items=(payload?.items||[]).filter(item=>!excluded.has(item.source_app));if(!items.length){h.append(textNode('p','本体で「きょうやること」を表示すると、ここから課題ごとに応援できます。','empty'));return}for(const item of items){const row=textNode('div','','plan-support-row'+(item.done?' is-completed':'')),body=textNode('div','','grow');body.append(textNode('strong',plain(item.label||item.name||item.menu_id)),textNode('small',(SUBJECTS[item.source_app]||item.source_app)+' · '+(item.done?'✓ 本日達成済み':(item.reason||'これから取り組む課題'))));for(const medal of planMedals(item,state?.medals||[],state?.events||[],planDay))body.append(timelineMedal(medal));body.append(stampBadges('plan',item.plan_item_id,item.source_app));row.append(body,stampButton('plan',item.plan_item_id,item.source_app,plain(item.label||item.menu_id)));h.append(row)}}
+  const items=(payload?.items||[]).filter(item=>item.required||!excluded.has(item.source_app));if(!items.length){h.append(textNode('p','本体で「きょうやること」を表示すると、ここから課題ごとに応援できます。','empty'));return}for(const item of items){const row=textNode('div','','plan-support-row'+(item.done?' is-completed':'')),body=textNode('div','','grow');body.append(textNode('strong',plain(item.label||item.name||item.menu_id)),textNode('small',(SUBJECTS[item.source_app]||item.source_app)+' · '+(item.required?'必須 · ':'')+(item.done?'✓ 本日達成済み':(item.required?'本日の課題':item.reason||'これから取り組む課題'))));for(const medal of planMedals(item,state?.medals||[],state?.events||[],planDay))body.append(timelineMedal(medal));body.append(stampBadges('plan',item.plan_item_id,item.source_app));row.append(body,stampButton('plan',item.plan_item_id,item.source_app,plain(item.label||item.menu_id)));h.append(row)}}
 const ANALYSIS_NAMES = {
   kotoba: '国語', soroban: 'そろばん', geometry: '図形', english: '英語',
   moji: 'ひらがな・カタカナ', reading: '読書', geography: '社会・地理',
@@ -584,8 +584,9 @@ function syncAnalysisButtons() {
 }
 function analysisButton(unit, kind, priority = false) {
   const focus = kind === 'focus';
-  const active = focus ? unit.focused : unit.graduated;
-  const label = focus
+  const required = kind === 'required';
+  const active = required ? !!unit.required : focus ? unit.focused : unit.graduated;
+  const label = required ? (active ? '必須を解除' : '必須にする') : focus
     ? (priority ? (unit.graduated ? '修了済み' : active ? '重点設定済み' : '重点単元に設定')
       : active ? '設定中' : '重点にする')
     : active ? '修了済み' : '修了する';
@@ -593,9 +594,12 @@ function analysisButton(unit, kind, priority = false) {
   button.type = 'button';
   button.dataset.analysisAction = priority ? kind + '-priority' : kind;
   button.dataset.unit = analysisKey(unit);
-  button.dataset.blocked = String((focus && unit.graduated) || (priority && active));
-  button.setAttribute('aria-label', unit.label + 'の' +
-    (focus ? (active ? '重点を解除' : '重点単元に設定') : (active ? '修了認定を取り消す' : '修了認定する')));
+  const unavailable = required && !active && unit.can_require !== true;
+  button.dataset.blocked = String(((focus || required) && unit.graduated) || unavailable || (priority && active));
+  if (unavailable && !unit.graduated) button.title = 'この単元は「きょうやること」に連携されていません。';
+  if (required) button.setAttribute('aria-pressed', String(active));
+  button.setAttribute('aria-label', unit.label + 'の' + (required ? label :
+    focus ? (active ? '重点を解除' : '重点単元に設定') : (active ? '修了認定を取り消す' : '修了認定する')));
   button.onclick = () => changeAnalysisUnit(unit, kind, active, button);
   return button;
 }
@@ -613,13 +617,14 @@ async function changeAnalysisUnit(unit, kind, active, button) {
   $('#statsRefresh').disabled = true;
   syncAnalysisButtons();
   const focus = kind === 'focus';
+  const required = kind === 'required';
   const buttonLabel = button?.textContent;
   if (button) button.textContent = '保存中…';
   let refreshNeeded = false;
   try {
     const result = await api('analysis_set', {
       source_app: unit.source_app, menu_id: unit.menu_id, kind, enabled: !active,
-      base_version: (focus ? unit.focus_version : unit.graduation_version) ?? null,
+      base_version: (required ? unit.required_version : focus ? unit.focus_version : unit.graduation_version) ?? null,
     });
     if (analysis !== current) return;
     if (result.preference && typeof result.preference.graduated === 'boolean') {
@@ -628,7 +633,8 @@ async function changeAnalysisUnit(unit, kind, active, button) {
     } else {
       refreshNeeded = true;
     }
-    const message = focus ? (active ? '重点を解除しました。' : '重点単元に設定しました。')
+    const message = required ? (active ? '必須を解除しました。' : '必須単元に設定しました。')
+      : focus ? (active ? '重点を解除しました。' : '重点単元に設定しました。')
       : (active ? '修了認定を取り消しました。' : '修了認定しました。');
     toast(unit.label + (active ? 'の' : 'を') + message);
   } catch (e) {
@@ -807,7 +813,7 @@ function renderAnalysisTable() {
   const order = $('#statsSort').value;
   const graduation = $('#statsGraduation').value;
   const units = analysis.units.filter(unit => !source || unit.source_app === source);
-  const sorted = units.filter(unit => !graduation || unit.graduated === (graduation === 'done'));
+  const sorted = units.filter(unit => !graduation || (graduation === 'required' ? unit.required : unit.graduated === (graduation === 'done')));
   sorted.sort((a, b) => {
     const tie = compare(a.label, b.label) || compare(a.source_app, b.source_app) || compare(a.menu_id, b.menu_id);
     if (order === 'attempts') return b.attempts - a.attempts || tie;
@@ -819,7 +825,7 @@ function renderAnalysisTable() {
   });
 
   $('#statsCounts').textContent = units.length + '単元 · 重点 ' + units.filter(unit => unit.focused).length +
-    '単元 · 修了認定済み ' + units.filter(unit => unit.graduated).length + '単元';
+    '単元 · 必須 ' + units.filter(unit => unit.required).length + '単元 · 修了認定済み ' + units.filter(unit => unit.graduated).length + '単元';
   const host = $('#statsTable');
   const empty = $('#statsEmpty');
   empty.hidden = sorted.length > 0;
@@ -838,7 +844,7 @@ function renderAnalysisTable() {
       const header = textNode('div', '', 'unit-record-header');
       const title = textNode('h3', '', 'unit-record-title');
       const actions = textNode('div', '', 'unit-record-actions');
-      actions.append(analysisButton(unit, 'unit'), analysisButton(unit, 'focus'));
+      actions.append(analysisButton(unit, 'unit'), analysisButton(unit, 'focus'), analysisButton(unit, 'required'));
       header.append(title, actions);
 
       const [short, long, count, trend] = unit.moving;
@@ -1326,7 +1332,7 @@ async function loadTargets(more=false){const serial=++targetRequestSerial;const 
 function renderTargets(){const host=$('#targets');host.replaceChildren();if(!targets.length)host.append(textNode('div','対象の項目がありません。','empty'));
  for(const t of targets){const item=targetState[t.target_key],done=!!item?.record,row=textNode('div','','target'+(done?' done':'')),label=textNode('div',t.label,'grow');label.append(textNode('small',done?'修了認定済み':'未認定'));const b=textNode('button',done?'認定を解除':'修了にする',done?'text':'secondary');b.disabled=false;b.onclick=()=>{if(!unlocked()){pendingGraduation={source:t.source_app,key:t.target_key};$('#pinForm').scrollIntoView({block:'center',behavior:'smooth'});$('#pinForm input').focus();toast('修了認定には管理用PINを入力してください。');return}return perform(b,async()=>{try{await api('graduate',{source_app:t.source_app,target_key:t.target_key,base_version:item?.version??null,enabled:!done});analysis.loadedAt=0;toast(done?'修了認定を解除しました。':'修了として認定しました。');}finally{await loadTargets()}})};row.append(label,b);host.append(row)}}
 $('#subject').onchange=()=>loadTargets().catch(error);$('#targetType').onchange=()=>loadTargets().catch(error);let searchTimer;$('#targetSearch').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadTargets().catch(error),350)};$('#loadMore').onclick=()=>perform($('#loadMore'),()=>loadTargets(true));
-$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳':a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
+$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳':a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:a.action==='required'?(a.detail.enabled?'必須に設定：':'必須を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopRecording();else if(token)refresh().catch(error)});window.addEventListener('online',()=>{if(token)refresh().catch(error)});setInterval(() => {
   if (token && !document.hidden && ['home', 'talk', 'notifications'].includes(page)) {
     refresh(false).catch(() => { $('#syncTime').textContent = '接続を再確認中'; });
