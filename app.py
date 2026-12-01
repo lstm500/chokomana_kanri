@@ -248,26 +248,31 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div id="app" hidden>
 <section id="homePage"><div class="hero card"><div><span class="eyebrow">TODAY’S LEARNING</span><h2><span id="learner"></span> の学びを<br>そっと見守りましょう。</h2><p id="lastActivity">学習記録を確認しています。</p></div><div class="hero-symbol" aria-hidden="true">❧<span>小さな一歩を、大きな喜びに。</span></div></div><section id="showRequestsSection" class="card" aria-labelledby="showRequestsTitle">
 <h3 id="showRequestsTitle">「これ、みて！」</h3><p id="showStatus" class="fine" role="status"></p>
-<div id="showRequests"></div></section><div class="stats"><button type="button" id="openTodayRecords" class="card" aria-controls="notificationsPage"><span>きょうの単元完了</span><b id="completed">—<small>回</small></b></button><article class="card"><span>きょうの学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>きょう「これむずかしい」を押した回数</span><b id="difficultyPresses">—<small>回</small></b></button></div><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">むずかしいボタンのリスト <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section></section>
-<section id="statsPage" hidden aria-label="分析・管理">
-  <div id="analysisResults" hidden>
-    <section id="analysisReview" class="card" aria-label="要確認"></section>
-    <section id="analysisRecommended" class="card" aria-label="修了推奨"></section>
-  </div>
+<div id="showRequests"></div></section><div class="stats"><button type="button" id="openTodayRecords" class="card" aria-controls="notificationsPage"><span>きょうの単元完了</span><b id="completed">—<small>回</small></b></button><article class="card"><span>きょうの学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>きょう「これむずかしい」を押した回数</span><b id="difficultyPresses">—<small>回</small></b></button></div><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">むずかしいボタンのリスト <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section>
+  <div id="homePlanBalance">
   <details class="card" id="analysisBalance">
-    <summary>きょう やること</summary>
+    <summary>きょうやることの教科配分</summary>
     <div class="section-head">
       <h3>教科配分</h3>
       <button type="button" id="reloadPlanSettings" class="text">更新 ↻</button>
     </div>
-    <p class="muted">出題できる単元がない教科と、停止中の分類は自動出題から外れます。</p>
+    <p class="muted">学習時間の目安を％で指定し、分類ごとに自動出題を切り替えます。</p>
     <p id="planSettingsStatus" class="fine" role="status"></p>
     <form id="planBalanceForm" hidden>
       <div id="planBalanceFields" class="balance-fields"></div>
       <p id="planBalanceTotal" role="status"></p>
       <button id="savePlanBalance" class="primary">教科配分を保存</button>
     </form>
+    <p class="fine">0％の教科と、出題できる単元がない教科は自動出題の対象外です。単元がない教科の時間は、配分がある他の教科で調整します。</p>
   </details>
+  </div>
+</section>
+<section id="statsPage" hidden aria-label="分析・管理">
+  <div id="analysisResults" hidden>
+    <section id="analysisReview" class="card" aria-label="要確認"></section>
+    <section id="analysisRecommended" class="card" aria-label="修了推奨"></section>
+  </div>
+  <div id="analysisPlanBalance"></div>
   <section class="card" aria-labelledby="analysisTableTitle">
     <h2 id="analysisTableTitle">単元別の学習記録</h2>
     <div class="analysis-filters">
@@ -327,7 +332,7 @@ function error(e){$('#alert').textContent=e.message||String(e);$('#alert').hidde
 function clearError(){$('#alert').hidden=true}
 async function api(action,data={}){const requestToken=token;const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','X-CM-Session':token},body:JSON.stringify({action,...data}),cmAction:action,signal:AbortSignal.timeout(30000)});const result=await r.json();if(!r.ok){if(r.status===401&&action!=='login'&&token===requestToken){token='';localStorage.removeItem(STORE);showLogin()}throw new Error(result.error||'通信に失敗しました。')}return result}
 async function perform(button,fn){if(button.disabled)return;clearError();button.disabled=true;try{await fn()}catch(e){error(e)}finally{button.disabled=false}}
-function showLogin(){dashboardAt=0;homeExtrasAt=0;planLoaded=false;replyShow=null;reportedShows=null;renderVoiceMode();$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
+function showLogin(){dashboardAt=0;homeExtrasAt=0;planLoaded=false;planPinScroll=null;replyShow=null;reportedShows=null;renderVoiceMode();$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
 function showApp(){$('#loginPage').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;$('#logout').hidden=false;switchPage(page)}
 let recordTodayOnly = false;
 function switchPage(next, todayOnly = false) {
@@ -335,17 +340,23 @@ function switchPage(next, todayOnly = false) {
   const changed = page !== next;
   if (changed) {
     $('#managerScroll').scrollTop = 0;
-    if (page === 'settings' && next !== 'stats') analysis.returnFromPin = false;
+    if (page === 'settings') {
+      planPinScroll = null;
+      if (next !== 'stats') analysis.returnFromPin = false;
+    }
   }
   page = next;
   for (const name of ['home','stats','talk','notifications','settings']) $('#' + name + 'Page').hidden = name !== next;
   document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === next));
   $('#pageTitle').textContent = ({home:'きょうの学習',stats:'分析・管理',talk:'声とスタンプ',notifications:'単元学習記録',settings:'保護者の設定'})[next];
   if (!state) return;
-  if (next === 'stats') {
-    void loadStatistics();
-    if ($('#analysisBalance').open) void loadPlanSettings();
+  if (next === 'home' || next === 'stats') {
+    const editor = $('#analysisBalance');
+    const destination = next === 'home' ? $('#homePlanBalance') : $('#analysisPlanBalance');
+    if (editor.parentElement !== destination) destination.append(editor);
+    if (editor.open) void loadPlanSettings();
   }
+  if (next === 'stats') void loadStatistics();
   if (next === 'notifications') {
     recordTodayOnly = todayOnly;
     renderLearningRecords();
@@ -354,7 +365,7 @@ function switchPage(next, todayOnly = false) {
     if (!supporters.length) loadEncouragement().then(renderMyName).catch(error);
     renderPin();
     renderMyName();
-    if (!analysis.returnFromPin && !targets.length) loadTargets().catch(error);
+    if (!analysis.returnFromPin && planPinScroll === null && !targets.length) loadTargets().catch(error);
   }
   if (next === 'talk') {
     renderMessages();
@@ -888,14 +899,15 @@ $('#planRefresh').onclick = () => loadTodayPlan().catch(error);
 let installPrompt=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#installApp').disabled=false;$('#installNote').textContent='ホーム画面に追加して、アプリとして起動できます。'});$('#installApp').onclick=async()=>{if(installPrompt){await installPrompt.prompt();await installPrompt.userChoice;installPrompt=null}else toast('iPhone・iPad：Safariの共有メニューから「ホーム画面に追加」。Android・PC：ブラウザの「アプリをインストール」を選んでください。')};window.addEventListener('appinstalled',()=>{$('#installNote').textContent='インストールしました。ホーム画面から起動できます。'});
 
 const PLAN_GROUPS = {
-  japanese: ['国語', [['kotoba', 'ことば'], ['reading', '読書']]],
-  math: ['算数', [['soroban', 'そろばん'], ['geometry', '図形']]],
+  japanese: ['国語', [['kotoba', 'こくご・ことば'], ['reading', 'ほんのともだち']]],
+  math: ['算数', [['soroban', 'そろばん'], ['geometry', 'ずけいのアトリエ']]],
   science: ['理科', []],
-  social: ['社会', [['geography', '地理']]],
-  english: ['英語', [['english', '英語']]],
+  social: ['社会', [['geography', 'しゃかい・ちり']]],
+  english: ['英語', [['english', 'えいご・ジュニア']]],
 };
 const FOCUS_SOURCES = new Set(Object.values(PLAN_GROUPS).flatMap(([, sources]) => sources.map(([key]) => key)));
 let planLoaded = false;
+let planPinScroll = null;
 let planSettingsRequest = null;
 let replyShow = null;
 let reportedShows = null;
@@ -904,6 +916,8 @@ function redirectToPin() {
   if (page === 'stats') {
     analysis.returnFromPin = true;
     analysis.pinScroll = $('#managerScroll').scrollTop;
+  } else if (page === 'home') {
+    planPinScroll = $('#managerScroll').scrollTop;
   }
   switchPage('settings');
   $('#pinForm').scrollIntoView({block: 'center'});
@@ -917,9 +931,8 @@ function renderPlanBalanceTotal() {
   const total = inputs.reduce((sum, input) => sum + (Number(input.value) || 0), 0);
   const status = $('#planBalanceTotal');
   status.textContent = !valid ? '各教科に0〜100％の整数を入力してください。'
-    : total === 100 ? '合計 100％'
-    : total < 100 ? '合計 ' + total + '％ · あと' + (100 - total) + '％'
-    : '合計 ' + total + '％ · ' + (total - 100) + '％超過';
+    : '合計 ' + total + '％ / 100％ · ' +
+      (total === 100 ? '配分OK' : total < 100 ? 'あと' + (100 - total) + '％' : (total - 100) + '％超過');
   status.classList.toggle('low-rate', !valid || total !== 100);
   $('#savePlanBalance').disabled = !valid || total !== 100;
 }
@@ -942,7 +955,7 @@ function renderPlanSettings(settings, preserveDraft = false) {
     for (const [source, name] of sources) {
       const stopped = excluded.has(source);
       const line = textNode('div', '', 'balance-source');
-      const button = textNode('button', stopped ? '再開する' : '学習しない', 'secondary');
+      const button = textNode('button', stopped ? '再開する' : '学習しない', stopped ? 'primary' : 'secondary');
       button.type = 'button';
       button.setAttribute('aria-label', name + 'を' + (stopped ? '再開する' : '自動出題から外す'));
       button.onclick = () => {
@@ -956,7 +969,7 @@ function renderPlanSettings(settings, preserveDraft = false) {
           toast(stopped ? '自動出題を再開しました。' : '自動出題から外しました。');
         }).finally(() => planSettingsRequest = null);
       };
-      line.append(textNode('span', name + (stopped ? ' · 停止中' : '')), button);
+      line.append(textNode('span', name + (stopped ? ' · 自動出題を停止中' : '')), button);
       group.append(line);
     }
     host.append(group);
@@ -981,7 +994,7 @@ async function loadPlanSettings(force = false) {
 }
 
 $('#analysisBalance').ontoggle = () => {
-  if (token && state && $('#analysisBalance').open) void loadPlanSettings();
+  if (token && state && (page === 'home' || page === 'stats') && $('#analysisBalance').open) void loadPlanSettings();
 };
 $('#reloadPlanSettings').onclick = () => loadPlanSettings(true);
 $('#planBalanceForm').onsubmit = event => {
@@ -1313,6 +1326,10 @@ $('#pinForm').onsubmit = event => {
         analysis.returnFromPin = false;
         switchPage('stats');
         $('#managerScroll').scrollTop = analysis.pinScroll;
+      } else if (planPinScroll !== null && page === 'settings') {
+        const scrollTop = planPinScroll;
+        switchPage('home');
+        $('#managerScroll').scrollTop = scrollTop;
       } else if (pendingGraduation) {
         const { source, key } = pendingGraduation;
         pendingGraduation = null;
