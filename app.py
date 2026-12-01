@@ -1390,12 +1390,18 @@ if(token)refresh().catch(error);else showLogin();
   }
 
   const frame = window.frameElement;
+  const host = frame?.ownerDocument.location.hostname ||
+    new URL(document.referrer || window.location.href).hostname;
+  const cloudHost = /(^|\.)streamlit(?:\.app|app\.com)$/.test(host);
+  // Community Cloud places its app controls over the bottom-right of the host viewport.
+  const cloudBottomSpace = width => cloudHost && width <= 700 ? 56 : 0;
   if (frame) {
     const viewport = parent.visualViewport;
     const resizeToViewport = () => {
       const top = viewport?.offsetTop ?? 0;
       const bottom = top + (viewport?.height ?? frame.ownerDocument.documentElement.clientHeight);
-      sendHeight(bottom - Math.max(top, frame.getBoundingClientRect().top));
+      const rect = frame.getBoundingClientRect();
+      sendHeight(bottom - Math.max(top, rect.top) - cloudBottomSpace(rect.width));
     };
     parent.addEventListener('resize', resizeToViewport);
     viewport?.addEventListener('resize', resizeToViewport);
@@ -1406,7 +1412,7 @@ if(token)refresh().catch(error);else showLogin();
   }
 
   // The main panel also scrolls when an embedded host withholds its dimensions.
-  sendHeight(Math.min(680, screen.availHeight || 680));
+  sendHeight(Math.min(680, screen.availHeight || 680) - cloudBottomSpace(window.innerWidth));
 })();
 </script><script>try{if(typeof render==='function'){const original=render;render=function(...a){const r=original.apply(this,a);window.__cmUxDiagnosticsV2?.ready('render');return r}}}catch{}try{if(typeof bridge==='function'){const original=bridge;bridge=function(type,data){if(type==='streamlit:setComponentValue')window.__cmUxDiagnosticsV2?.sent(data?.value);return original.apply(this,arguments)}}}catch{}try{if(typeof post==='function'){const original=post;post=function(type,data){if(type==='streamlit:setComponentValue')window.__cmUxDiagnosticsV2?.sent(data?.value);return original.apply(this,arguments)}}}catch{}try{if(typeof valuePost==='function'){const original=valuePost;valuePost=function(type,data){if(type==='streamlit:setComponentValue')window.__cmUxDiagnosticsV2?.sent(data?.value);return original.apply(this,arguments)}}}catch{}</script></body></html>
 '''
