@@ -459,6 +459,14 @@ function medalsByAttempt(medals) {
   }
   return groups;
 }
+function estimateUnit(medal) {
+  if (medal?.source_app !== 'soroban') return null;
+  const parts = /^estimate-([0-3])-([0-3])$/.exec(medal.difficulty || '');
+  if (!parts) return null;
+  const op = ['足し算','引き算','掛け算','割り算'][parts[1]];
+  const level = ['初級','中級','上級','名人'][parts[2]];
+  return {id:'soroban:estimate:'+parts[1]+':'+parts[2], label:'ざっくり名人・'+op+'・'+level};
+}
 function planRewards(items, events, medals, results) {
   const rewards = new Map(items.map(item => [item, []]));
   const normalize = label => plain(label).normalize('NFKC').replace(/\s+\d+\s*\/\s*\d+\s*$/, '').replace(/\s+/g,'');
@@ -470,7 +478,7 @@ function planRewards(items, events, medals, results) {
     const candidates = items.filter(item => item.source_app === event.source_app);
     const result = results.find(r => r.source_app === event.source_app && r.attempt_id === event.entity_id);
     for (const medal of medals.get(key)) {
-      const menu = medal.menu_id || result?.menu_id || result?.payload?.menu_id || result?.payload?.original_result?.menu_id;
+      const menu = medal.menu_id || estimateUnit(medal)?.id || result?.menu_id || result?.payload?.menu_id || result?.payload?.original_result?.menu_id;
       let matches = menu ? candidates.filter(item => item.menu_id === menu) : [];
       if (!matches.length) {
         const labels = [medal.category_label, event.body].map(normalize).filter(Boolean);
@@ -1134,7 +1142,7 @@ function renderHome(){const today=day(new Date()),events=state.events.filter(e=>
  for (const event of finishedToday) {
    const row = textNode('article', '', 'event');
    const earned = earnedByAttempt.get(JSON.stringify([event.source_app, event.entity_id])) || [];
-   const title = plain(event.body || earned[0]?.category_label || '学習').replace(/\s+\d+\/\d+$/, '');
+   const title = plain(estimateUnit(earned[0])?.label || event.body || earned[0]?.category_label || '学習').replace(/\s+\d+\/\d+$/, '');
    const body = document.createElement('div');
    body.append(textNode('h3', (SUBJECTS[event.source_app] || '学習') + '・' + title + 'を完了'));
    row.append(textNode('time', time(event.created_at)), body);
