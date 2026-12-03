@@ -172,6 +172,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .timeline-medal[data-grade="gold"] { --medal-bg: #fff4ce; --medal-border: #d9ae4c; --medal-ink: #674700; }
 .timeline-medal[data-grade="silver"] { --medal-bg: #edf2f8; --medal-border: #a5b5c8; --medal-ink: #354c66; }
 .timeline-medal[data-grade="bronze"] { --medal-bg: #fbeadf; --medal-border: #d5a185; --medal-ink: #773d22; }
+.plan-medals { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
 .timeline-medal-icon { font-size: 20px; }
 .timeline-medal strong, .timeline-medal small { display: block; overflow-wrap: anywhere; }
 .timeline-medal strong { font-size: 13px; }
@@ -423,7 +424,63 @@ function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
   $('#planSummary').textContent=payload&&Number.isFinite(payload.remaining_ms)?
     '学習済み '+minutes(payload.spent_ms)+'分 · 残りの目安 '+minutes(payload.remaining_ms)+'分':'';
   const excluded=new Set(payload?.selection_context?.excluded_sources||[]);
-  const items=(payload?.items||[]).filter(item=>!excluded.has(item.source_app));if(!items.length){h.append(textNode('p','本体で「きょうやること」を表示すると、ここから課題ごとに応援できます。','empty'));return}for(const item of items){const row=textNode('div','','plan-support-row'+(item.done?' is-completed':'')),body=textNode('div','','grow');body.append(textNode('strong',plain(item.label||item.name||item.menu_id)),textNode('small',(SUBJECTS[item.source_app]||item.source_app)+' · '+(item.done?'✓ 本日達成済み':(item.reason||'これから取り組む課題'))),stampBadges('plan',item.plan_item_id,item.source_app));row.append(body,stampButton('plan',item.plan_item_id,item.source_app,plain(item.label||item.menu_id)));h.append(row)}}
+  const items = (payload?.items || []).filter(item => !excluded.has(item.source_app));
+  if (!items.length) {
+    h.append(textNode('p','本体で「きょうやること」を表示すると、ここから課題ごとに応援できます。','empty'));
+    return;
+  }
+  const today = day(new Date());
+  const medals = medalsByAttempt(state?.medals || []);
+  const completed = (state?.events || []).filter(e => e.kind === 'unit_completed' && day(e.created_at) === today);
+  const rewards = planRewards(items, completed, medals, state?.results || []);
+  for (const item of items) {
+    const row = textNode('div','','plan-support-row'+(item.done?' is-completed':''));
+    const body = textNode('div','','grow');
+    body.append(textNode('strong',plain(item.label||item.name||item.menu_id)),
+      textNode('small',(SUBJECTS[item.source_app]||item.source_app)+' · '+(item.done?'✓ 本日達成済み':(item.reason||'これから取り組む課題'))));
+    const earned = rewards.get(item);
+    if (earned.length) {
+      const badges = textNode('div','','plan-medals');
+      for (const medal of earned) badges.append(timelineMedal(medal));
+      body.append(badges);
+    }
+    body.append(stampBadges('plan',item.plan_item_id,item.source_app));
+    row.append(body,stampButton('plan',item.plan_item_id,item.source_app,plain(item.label||item.menu_id)));
+    h.append(row);
+  }
+}
+function medalsByAttempt(medals) {
+  const groups = new Map();
+  for (const medal of medals) {
+    if (!medal.attempt_id) continue;
+    const key = JSON.stringify([medal.source_app, medal.attempt_id]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(medal);
+  }
+  return groups;
+}
+function planRewards(items, events, medals, results) {
+  const rewards = new Map(items.map(item => [item, []]));
+  const normalize = label => plain(label).normalize('NFKC').replace(/\s+\d+\s*\/\s*\d+\s*$/, '').replace(/\s+/g,'');
+  const seen = new Set();
+  for (const event of events) {
+    const key = JSON.stringify([event.source_app, event.entity_id]);
+    if (seen.has(key) || !medals.has(key)) continue;
+    seen.add(key);
+    const candidates = items.filter(item => item.source_app === event.source_app);
+    const result = results.find(r => r.source_app === event.source_app && r.attempt_id === event.entity_id);
+    for (const medal of medals.get(key)) {
+      const menu = medal.menu_id || result?.menu_id || result?.payload?.menu_id || result?.payload?.original_result?.menu_id;
+      let matches = menu ? candidates.filter(item => item.menu_id === menu) : [];
+      if (!matches.length) {
+        const labels = [medal.category_label, event.body].map(normalize).filter(Boolean);
+        matches = candidates.filter(item => [item.label, item.name].some(label => labels.includes(normalize(label))));
+      }
+      if (matches.length === 1) rewards.get(matches[0]).push(medal);
+    }
+  }
+  return rewards;
+}
 const ANALYSIS_NAMES = {
   kotoba: '国語', soroban: 'そろばん', geometry: '図形', english: '英語',
   moji: 'ひらがな・カタカナ', reading: '読書', geography: '社会・地理',
@@ -1053,6 +1110,7 @@ async function refresh(manual = true) {
     if (first) await renderPush();
     if (page === 'home') {
       renderHome();
+      renderTodayPlan();
       if (manual || Date.now() - homeExtrasAt >= 60000) {
         homeExtrasAt = Date.now();
         void refreshDifficult();
@@ -1072,18 +1130,19 @@ function renderHome(){const today=day(new Date()),events=state.events.filter(e=>
  $('#completed').replaceChildren(document.createTextNode(events.filter(e=>e.kind==='unit_completed').length),textNode('small','回'));$('#started').replaceChildren(document.createTextNode(state.started_today??events.filter(e=>e.kind==='unit_started').length),textNode('small','回'));$('#voices').replaceChildren(document.createTextNode(messages.filter(e=>e.sender==='child'&&day(e.created_at)===today).length),textNode('small','件'));
  const latestDone=state.events.find(e=>e.kind==='unit_completed'&&day(e.created_at)===today);$('#lastActivity').textContent=latestDone?'最近の完了：'+time(latestDone.created_at)+' '+latestDone.title:'学習をやり遂げると、きょうのあしあとに表示します。';$('#syncTime').textContent=time(state.server_time)+' 更新';
  const host=$('#timeline');host.replaceChildren();const finishedToday=state.events.filter(e=>e.kind==='unit_completed'&&day(e.created_at)===today);if(!finishedToday.length)host.append(textNode('div','きょう完了した学習は、まだありません。','empty'));
+ const earnedByAttempt = medalsByAttempt(state.medals || []);
  for (const event of finishedToday) {
    const row = textNode('article', '', 'event');
-   const medal = state.medals?.find(item => item.attempt_id === event.entity_id && item.source_app === event.source_app);
-   const title = plain(event.body || medal?.category_label || '学習').replace(/\s+\d+\/\d+$/, '');
+   const earned = earnedByAttempt.get(JSON.stringify([event.source_app, event.entity_id])) || [];
+   const title = plain(event.body || earned[0]?.category_label || '学習').replace(/\s+\d+\/\d+$/, '');
    const body = document.createElement('div');
    body.append(textNode('h3', (SUBJECTS[event.source_app] || '学習') + '・' + title + 'を完了'));
    row.append(textNode('time', time(event.created_at)), body);
 
    if (event.entity_id) {
      const reward = textNode('div', '', 'event-reward');
-     if (medal) {
-       reward.append(timelineMedal(medal));
+     if (earned.length) {
+       for (const medal of earned) reward.append(timelineMedal(medal));
      } else {
        const result = state.results?.find(item => item.source_app === event.source_app &&
          item.attempt_id === event.entity_id)?.payload?.original_result;
