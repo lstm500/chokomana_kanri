@@ -1063,6 +1063,11 @@ function renderShowRequests(rows) {
     const body = textNode('div', '', 'grow');
     body.append(textNode('strong', label),
       textNode('small', (SUBJECTS[request.source_app] || '学習') + ' · ' + stampDate(request.created_at)));
+    if (request.medals?.length) {
+      const badges = textNode('div','','plan-medals');
+      for (const medal of request.medals) badges.append(timelineMedal(medal));
+      body.append(badges);
+    }
     const stamp = textNode('button', 'スタンプを返す', 'secondary');
     const confirm = textNode('button', '確認した', 'secondary');
     stamp.type = confirm.type = 'button';
