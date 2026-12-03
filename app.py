@@ -795,6 +795,7 @@ function renderPriority(host, units, kind) {
     row.append(body, actions);
     rows.append(row);
     if (!review) continue;
+    actions.append(analysisButton(unit, 'required'));
     const key = analysisKey(unit);
     const open = analysis.openKey === key;
     const toggle = textNode('button', open ? '詳細を閉じる' : '詳細を確認', 'secondary');
