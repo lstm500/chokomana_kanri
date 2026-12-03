@@ -305,7 +305,7 @@ for(let i=1;i<=100;i++){const o=document.createElement('option');o.value=i;o.tex
 function toast(text){$('#toast').textContent=text;$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)}
 function error(e){$('#alert').textContent=e.message||String(e);$('#alert').hidden=false}
 function clearError(){$('#alert').hidden=true}
-async function api(action,data={}){const requestToken=token;const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','X-CM-Session':token},body:JSON.stringify({action,...data}),cmAction:action,signal:AbortSignal.timeout(30000)});const result=await r.json();if(!r.ok){if(r.status===401&&action!=='login'&&token===requestToken){token='';localStorage.removeItem(STORE);showLogin()}throw new Error(result.error||'通信に失敗しました。')}return result}
+async function api(action,data={}){const requestToken=token;const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json','X-CM-Session':token},body:JSON.stringify({action,...data}),cmAction:action,signal:AbortSignal.timeout(30000)});const result=await r.json();if(!r.ok){if(r.status===401&&action!=='login'&&token===requestToken){token='';localStorage.removeItem(STORE);showLogin()}throw new Error(result.error||('通信に失敗しました（HTTP '+r.status+'）'))}return result}
 async function perform(button,fn){if(button.disabled)return;clearError();button.disabled=true;try{await fn()}catch(e){error(e)}finally{button.disabled=false}}
 function showLogin(){dashboardAt=0;homeExtrasAt=0;planLoaded=false;reportedShows=null;$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
 function showApp(){$('#loginPage').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;$('#logout').hidden=false;switchPage(page)}
@@ -551,23 +551,48 @@ async function loadStatistics(force = false) {
   const status = $('#statsStatus');
   $('#statsRefresh').disabled = true;
   status.textContent = '学習記録を集計しています…';
-  const request = api('analysis_management');
-  current.request = request;
+  const owner = token;
+  let finish;
+  current.request = new Promise(resolve => { finish = resolve; });
   syncAnalysisButtons();
+  let phase = '取得';
   try {
-    const result = await request;
-    if (analysis !== current || current.request !== request) return;
-    current.units = result.units;
-    current.unitRows = new WeakMap();
-    current.loadedAt = Date.now();
-    status.textContent = '';
-    renderStatistics();
+    const failed = [];
+    let loaded = 0;
+    for (const [source,name] of Object.entries(ANALYSIS_NAMES)) {
+      let result;
+      try {
+        result = await api('analysis_management',{source_app:source});
+      } catch (e) {
+        if (analysis !== current || owner !== token) return;
+        failed.push(name+'（'+e.message+'）');
+        if (e.message.includes('対応していない操作')) break;
+        continue;
+      }
+      if (analysis !== current || owner !== token) return;
+      if (!Array.isArray(result.units) || (result.source_app && result.source_app !== source))
+        throw new Error('集計結果の形式を確認できません。');
+      phase = '表示';
+      if (result.source_app) {
+        current.units = [...(current.units||[]).filter(unit=>unit.source_app!==source), ...result.units];
+      } else {
+        current.units = result.units;
+      }
+      renderStatistics();
+      loaded++;
+      if (!result.source_app) break;
+      phase = '取得';
+    }
+    if (analysis !== current || owner !== token) return;
+    current.loadedAt = loaded && !failed.length ? Date.now() : 0;
+    status.textContent = failed.length ? '学習記録の取得に失敗：'+failed.join('、') : '';
   } catch (e) {
-    if (analysis !== current || current.request !== request) return;
+    if (analysis !== current || owner !== token) return;
     current.loadedAt = 0;
-    status.textContent = '学習記録を読み込めませんでした。「記録を更新」で再試行してください。';
+    status.textContent = '学習記録の'+phase+'に失敗：'+e.message;
   } finally {
-    if (analysis === current && current.request === request) {
+    finish();
+    if (analysis === current) {
       current.request = null;
       $('#statsRefresh').disabled = current.saving;
       syncAnalysisButtons();
