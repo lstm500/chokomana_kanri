@@ -430,8 +430,12 @@ function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
     '学習済み '+minutes(payload.spent_ms)+'分 · 残りの目安 '+minutes(payload.remaining_ms)+'分':'';
   const excluded=new Set(payload?.selection_context?.excluded_sources||[]);
   const items = (payload?.items || []).filter(item => !excluded.has(item.source_app));
+  const review = payload?.soroban_review;
+  const context = payload?.selection_context;
+  if (review && !excluded.has('soroban') && context?.ready?.includes('soroban') && context?.balance?.math > 0)
+    h.append(sorobanReviewRow(review,todayPlan.study_date));
   if (!items.length) {
-    h.append(textNode('p','本体で「きょうやること」を表示すると、ここから課題ごとに応援できます。','empty'));
+    if (!h.childElementCount) h.append(textNode('p','本体で「きょうやること」を表示すると、ここから課題ごとに応援できます。','empty'));
     return;
   }
   const today = day(new Date());
@@ -453,6 +457,40 @@ function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
     row.append(body,stampButton('plan',item.plan_item_id,item.source_app,plain(item.label||item.menu_id)));
     h.append(row);
   }
+}
+function sorobanReviewRow(review, studyDate) {
+  const result = review.result;
+  const snap = review.snapshot;
+  const row = textNode('div','','plan-support-row'+(result?' is-completed':''));
+  const body = textNode('div','','grow');
+  const labels = /^soroban:estimate:([0-3]):([0-3])$/.exec(review.menu_id);
+  const unit = labels ? ['足し算','引き算','掛け算','割り算'][labels[1]]+'・'+['初級','中級','上級','名人'][labels[2]] : '';
+  body.append(textNode('strong','そろばん｜もういちど 1もん'));
+  body.append(textNode('small','ざっくり名人 '+unit+' · '+(review.stage==='similar'?'類題':'元の問題')+' · '+review.reason));
+  if (Array.isArray(snap?.terms)) {
+    const expression = terms => terms.join(' '+snap.op+' ');
+    const right = Array.isArray(snap.rightTerms) ? expression(snap.rightTerms) : snap.target;
+    const picked = review.original_choice==='left' ? '左' : '右';
+    const correct = review.original_choice==='left' ? '右' : '左';
+    const question = snap.bigger?'大きい方':'小さい方';
+    body.append(textNode('small',review.first_error_on+' の誤答 · '+question+' · '+expression(snap.terms)+' ／ '+right+' · 回答 '+picked+' · 正解 '+correct));
+  }
+  if (result) {
+    const picked = result.choice==='left'?'左':'右';
+    const correct = result.expected==='left'?'左':'右';
+    body.append(textNode('small',result.left+' ／ '+result.right+' · 回答 '+picked+' · 正解 '+correct));
+  }
+  let progress = '回答待ち';
+  if (result?.correct && review.stage==='similar') {
+    progress='定着を確認（元の問題と類題を自力で正解）';
+  } else if (result) {
+    const next = new Date(studyDate+'T00:00:00Z');
+    next.setUTCDate(next.getUTCDate()+(result.correct?7:3));
+    progress=(result.correct?'自力で正解 · 類題':'再復習 · 元の問題')+'の目安 '+next.toISOString().slice(0,10);
+  }
+  body.append(textNode('small',progress));
+  row.append(body);
+  return row;
 }
 function medalsByAttempt(medals) {
   const groups = new Map();
