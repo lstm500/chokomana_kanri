@@ -437,7 +437,7 @@ function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
   $('#planSummary').textContent=payload&&Number.isFinite(payload.remaining_ms)?
     '学習済み '+minutes(payload.spent_ms)+'分 · 残りの目安 '+minutes(payload.remaining_ms)+'分':'';
   const excluded=new Set(payload?.selection_context?.excluded_sources||[]);
-  const items = (payload?.items || []).filter(item => !excluded.has(item.source_app));
+  const items = (payload?.items || []).filter(item => item.required || !excluded.has(item.source_app));
   const review = payload?.soroban_review;
   const context = payload?.selection_context;
   if (review && !excluded.has('soroban') && context?.ready?.includes('soroban') && context?.balance?.math > 0)
@@ -454,7 +454,7 @@ function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
     const row = textNode('div','','plan-support-row'+(item.done?' is-completed':''));
     const body = textNode('div','','grow');
     body.append(textNode('strong',plain(item.label||item.name||item.menu_id)),
-      textNode('small',(SUBJECTS[item.source_app]||item.source_app)+' · '+(item.done?'✓ 本日達成済み':(item.reason||'これから取り組む課題'))));
+      textNode('small',(item.required?'【必須】':'')+(SUBJECTS[item.source_app]||item.source_app)+' · '+(item.done?'✓ 本日達成済み':(item.reason||'これから取り組む課題'))));
     const earned = rewards.get(item);
     if (earned.length) {
       const badges = textNode('div','','plan-medals');
