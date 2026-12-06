@@ -1,10 +1,10 @@
-"""そろばん ミスの傾向 週次PDFレポート。
+"""そろばん ミスの傾向 週次PDFレポート（A4・2ページ）。
 
 使い方:
     python3 tools/soroban_weekly_report.py report.json out.pdf
 
 report.json は Supabase の
-    select public.cm_soroban_weekly_report_v1('<profile_id>');
+    select public.cm_soroban_weekly_report_v2('<profile_id>');
 の結果（jsonb）をそのまま保存したもの。
 """
 import json
@@ -18,14 +18,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
 from reportlab.lib import colors  # noqa: E402
-from reportlab.lib.enums import TA_LEFT  # noqa: E402
 from reportlab.lib.pagesizes import A4  # noqa: E402
 from reportlab.lib.styles import ParagraphStyle  # noqa: E402
 from reportlab.lib.units import mm  # noqa: E402
 from reportlab.pdfbase import pdfmetrics  # noqa: E402
 from reportlab.pdfbase.ttfonts import TTFont  # noqa: E402
 from reportlab.platypus import (  # noqa: E402
-    Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
 FONT_CANDIDATES = [
@@ -42,22 +41,64 @@ plt.rcParams["font.family"] = font_manager.FontProperties(fname=FONT_PATH).get_n
 
 GREEN = colors.HexColor("#247968")
 LIGHT = colors.HexColor("#eaf4f1")
+ACCENT = colors.HexColor("#c2571a")
+ACCENT_BG = colors.HexColor("#fdf1e9")
 GRAY = colors.HexColor("#6b7a75")
 LINE = colors.HexColor("#d5e0dc")
+WIDTH = 170 * mm
+
+# ミスを「どの力のつまずきか」でまとめた分類（DB側の group と対応）
+GROUPS = {
+    "input": {
+        "name": "数の入れ方（数の飛ばし・入れ忘れ・2回入れ）",
+        "short": "数の入れ方",
+        "what": "計算そのものより、「いまどの数を入れているか」を保つところでつまずいています。"
+                "問題の数を読み取ってそろばんに置く途中で、数や位が抜けたり重なったりしています。",
+        "tips": ["1つ入れたら、指やえんぴつで次の数をおさえてから入れる",
+                 "数を声に出して読んでから入れる（例：「はちじゅうよん」）"],
+    },
+    "carry": {
+        "name": "くり上がり・くり下がり",
+        "short": "くり上がり・下がり",
+        "what": "答えがちょうど10（100）ずれています。となりの位に1を入れる・取るのを忘れている（または入れすぎている）可能性があります。",
+        "tips": ["＋9・＋8・＋7など、くり上がる足し算だけを短く練習する",
+                 "くり上がったら「ひとつ上がる」と小さく声に出す"],
+    },
+    "bead": {
+        "name": "珠の動かし方（5の珠・1の珠）",
+        "short": "珠の動かし方",
+        "what": "答えが1や5ずれています。5の珠の入れ方・はらい方や、1の珠の数を取り違えている可能性があります。",
+        "tips": ["1けたで5のあわせ・わけ（＋4＝＋5−1 など）を練習する",
+                 "入れたあとに珠の形を目で確かめてから次へ進む"],
+    },
+    "focus": {
+        "name": "答えの書き方・集中",
+        "short": "答えの書き方・集中",
+        "what": "計算以外のところ（答えの書き間違い、途中の答えを書いた、極端な答え）でミスしています。",
+        "tips": ["答えを入れる前に、声に出して読んで確かめる",
+                 "疲れていないか見て、1回の問題数を減らす"],
+    },
+    "unknown": {
+        "name": "特定しにくいずれ（位の数字が違う など）",
+        "short": "特定しにくい",
+        "what": "答えのずれ方だけでは原因を絞りきれないミスです。",
+        "tips": [],
+    },
+}
 
 PLACE = ["一の位", "十の位", "百の位", "千の位", "万の位"]
 NAMES = {
     "term_skipped": "数を1つまるごと飛ばした",
     "term_doubled": "同じ数を2回入れた",
     "sign_reversed": "足すと引くを逆にした",
-    "one_bead": "1の珠を1つ多く・少なく入れた（答えが1ずれた）",
+    "one_bead": "1の珠を1つ多く・少なく入れた",
     "digits_swapped": "答えの数字の順番が入れかわった",
     "digit_extra": "答えを書くとき数字が1つ多く入った",
     "partial_sum": "途中までの答えを書いた",
     "answer_is_term": "問題の数をそのまま答えた",
     "input_noise": "答えの入力ミス（数字が多すぎる）",
-    "far_off": "答えが大きく外れた（途中でやめた・入力ミスなど）",
-    "other": "ミスが重なったなど（分類できない）",
+    "far_off": "答えが大きく外れた",
+    "other": "分類できない",
 }
 
 
@@ -77,9 +118,9 @@ def label(key):
     if t == "digit_dropped":
         return "答えを書くとき数字が1つ抜けた"
     if t == "carry":
-        return f"くり上がり・くり下がりのミス（答えが{10 ** int(p):,}ずれた）"
+        return f"くり上がり・くり下がり（{10 ** int(p):,}ずれ）"
     if t == "five_bead":
-        return f"5の珠のミス（答えが{5 * 10 ** int(p):,}ずれた）"
+        return f"5の珠のミス（{5 * 10 ** int(p):,}ずれ）"
     return NAMES.get(t, t)
 
 
@@ -87,25 +128,25 @@ def reason(r):
     t = r.get("type")
     if t == "combo":
         parts = [reason(x).removesuffix("可能性").removesuffix("の") for x in r.get("parts", [])]
-        return "2つのミスが重なった可能性：" + "＋".join(parts)
+        return "2つ重なった可能性：" + "＋".join(parts)
     if t == "place_missed":
         return f"{r['term']}の{int(r['value']):,}（{place(r['place'])}）が抜けた可能性"
     if t == "place_doubled":
         return f"{r['term']}の{int(r['value']):,}（{place(r['place'])}）を2回入れた可能性"
     if t == "term_skipped":
-        return f"{r['index']}つ目の{r['term']}をまるごと飛ばした可能性"
+        return f"{r['index']}つ目の{r['term']}を飛ばした可能性"
     if t == "term_doubled":
         return f"{r['index']}つ目の{r['term']}を2回入れた可能性"
     if t == "sign_reversed":
         return f"{r['term']}を足すと引くを逆にした可能性"
     if t == "carry":
-        return f"{place(r['place'])}へのくり上がり・くり下がりを忘れた（または入れすぎた）可能性"
+        return f"{place(r['place'])}へのくり上がり・くり下がりの可能性"
     if t == "five_bead":
-        return f"{place(r['place'])}の5の珠を入れ忘れた（または入れすぎた）可能性"
+        return f"{place(r['place'])}の5の珠の可能性"
     if t == "one_bead":
-        return "一の位の1の珠を1つ多く・少なく入れた可能性"
+        return "一の位の1の珠の数ちがいの可能性"
     if t == "digits_swapped":
-        return "答えを書くときに数字の順番が入れかわった可能性"
+        return "答えの数字の順番が入れかわった可能性"
     if t == "place_only":
         return f"{place(r['place'])}の数字だけが違う"
     if t == "digit_dropped":
@@ -117,10 +158,10 @@ def reason(r):
     if t == "answer_is_term":
         return f"{r['index']}つ目の数（{r['term']}）をそのまま答えた可能性"
     if t == "input_noise":
-        return "数字を入れすぎた（入力ミス）可能性"
+        return "数字を入れすぎた可能性"
     if t == "far_off":
-        return "答えが大きく外れている（途中でやめた・入力ミスなど）"
-    return "ミスが重なったなどで、分類できない"
+        return "答えが大きく外れている"
+    return "分類できない"
 
 
 def formula(e):
@@ -132,64 +173,74 @@ def formula(e):
     return "".join(out) + "＝" + str(int(e["answer"]))
 
 
-def pct(errors, responses):
-    return f"{errors / responses * 100:.1f}%" if responses else "－"
+def pct(n, d):
+    return f"{n / d * 100:.1f}%" if d else "－"
+
+
+def share(n, d):
+    return round(n / d * 100) if d else 0
 
 
 def md(s):
-    return s[5:].replace("-", "/").lstrip("0").replace("/0", "/")
+    m, d = s[5:].split("-")
+    return f"{int(m)}/{int(d)}"
 
 
 S = {
     "title": ParagraphStyle("title", fontName="JP", fontSize=19, leading=25, textColor=GREEN),
-    "sub": ParagraphStyle("sub", fontName="JP", fontSize=9.5, leading=13, textColor=GRAY),
-    "h1": ParagraphStyle("h1", fontName="JP", fontSize=13.5, leading=19, textColor=GREEN, spaceBefore=8, spaceAfter=4, keepWithNext=1),
-    "h2": ParagraphStyle("h2", fontName="JP", fontSize=11, leading=15, spaceBefore=6, spaceAfter=3, keepWithNext=1),
-    "body": ParagraphStyle("body", fontName="JP", fontSize=10, leading=15, alignment=TA_LEFT),
-    "cell": ParagraphStyle("cell", fontName="JP", fontSize=9, leading=12.5),
-    "note": ParagraphStyle("note", fontName="JP", fontSize=8.5, leading=12.5, textColor=GRAY),
+    "sub": ParagraphStyle("sub", fontName="JP", fontSize=9, leading=13, textColor=GRAY),
+    "h1": ParagraphStyle("h1", fontName="JP", fontSize=13, leading=18, textColor=GREEN, spaceBefore=7, spaceAfter=4,
+                         keepWithNext=1),
+    "h2": ParagraphStyle("h2", fontName="JP", fontSize=10.5, leading=14, spaceAfter=2),
+    "body": ParagraphStyle("body", fontName="JP", fontSize=10, leading=15),
+    "big": ParagraphStyle("big", fontName="JP", fontSize=14.5, leading=20, textColor=ACCENT),
+    "cell": ParagraphStyle("cell", fontName="JP", fontSize=8.8, leading=12),
+    "note": ParagraphStyle("note", fontName="JP", fontSize=8, leading=11.5, textColor=GRAY),
 }
 
 
-def table(rows, widths, head=True, number_cols=()):
-    data = [[c if not isinstance(c, str) else Paragraph(c, S["cell"]) for c in r] for r in rows]
-    t = Table(data, colWidths=widths, repeatRows=1 if head else 0)
-    style = [
-        ("FONTNAME", (0, 0), (-1, -1), "JP"),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
-        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
-    ]
-    if head:
-        style += [("BACKGROUND", (0, 0), (-1, 0), LIGHT), ("LINEBELOW", (0, 0), (-1, 0), 0.8, GREEN)]
+def boxed(flowables, bg=LIGHT, border=GREEN, pad=9):
+    t = Table([[flowables]], colWidths=[WIDTH])
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), bg), ("BOX", (0, 0), (-1, -1), 0.9, border),
+                           ("LEFTPADDING", (0, 0), (-1, -1), pad), ("RIGHTPADDING", (0, 0), (-1, -1), pad),
+                           ("TOPPADDING", (0, 0), (-1, -1), pad - 1), ("BOTTOMPADDING", (0, 0), (-1, -1), pad - 1)]))
+    return t
+
+
+def table(rows, widths, number_cols=()):
+    data = [[Paragraph(c, S["cell"]) if isinstance(c, str) else c for c in r] for r in rows]
+    t = Table(data, colWidths=widths, repeatRows=1)
+    style = [("FONTNAME", (0, 0), (-1, -1), "JP"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+             ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 3),
+             ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("BACKGROUND", (0, 0), (-1, 0), LIGHT),
+             ("LINEBELOW", (0, 0), (-1, 0), 0.8, GREEN)]
     for c in number_cols:
         style.append(("ALIGN", (c, 0), (c, -1), "RIGHT"))
     t.setStyle(TableStyle(style))
     return t
 
 
-def chart(types, path):
-    top = [t for t in types if t["this"] or t["prev"]][:8][::-1]
-    if not top:
-        return None
-    fig, ax = plt.subplots(figsize=(7.2, 0.42 * len(top) + 0.9), dpi=200)
-    y = range(len(top))
-    ax.barh([i + 0.2 for i in y], [t["prev"] for t in top], height=0.38, color="#c9d6d1", label="前週")
-    ax.barh([i - 0.2 for i in y], [t["this"] for t in top], height=0.38, color="#247968", label="今週")
-    for i, t in enumerate(top):
-        ax.text(t["this"] + 0.3, i - 0.2, str(t["this"]), va="center", fontsize=8, color="#247968")
+def hbar(items, path, width_in, highlight=None):
+    """items: [(ラベル, 今週, 前週)]。上から順に描く。"""
+    items = items[::-1]
+    h = 0.36 * len(items) + 0.75
+    fig, ax = plt.subplots(figsize=(width_in, h), dpi=200)
+    y = range(len(items))
+    ax.barh([i + 0.2 for i in y], [p for _, _, p in items], height=0.38, color="#d3ddd9", label="前週")
+    cols = ["#c2571a" if highlight and lab == highlight else "#247968" for lab, _, _ in items]
+    ax.barh([i - 0.2 for i in y], [t for _, t, _ in items], height=0.38, color=cols, label="今週")
+    for i, (_, t, _) in enumerate(items):
+        ax.text(t + 0.3, i - 0.2, str(t), va="center", fontsize=7.5, color="#333333")
     ax.set_yticks(list(y))
-    ax.set_yticklabels([label(t["key"]).split("（")[0] for t in top], fontsize=8.5)
-    ax.tick_params(axis="x", labelsize=8)
+    ax.set_yticklabels([lab for lab, _, _ in items], fontsize=8)
+    ax.tick_params(axis="x", labelsize=7)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
-    ax.legend(fontsize=8, frameon=False, loc="lower right")
-    ax.set_xlabel("件数", fontsize=8)
+    ax.legend(fontsize=7.5, frameon=False, loc="lower right")
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
-    return path
+    return Image(path, width=width_in * 25.4 * mm, height=h * 25.4 * mm)
 
 
 def build(report, out):
@@ -197,75 +248,115 @@ def build(report, out):
     et, ep = report["errors_this"], report["errors_prev"]
     start, end = md(report["period_start"]), md(report["period_end"])
     types = report["types"]
-    units = [u for u in report["units"] if u["this"]] or report["units"]
+    groups = {g["group"]: g for g in report.get("groups", [])}
+    temp = []
     story = [
         Paragraph("そろばん ミスの傾向レポート", S["title"]),
-        Paragraph(f"対象：{start}〜{end}（直近7日間）　前週と比較　／　作成：{datetime.now(timezone(timedelta(hours=9))):%Y/%m/%d %H:%M}", S["sub"]),
-        Spacer(1, 6 * mm),
+        Paragraph(f"対象：{start}〜{end}（直近7日間）　前週と比較　／　作成："
+                  f"{datetime.now(timezone(timedelta(hours=9))):%Y/%m/%d %H:%M}", S["sub"]),
+        Spacer(1, 5 * mm),
     ]
 
     # 今週のポイント
+    by_err = sorted(report["units"], key=lambda u: -u["errors_this"])
     points = []
     if rt and rp:
         diff = et / rt * 100 - ep / rp * 100
-        word = "下がりました" if diff < 0 else "上がりました"
-        points.append(f"誤答率は {pct(ep, rp)} → <b>{pct(et, rt)}</b>（{abs(diff):.1f}ポイント{word}）")
+        points.append(f"誤答率は {pct(ep, rp)} → <b>{pct(et, rt)}</b>（{abs(diff):.1f}ポイント"
+                      f"{'下がりました' if diff < 0 else '上がりました'}）")
     if types and types[0]["this"]:
         points.append(f"一番多いミス：<b>{label(types[0]['key'])}</b>（{types[0]['this']}件）")
-    if units and units[0]["this"]:
-        points.append(f"誤答が一番多い単元：<b>{units[0]['unit']}</b>（{units[0]['this']}問）")
-    box = Table([[Paragraph("<br/>".join("・" + p for p in points) or "今週は集計対象の誤答はありませんでした", S["body"])]],
-                colWidths=[170 * mm])
-    box.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), LIGHT), ("BOX", (0, 0), (-1, -1), 0.8, GREEN),
-                             ("LEFTPADDING", (0, 0), (-1, -1), 9), ("TOPPADDING", (0, 0), (-1, -1), 8),
-                             ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
-    story += [Paragraph("今週のポイント", S["h1"]), box]
+    if by_err and by_err[0]["errors_this"]:
+        points.append(f"誤答が一番多い単元：<b>{by_err[0]['unit']}</b>（{by_err[0]['errors_this']}問）")
+    story += [Paragraph("今週のポイント", S["h1"]),
+              boxed(Paragraph("<br/>".join("・" + p for p in points) or "今週は集計対象の誤答はありませんでした",
+                              S["body"]))]
 
     story += [Paragraph("今週と前週", S["h1"]),
-              table([["項目", "今週", "前週"], ["解答数", f"{rt}問", f"{rp}問"], ["誤答数", f"{et}問", f"{ep}問"],
-                     ["誤答率", pct(et, rt), pct(ep, rp)]], [70 * mm, 50 * mm, 50 * mm], number_cols=(1, 2))]
+              table([["項目", "今週", "前週"], ["解答数（足し算・引き算）", f"{rt}問", f"{rp}問"],
+                     ["誤答数", f"{et}問", f"{ep}問"], ["誤答率", pct(et, rt), pct(ep, rp)]],
+                    [70 * mm, 50 * mm, 50 * mm], number_cols=(1, 2))]
 
-    story.append(Paragraph("ミスの種類（全単元の合計）", S["h1"]))
-    img = chart(types, out + ".chart.png")
-    if img:
-        story.append(Image(img, width=170 * mm, height=170 * mm * (0.42 * min(8, len(types)) + 0.9) / 7.2))
-    rows = [["ミスの種類", "今週", "前週"]] + [[label(t["key"]), str(t["this"]), str(t["prev"])]
-                                             for t in types if t["this"]][:10]
-    story.append(table(rows, [120 * mm, 25 * mm, 25 * mm], number_cols=(1, 2)))
+    # いまのボトルネック
+    known = [k for k in ("input", "carry", "bead", "focus") if groups.get(k, {}).get("this")]
+    top = None
+    story.append(Paragraph("いまのボトルネック", S["h1"]))
+    if known:
+        top = max(known, key=lambda k: (groups[k]["this"], -groups[k]["prev"]))
+        g, info = groups[top], GROUPS[top]
+        inner = [Paragraph(f"<b>{info['name']}</b>", S["big"]),
+                 Paragraph(f"今週の誤答の <b>{share(g['this'], et)}%</b>（{g['this']}問）に当てはまります"
+                           f"（前週 {share(g['prev'], ep)}%）。", S["body"]),
+                 Spacer(1, 2 * mm), Paragraph(info["what"], S["body"])]
+        if info["tips"]:
+            inner += [Spacer(1, 2 * mm), Paragraph("<b>おうちでできること</b>", S["body"])]
+            inner += [Paragraph("・" + t, S["body"]) for t in info["tips"]]
+        story += [boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=11), Spacer(1, 3 * mm)]
+        order = ["input", "carry", "bead", "focus", "unknown"]
+        items = [(GROUPS[k]["short"], groups.get(k, {}).get("this", 0), groups.get(k, {}).get("prev", 0))
+                 for k in order if groups.get(k, {}).get("this") or groups.get(k, {}).get("prev")]
+        p = out + ".groups.png"
+        temp.append(p)
+        story.append(Paragraph("つまずきの分類別の誤答数（1問が2つに当てはまることがあります）", S["note"]))
+        story.append(hbar(items, p, 6.6, highlight=GROUPS[top]["short"]))
+    else:
+        story.append(Paragraph("今週は集計対象の誤答がないか、原因を特定できる誤答がありませんでした。", S["body"]))
 
-    story.append(Paragraph("単元別", S["h1"]))
-    for u in units[:5]:
-        rows = [["ミスの種類", "今週", "前週"]] + [[label(t["key"]), str(t["this"]), str(t["prev"])]
-                                                 for t in u["types"] if t["this"]][:5]
-        story.append(KeepTogether([Paragraph(f"{u['unit']}　今週 {u['this']}問／前週 {u['prev']}問", S["h2"]),
-                                   table(rows, [120 * mm, 25 * mm, 25 * mm], number_cols=(1, 2))]))
+    # 2ページ目
+    story.append(PageBreak())
+    story.append(Paragraph("ミスの種類（全体）", S["h1"]))
+    top_types = [t for t in types if t["this"] or t["prev"]][:8]
+    if top_types:
+        p = out + ".types.png"
+        temp.append(p)
+        story.append(hbar([(label(t["key"]), t["this"], t["prev"]) for t in top_types], p, 6.6))
 
-    story.append(Paragraph("今週の誤答例", S["h1"]))
-    rows = [["日時", "式", "答え（ずれ）", "推定理由"]]
-    for e in report["examples"]:
-        d = int(e["given"]) - int(e["answer"])
-        rows.append([e["at"], formula(e), f"{int(e['given'])}（{'+' if d > 0 else ''}{d}）",
-                     " ／ ".join(reason(r) for r in e["reasons"])])
-    story.append(table(rows, [25 * mm, 40 * mm, 27 * mm, 78 * mm]) if len(rows) > 1
-                 else Paragraph("今週の誤答はありません。", S["body"]))
+    story.append(Paragraph("練習量の多い単元（上位2つ）", S["h1"]))
+    for u in report["units"][:2]:
+        ug = {g["group"]: g for g in u.get("groups", [])}
+        uk = [k for k in ("input", "carry", "bead", "focus") if ug.get(k, {}).get("this")]
+        head = (f"<b>{u['unit']}</b>　解答 {u['responses_this']}問・誤答率 "
+                f"<b>{pct(u['errors_this'], u['responses_this'])}</b>"
+                f"（前週 {pct(u['errors_prev'], u['responses_prev'])}）")
+        flow = [Paragraph(head, S["h2"])]
+        if uk:
+            k = max(uk, key=lambda k: ug[k]["this"])
+            flow.append(Paragraph(f"この単元のボトルネック：<b>{GROUPS[k]['short']}</b>"
+                                  f"（誤答の{share(ug[k]['this'], u['errors_this'])}%）", S["body"]))
+        rows = [["ミスの種類（多い順）", "今週", "前週"]] + [
+            [label(t["key"]), str(t["this"]), str(t["prev"])] for t in u["types"] if t["this"]][:3]
+        if len(rows) > 1:
+            flow += [Spacer(1, 1.5 * mm), table(rows, [120 * mm, 25 * mm, 25 * mm], number_cols=(1, 2))]
+        else:
+            flow.append(Paragraph("今週の誤答はありません。", S["body"]))
+        story += flow + [Spacer(1, 3 * mm)]
 
-    story += [Paragraph("見方", S["h1"])] + [Paragraph("・" + n, S["note"]) for n in [
-        "答えのずれ方から推定しています。珠の動きは記録していないので、確実な原因ではありません。",
-        "1問が複数の種類に当てはまるときは、それぞれ数えます。そのため件数の合計は誤答数より多くなります。",
-        "2つのミスが重なった誤答は、中のミスをそれぞれ1回ずつ数えています（説明が3通り以内のときだけ）。",
-        f"判定ルール：{report.get('rule_version', '')}",
-    ]]
+    exs = report.get("examples", {}).get(top, [])[:3] if top else []
+    if exs:
+        story.append(Paragraph(f"「{GROUPS[top]['short']}」の誤答例", S["h1"]))
+        rows = [["日時", "式", "答え（ずれ）", "推定"]]
+        for e in exs:
+            d = int(e["given"]) - int(e["answer"])
+            rows.append([e["at"], formula(e), f"{int(e['given'])}（{'+' if d > 0 else ''}{d}）",
+                         " ／ ".join(reason(r) for r in e["reasons"])])
+        story.append(table(rows, [25 * mm, 40 * mm, 27 * mm, 78 * mm]))
+
+    story += [Spacer(1, 3 * mm), Paragraph(
+        "※答えのずれ方からの推定です（珠の動きは記録していません）。1問が複数の種類に当てはまるときはそれぞれ数えます。"
+        "解答数・誤答率は、ミスを分類できる足し算・引き算の問題だけで数えています。"
+        f"判定ルール：{report.get('rule_version', '')}", S["note"])]
 
     def footer(canvas, doc):
         canvas.setFont("JP", 8)
         canvas.setFillColor(GRAY)
         canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"ちょこまな そろばん　{doc.page}")
 
-    SimpleDocTemplate(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=16 * mm,
-                      bottomMargin=16 * mm, title=f"そろばん ミスの傾向レポート（{start}〜{end}）").build(
+    SimpleDocTemplate(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=15 * mm,
+                      bottomMargin=15 * mm, title=f"そろばん ミスの傾向レポート（{start}〜{end}）").build(
         story, onFirstPage=footer, onLaterPages=footer)
-    if img and os.path.exists(img):
-        os.remove(img)
+    for p in temp:
+        if os.path.exists(p):
+            os.remove(p)
 
 
 if __name__ == "__main__":
