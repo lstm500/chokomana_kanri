@@ -302,7 +302,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
     <details>
       <summary>推定方法</summary>
       <p class="muted">途中の珠の動きは記録していないため、答えのずれ方からの推定です。1つの間違いが複数の種類に当てはまるときは、すべて数えます。</p>
-      <p class="muted">例：28＋34＋69＋75＝206 で176と答えた場合、34の「30」が抜けたと推定します（十の位の入れ忘れ）。ちょうど10・100ずれる場合はくり上がり・くり下がりのミスとしても数えます。</p>
+      <p class="muted">例：28＋34＋69＋75＝206 で176と答えた場合、34の「30」が抜けたと推定します（十の位を入れ忘れた）。答えがちょうど10・100ずれる場合は、くり上がり・くり下がりのミスとしても数えます。</p>
       <p class="muted">判定ルール：<span id="sorobanErrorsRule">soroban-error-v1</span></p>
     </details>
   </section>
@@ -982,34 +982,39 @@ $('#statsRefresh').onclick = () => void loadStatistics(true);
 const SOROBAN_PLACE = ['一の位', '十の位', '百の位', '千の位', '万の位'];
 const sorobanPlace = p => SOROBAN_PLACE[p] || (10 ** p).toLocaleString() + 'の位';
 const SOROBAN_ERROR_TYPES = {
-  place_missed: '位の入れ忘れ', place_doubled: '位の入れすぎ', term_skipped: '1つ飛ばし',
-  term_doubled: '同じ数を2回', sign_reversed: '＋と－の取り違え', carry: 'くり上がり・くり下がり',
-  five_bead: '5珠のはじき違い', one_bead: '1珠のはじき違い', digits_swapped: '数字の入れかえ',
-  place_only: '1つの位だけ違う', other: 'その他',
+  place_missed: '数の一部（ある位）を入れ忘れた', place_doubled: '数の一部（ある位）を2回入れた',
+  term_skipped: '数を1つまるごと飛ばした', term_doubled: '同じ数を2回入れた',
+  sign_reversed: '足すと引くを逆にした', carry: 'くり上がり・くり下がりのミス（答えが10・100ずれた）',
+  five_bead: '5の珠のミス（答えが5・50ずれた）', one_bead: '1の珠を1つ多く・少なく入れた（答えが1ずれた）',
+  digits_swapped: '答えの数字の順番が入れかわった', place_only: 'ひとつの位の数字だけ違う',
+  other: 'ミスが重なったなど（分類できない）',
 };
 function sorobanErrorKey(r) {
-  if (r.type === 'place_missed' || r.type === 'place_doubled' || r.type === 'place_only') return r.type + ':' + r.place;
+  if (['place_missed', 'place_doubled', 'place_only', 'carry', 'five_bead'].includes(r.type)) return r.type + ':' + r.place;
   return r.type;
 }
 function sorobanErrorLabel(key) {
   const [type, place] = key.split(':');
-  if (type === 'place_missed') return sorobanPlace(+place) + 'の入れ忘れ';
-  if (type === 'place_doubled') return sorobanPlace(+place) + 'の入れすぎ';
-  if (type === 'place_only') return sorobanPlace(+place) + 'だけ違う';
+  const p = sorobanPlace(+place);
+  if (type === 'place_missed') return p + 'を入れ忘れた';
+  if (type === 'place_doubled') return p + 'を2回入れた';
+  if (type === 'place_only') return p + 'の数字だけ違う';
+  if (type === 'carry') return 'くり上がり・くり下がりのミス（答えが' + (10 ** +place).toLocaleString() + 'ずれた）';
+  if (type === 'five_bead') return '5の珠のミス（答えが' + (5 * 10 ** +place).toLocaleString() + 'ずれた）';
   return SOROBAN_ERROR_TYPES[type] || type;
 }
 function sorobanReasonText(r) {
   if (r.type === 'place_missed') return r.term + 'の' + Number(r.value).toLocaleString() + '（' + sorobanPlace(r.place) + '）が抜けた可能性';
   if (r.type === 'place_doubled') return r.term + 'の' + Number(r.value).toLocaleString() + '（' + sorobanPlace(r.place) + '）を2回入れた可能性';
-  if (r.type === 'term_skipped') return r.term + 'を入れ忘れた可能性';
+  if (r.type === 'term_skipped') return r.term + 'をまるごと飛ばした可能性';
   if (r.type === 'term_doubled') return r.term + 'を2回入れた可能性';
-  if (r.type === 'sign_reversed') return r.term + 'の＋と－を逆にした可能性';
-  if (r.type === 'carry') return sorobanPlace(r.place) + 'へのくり上がり・くり下がりのミスの可能性';
-  if (r.type === 'five_bead') return sorobanPlace(r.place) + 'の5珠のはじき違いの可能性';
-  if (r.type === 'one_bead') return '一の位の1珠のはじき違いの可能性';
-  if (r.type === 'digits_swapped') return '数字の順番の入れかえの可能性';
+  if (r.type === 'sign_reversed') return r.term + 'を足すと引くを逆にした可能性';
+  if (r.type === 'carry') return sorobanPlace(r.place) + 'へのくり上がり・くり下がりを忘れた（または入れすぎた）可能性';
+  if (r.type === 'five_bead') return sorobanPlace(r.place) + 'の5の珠を入れ忘れた（または入れすぎた）可能性';
+  if (r.type === 'one_bead') return '一の位の1の珠を1つ多く・少なく入れた可能性';
+  if (r.type === 'digits_swapped') return '答えを書くときに数字の順番が入れかわった可能性';
   if (r.type === 'place_only') return sorobanPlace(r.place) + 'の数字だけが違う';
-  return 'ほかの種類に当てはまらない';
+  return 'ミスが重なったなどで、分類できない';
 }
 function sorobanFormula(row) {
   const terms = row.terms || [], ops = row.operators || [];
