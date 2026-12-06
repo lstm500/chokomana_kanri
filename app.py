@@ -291,6 +291,21 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <p class="fine">重点単元は「きょう やること」で優先します。修了認定すると重点を解除します。</p>
     </details>
   </section>
+  <section class="card" aria-labelledby="sorobanErrorsTitle">
+    <div class="section-head">
+      <h2 id="sorobanErrorsTitle">そろばん：ミスの傾向（推定）</h2>
+      <button type="button" id="sorobanErrorsLoad" class="secondary">集計する</button>
+    </div>
+    <p class="muted">足し算・引き算で最初に間違えた答えを、正しい答えとのずれ方から分類します。単元ごとに、全期間と直近5回の件数を表示します。</p>
+    <p id="sorobanErrorsStatus" class="muted" role="status"></p>
+    <div id="sorobanErrors"></div>
+    <details>
+      <summary>推定方法</summary>
+      <p class="muted">途中の珠の動きは記録していないため、答えのずれ方からの推定です。1つの間違いが複数の種類に当てはまるときは、すべて数えます。</p>
+      <p class="muted">例：28＋34＋69＋75＝206 で176と答えた場合、34の「30」が抜けたと推定します（十の位の入れ忘れ）。ちょうど10・100ずれる場合はくり上がり・くり下がりのミスとしても数えます。</p>
+      <p class="muted">判定ルール：<span id="sorobanErrorsRule">soroban-error-v1</span></p>
+    </details>
+  </section>
 </section>
 <section id="talkPage" hidden><div class="section-head"><div><span class="eyebrow">A LITTLE ENCOURAGEMENT</span><h2>気持ちを、ひとつ届けよう。</h2></div></div><div class="card"><h3>スタンプで応援</h3><p class="muted">学習中の画面にお届けします。</p><div id="stamps" class="stamps"></div></div><div class="section-head"><h2>スタンプの履歴</h2></div><div id="messages" class="messages"></div></section>
 <section id="settingsPage" hidden>
@@ -962,6 +977,115 @@ function renderStatistics() {
 
 for (const id of ['statsSubject', 'statsSort', 'statsGraduation', 'statsTrend']) $('#' + id).onchange = renderAnalysisTable;
 $('#statsRefresh').onclick = () => void loadStatistics(true);
+
+// そろばん：誤答から推定したミスの種類（データベースの判定ルール soroban-error-v1）。
+const SOROBAN_PLACE = ['一の位', '十の位', '百の位', '千の位', '万の位'];
+const sorobanPlace = p => SOROBAN_PLACE[p] || (10 ** p).toLocaleString() + 'の位';
+const SOROBAN_ERROR_TYPES = {
+  place_missed: '位の入れ忘れ', place_doubled: '位の入れすぎ', term_skipped: '1つ飛ばし',
+  term_doubled: '同じ数を2回', sign_reversed: '＋と－の取り違え', carry: 'くり上がり・くり下がり',
+  five_bead: '5珠のはじき違い', one_bead: '1珠のはじき違い', digits_swapped: '数字の入れかえ',
+  place_only: '1つの位だけ違う', other: 'その他',
+};
+function sorobanErrorKey(r) {
+  if (r.type === 'place_missed' || r.type === 'place_doubled' || r.type === 'place_only') return r.type + ':' + r.place;
+  return r.type;
+}
+function sorobanErrorLabel(key) {
+  const [type, place] = key.split(':');
+  if (type === 'place_missed') return sorobanPlace(+place) + 'の入れ忘れ';
+  if (type === 'place_doubled') return sorobanPlace(+place) + 'の入れすぎ';
+  if (type === 'place_only') return sorobanPlace(+place) + 'だけ違う';
+  return SOROBAN_ERROR_TYPES[type] || type;
+}
+function sorobanReasonText(r) {
+  if (r.type === 'place_missed') return r.term + 'の' + Number(r.value).toLocaleString() + '（' + sorobanPlace(r.place) + '）が抜けた可能性';
+  if (r.type === 'place_doubled') return r.term + 'の' + Number(r.value).toLocaleString() + '（' + sorobanPlace(r.place) + '）を2回入れた可能性';
+  if (r.type === 'term_skipped') return r.term + 'を入れ忘れた可能性';
+  if (r.type === 'term_doubled') return r.term + 'を2回入れた可能性';
+  if (r.type === 'sign_reversed') return r.term + 'の＋と－を逆にした可能性';
+  if (r.type === 'carry') return sorobanPlace(r.place) + 'へのくり上がり・くり下がりのミスの可能性';
+  if (r.type === 'five_bead') return sorobanPlace(r.place) + 'の5珠のはじき違いの可能性';
+  if (r.type === 'one_bead') return '一の位の1珠のはじき違いの可能性';
+  if (r.type === 'digits_swapped') return '数字の順番の入れかえの可能性';
+  if (r.type === 'place_only') return sorobanPlace(r.place) + 'の数字だけが違う';
+  return 'ほかの種類に当てはまらない';
+}
+function sorobanFormula(row) {
+  const terms = row.terms || [], ops = row.operators || [];
+  const plus = op => ['－', '-', '−'].includes(op) ? '－' : '＋';
+  return terms.map((t, i) => (i ? plus(ops[i - 1]) : '') + Number(t)).join('') + '＝' + Number(row.correct_answer);
+}
+function renderSorobanErrors(rows) {
+  const host = $('#sorobanErrors');
+  host.replaceChildren();
+  if (!rows.length) { host.append(textNode('p', 'まだ集計できる誤答はありません。', 'empty')); return; }
+  const units = new Map();
+  for (const row of rows) {
+    const key = row.menu_id || '(単元不明)';
+    if (!units.has(key)) units.set(key, { label: plain(row.menu_label || row.menu_id || '単元不明'), rows: [] });
+    units.get(key).rows.push(row);
+  }
+  const list = [...units.values()].sort((a, b) => b.rows.length - a.rows.length);
+  for (const unit of list) {
+    unit.rows.sort((a, b) => compare(b.occurred_at, a.occurred_at));
+    // 直近5回 = この単元で誤答があった直近5回の学習（attempt）
+    const recentAttempts = new Set();
+    for (const row of unit.rows) { if (recentAttempts.size >= 5 && !recentAttempts.has(row.attempt_id)) break; recentAttempts.add(row.attempt_id); }
+    const count = (filter) => {
+      const totals = new Map();
+      for (const row of unit.rows.filter(filter)) {
+        for (const key of new Set((row.reasons || []).map(sorobanErrorKey))) totals.set(key, (totals.get(key) || 0) + 1);
+      }
+      return totals;
+    };
+    const all = count(() => true), recent = count(row => recentAttempts.has(row.attempt_id));
+    const recentRows = unit.rows.filter(row => recentAttempts.has(row.attempt_id)).length;
+    const box = document.createElement('details');
+    box.style.cssText = 'border:1px solid var(--line,#dde5e1);border-radius:12px;padding:10px 12px;margin:8px 0';
+    const summary = document.createElement('summary');
+    summary.style.cssText = 'cursor:pointer;font-weight:700';
+    summary.textContent = unit.label + '　誤答 ' + unit.rows.length + '問（直近5回 ' + recentRows + '問）';
+    box.append(summary);
+    const table = document.createElement('table');
+    table.style.cssText = 'width:100%;border-collapse:collapse;margin:8px 0;font-size:13px';
+    const head = document.createElement('tr');
+    for (const h of ['ミスの種類（推定）', '全期間', '直近5回']) { const th = textNode('th', h); th.style.cssText = 'text-align:left;border-bottom:1px solid #dde5e1;padding:4px'; head.append(th); }
+    table.append(head);
+    for (const [key, n] of [...all.entries()].sort((a, b) => b[1] - a[1] || compare(a[0], b[0]))) {
+      const tr = document.createElement('tr');
+      for (const v of [sorobanErrorLabel(key), String(n), String(recent.get(key) || 0)]) { const td = textNode('td', v); td.style.cssText = 'padding:4px;border-bottom:1px solid #f0f3f1'; tr.append(td); }
+      table.append(tr);
+    }
+    box.append(table);
+    box.append(textNode('p', '最近の誤答（最大20問）', 'muted'));
+    const ul = document.createElement('ul');
+    ul.style.cssText = 'margin:4px 0;padding-left:18px;font-size:13px;line-height:1.7';
+    for (const row of unit.rows.slice(0, 20)) {
+      const when = new Date(row.occurred_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const diff = Number(row.difference);
+      const li = textNode('li', when + '　' + sorobanFormula(row) + ' → ' + Number(row.given_answer) + '（' + (diff > 0 ? '+' : '') + diff + '）：' + (row.reasons || []).map(sorobanReasonText).join(' ／ '));
+      ul.append(li);
+    }
+    box.append(ul);
+    host.append(box);
+  }
+}
+$('#sorobanErrorsLoad').onclick = () => perform($('#sorobanErrorsLoad'), async () => {
+  const who = token;
+  $('#sorobanErrorsStatus').textContent = '集計しています…';
+  try {
+    const r = await api('soroban_errors');
+    if (who !== token) return;
+    const rows = Array.isArray(r.rows) ? r.rows : [];
+    $('#sorobanErrorsRule').textContent = r.rule_version || 'soroban-error-v1';
+    $('#sorobanErrorsStatus').textContent = '誤答 ' + rows.length + '問を集計しました（' + new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + '）。';
+    renderSorobanErrors(rows);
+  } catch (e) {
+    $('#sorobanErrorsStatus').textContent = '';
+    throw e;
+  }
+});
 $('#planRefresh').onclick = () => loadTodayPlan().catch(error);
 
 let installPrompt=null;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('#installApp').disabled=false;$('#installNote').textContent='ホーム画面に追加して、アプリとして起動できます。'});$('#installApp').onclick=async()=>{if(installPrompt){await installPrompt.prompt();await installPrompt.userChoice;installPrompt=null}else toast('iPhone・iPad：Safariの共有メニューから「ホーム画面に追加」。Android・PC：ブラウザの「アプリをインストール」を選んでください。')};window.addEventListener('appinstalled',()=>{$('#installNote').textContent='インストールしました。ホーム画面から起動できます。'});
