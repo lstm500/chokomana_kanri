@@ -302,8 +302,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
     <details>
       <summary>推定方法</summary>
       <p class="muted">途中の珠の動きは記録していないため、答えのずれ方からの推定です。1つの間違いが複数の種類に当てはまるときは、すべて数えます。</p>
-      <p class="muted">例：28＋34＋69＋75＝206 で176と答えた場合、34の「30」が抜けたと推定します（十の位を入れ忘れた）。答えがちょうど10・100ずれる場合は、くり上がり・くり下がりのミスとしても数えます。</p>
-      <p class="muted">判定ルール：<span id="sorobanErrorsRule">soroban-error-v1</span></p>
+      <p class="muted">例：28＋34＋69＋75＝206 で176と答えた場合、34の「30」が抜けたと推定します（十の位を入れ忘れた）。答えがちょうど10・100ずれる場合は、くり上がり・くり下がりのミスとしても数えます。1つのミスで説明できないときは、答えの書きまちがい・途中の答え・2つのミスの重なりを順に調べます（2つの重なりは、説明が3通り以内のときだけ表示）。</p>
+      <p class="muted">判定ルール：<span id="sorobanErrorsRule">soroban-error-v2</span></p>
     </details>
   </section>
 </section>
@@ -987,6 +987,10 @@ const SOROBAN_ERROR_TYPES = {
   sign_reversed: '足すと引くを逆にした', carry: 'くり上がり・くり下がりのミス（答えが10・100ずれた）',
   five_bead: '5の珠のミス（答えが5・50ずれた）', one_bead: '1の珠を1つ多く・少なく入れた（答えが1ずれた）',
   digits_swapped: '答えの数字の順番が入れかわった', place_only: 'ひとつの位の数字だけ違う',
+  digit_dropped: '答えを書くとき数字が1つ抜けた', digit_extra: '答えを書くとき数字が1つ多く入った',
+  partial_sum: '途中までの答えを書いた', answer_is_term: '問題の数をそのまま答えた',
+  combo: '2つのミスが重なった（内訳は最近の誤答に表示）',
+  input_noise: '答えの入力ミス（数字が多すぎる）', far_off: '答えが大きく外れた（途中でやめた・入力ミスなど）',
   other: 'ミスが重なったなど（分類できない）',
 };
 function sorobanErrorKey(r) {
@@ -1004,6 +1008,13 @@ function sorobanErrorLabel(key) {
   return SOROBAN_ERROR_TYPES[type] || type;
 }
 function sorobanReasonText(r) {
+  if (r.type === 'combo') return '2つのミスが重なった可能性：' + (r.parts || []).map(x => sorobanReasonText(x).replace(/(の)?可能性$/, '')).join('＋');
+  if (r.type === 'digit_dropped') return '答えの' + sorobanPlace(r.place) + 'の数字が抜けた可能性';
+  if (r.type === 'digit_extra') return '答えに余分な数字が1つ入った可能性';
+  if (r.type === 'partial_sum') return r.index + 'つ目までの途中の答えを書いた可能性';
+  if (r.type === 'answer_is_term') return r.index + 'つ目の数（' + r.term + '）をそのまま答えた可能性';
+  if (r.type === 'input_noise') return '数字を入れすぎた（入力ミス）可能性';
+  if (r.type === 'far_off') return '答えが大きく外れている（途中でやめた・入力ミスなど）';
   if (r.type === 'place_missed') return r.term + 'の' + Number(r.value).toLocaleString() + '（' + sorobanPlace(r.place) + '）が抜けた可能性';
   if (r.type === 'place_doubled') return r.term + 'の' + Number(r.value).toLocaleString() + '（' + sorobanPlace(r.place) + '）を2回入れた可能性';
   if (r.type === 'term_skipped') return r.term + 'をまるごと飛ばした可能性';
@@ -1083,7 +1094,7 @@ $('#sorobanErrorsLoad').onclick = () => perform($('#sorobanErrorsLoad'), async (
     const r = await api('soroban_errors');
     if (who !== token) return;
     const rows = Array.isArray(r.rows) ? r.rows : [];
-    $('#sorobanErrorsRule').textContent = r.rule_version || 'soroban-error-v1';
+    $('#sorobanErrorsRule').textContent = r.rule_version || 'soroban-error-v2';
     $('#sorobanErrorsStatus').textContent = '誤答 ' + rows.length + '問を集計しました（' + new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + '）。';
     renderSorobanErrors(rows);
   } catch (e) {
