@@ -302,7 +302,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
     <details>
       <summary>推定方法</summary>
       <p class="muted">途中の珠の動きは記録していないため、答えのずれ方からの推定です。1つの間違いが複数の種類に当てはまるときは、すべて数えます。</p>
-      <p class="muted">例：28＋34＋69＋75＝206 で176と答えた場合、34の「30」が抜けたと推定します（十の位を入れ忘れた）。答えがちょうど10・100ずれる場合は、くり上がり・くり下がりのミスとしても数えます。1つのミスで説明できないときは、答えの書きまちがい・途中の答え・2つのミスの重なりを順に調べます（2つの重なりは、説明が3通り以内のときだけ表示）。</p>
+      <p class="muted">例：28＋34＋69＋75＝206 で176と答えた場合、34の「30」が抜けたと推定します（十の位を入れ忘れた）。答えがちょうど10・100ずれる場合は、くり上がり・くり下がりのミスとしても数えます。1つのミスで説明できないときは、答えの書きまちがい・途中の答え・2つのミスの重なりを順に調べます（2つの重なりは、説明が3通り以内のときだけ表示し、それぞれのミスの件数に1回ずつ数えます）。</p>
       <p class="muted">判定ルール：<span id="sorobanErrorsRule">soroban-error-v2</span></p>
     </details>
   </section>
@@ -989,7 +989,6 @@ const SOROBAN_ERROR_TYPES = {
   digits_swapped: '答えの数字の順番が入れかわった', place_only: 'ひとつの位の数字だけ違う',
   digit_dropped: '答えを書くとき数字が1つ抜けた', digit_extra: '答えを書くとき数字が1つ多く入った',
   partial_sum: '途中までの答えを書いた', answer_is_term: '問題の数をそのまま答えた',
-  combo: '2つのミスが重なった（内訳は最近の誤答に表示）',
   input_noise: '答えの入力ミス（数字が多すぎる）', far_off: '答えが大きく外れた（途中でやめた・入力ミスなど）',
   other: 'ミスが重なったなど（分類できない）',
 };
@@ -1051,7 +1050,7 @@ function renderSorobanErrors(rows) {
     const count = (filter) => {
       const totals = new Map();
       for (const row of unit.rows.filter(filter)) {
-        for (const key of new Set((row.reasons || []).map(sorobanErrorKey))) totals.set(key, (totals.get(key) || 0) + 1);
+        for (const key of new Set((row.reasons || []).flatMap(r => r.type === 'combo' ? (r.parts || []) : [r]).map(sorobanErrorKey))) totals.set(key, (totals.get(key) || 0) + 1);
       }
       return totals;
     };
