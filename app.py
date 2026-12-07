@@ -268,7 +268,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
         <select id="statsSort">
           <option value="weak">正答率が低い順</option><option value="high">正答率が高い順</option>
           <option value="avgLow">5回平均が低い順</option><option value="avgHigh">5回平均が高い順</option>
-          <option value="attempts">学習回数が多い順</option><option value="last">最近の学習順</option>
+          <option value="attempts">学習回数が多い順</option><option value="last">最近の学習順</option><option value="name">名前順</option>
         </select>
       </label>
       <label>修了状態
@@ -913,6 +913,7 @@ function renderAnalysisTable() {
     const tie = compare(a.label, b.label) || compare(a.source_app, b.source_app) || compare(a.menu_id, b.menu_id);
     if (order === 'attempts') return b.attempts - a.attempts || tie;
     if (order === 'last') return compare(b.last ?? '', a.last ?? '') || tie;
+    if (order === 'name') return String(a.label ?? '').localeCompare(String(b.label ?? ''), 'ja', { numeric: true }) || tie;
     const x = order.startsWith('avg') ? a.moving[0] : a.rate;
     const y = order.startsWith('avg') ? b.moving[0] : b.rate;
     const direction = order === 'high' || order === 'avgHigh' ? -1 : 1;
