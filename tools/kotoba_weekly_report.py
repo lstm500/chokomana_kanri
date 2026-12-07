@@ -2,6 +2,7 @@
 
 使い方:
     python3 tools/kotoba_weekly_report.py report.json out.pdf
+    （Slack投稿用の要約を out.pdf.slack.txt にも書き出す）
 
 report.json は Supabase の
     select public.cm_kotoba_weekly_report_v1('<profile_id>');
@@ -332,6 +333,23 @@ def examples_table(u, top, heading=True):
             table(rows, [40 * mm, 45 * mm, 45 * mm, 40 * mm])]
 
 
+def slack_text(report):
+    """Slack投稿の本文（短い要約）。"""
+    summ = report.get("summary") or {}
+    this, prev = summ.get("this", {}), summ.get("prev", {})
+    lines = [f"国語（ことば）つまずきレポート（{md(report['week_start'])}〜{md(report['period_end'])}）",
+             f"今週 {this.get('answers', 0)}問・正答率 {pct(this.get('correct', 0), this.get('answers', 0))}"
+             f"（前週 {pct(prev.get('correct', 0), prev.get('answers', 0))}）"]
+    tops = [(u, bottleneck(u)) for u in report.get("units", [])]
+    tops = [(u, t) for u, t in tops if t][:3]
+    if tops:
+        lines.append("いまのボトルネック：" + "／".join(
+            f"{UNIT_NAMES.get(u['unit'], u['unit'])}＝{factor_info(u['unit'], t['factor'])['name']}" for u, t in tops))
+    else:
+        lines.append("いまのボトルネック：誤答が少なく、まだ判定できる単元がありません")
+    return "\n".join(lines)
+
+
 def build(report, out):
     summ = report.get("summary") or {}
     this, prev = summ.get("this", {}), summ.get("prev", {})
@@ -429,4 +447,6 @@ if __name__ == "__main__":
     if isinstance(data, str):
         data = json.loads(data)
     build(data, sys.argv[2])
+    with open(sys.argv[2] + ".slack.txt", "w", encoding="utf-8") as fh:
+        fh.write(slack_text(data))
     print(sys.argv[2])
