@@ -1,4 +1,4 @@
-"""国語（ことば）つまずきレポート 週次PDF（A4・2ページ）。
+"""国語（ことば）つまずきレポート 週次PDF（A4・最大4ページ程度）。
 
 使い方:
     python3 tools/kotoba_weekly_report.py report.json out.pdf
@@ -9,7 +9,7 @@ report.json は Supabase の
 
 考え方：単元ごとに「問題を解くときに頭の中で通る段階」が違うので、
 単元ごとに、誤答が「どの段階で止まったか」を数える（判定はDB側 cm_kotoba_unit_facts_v1）。
-練習量の多い上位2単元について、いちばん多く止まっている段階をボトルネックとして示す。
+誤答が5問以上ある単元（練習量の多い順に最大6単元）について、いちばん多く止まっている段階をボトルネックとして示す。
 """
 import json
 import os
@@ -230,8 +230,8 @@ S = {
 }
 
 
-def boxed(flowables, bg=LIGHT, border=GREEN, pad=9):
-    t = Table([[flowables]], colWidths=[WIDTH])
+def boxed(flowables, bg=LIGHT, border=GREEN, pad=9, width=WIDTH):
+    t = Table([[flowables]], colWidths=[width])
     t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), bg), ("BOX", (0, 0), (-1, -1), 0.9, border),
                            ("LEFTPADDING", (0, 0), (-1, -1), pad), ("RIGHTPADDING", (0, 0), (-1, -1), pad),
                            ("TOPPADDING", (0, 0), (-1, -1), pad - 1), ("BOTTOMPADDING", (0, 0), (-1, -1), pad - 1)]))
@@ -260,7 +260,7 @@ def stage_chart(u, path, width_in, highlight=None):
     if not items:
         return None
     items = items[::-1]
-    h = 0.3 * len(items) + 0.55
+    h = max(0.27 * len(items) + 0.5, 1.15)
     fig, ax = plt.subplots(figsize=(width_in, h), dpi=200)
     y = range(len(items))
     cols = ["#c2571a" if highlight and k == highlight else "#247968" for _, _, _, k in items]
@@ -269,46 +269,53 @@ def stage_chart(u, path, width_in, highlight=None):
     for i, (_, n, n7, _) in enumerate(items):
         ax.text(n + 0.2, i + 0.2, str(n), va="center", fontsize=7.5, color="#333333")
     ax.set_yticks(list(y))
-    ax.set_yticklabels([lab for lab, _, _, _ in items], fontsize=8)
+    ax.set_yticklabels([lab for lab, _, _, _ in items], fontsize=6.5)
     ax.tick_params(axis="x", labelsize=7)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
-    ax.legend(fontsize=7, frameon=False, loc="upper right", bbox_to_anchor=(1.0, 1.18), ncol=2)
+    ax.tick_params(axis="x", labelsize=6)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
     return Image(path, width=width_in * 25.4 * mm, height=h * 25.4 * mm)
 
 
-def unit_block(u, out, temp, idx, big=True):
-    name = UNIT_NAMES.get(u["unit"], u["unit"])
+def unit_block(u, out, temp, idx, big=False):
+    """左：ボトルネックと対策、右：段階ごとの誤答数。"""
     wrong = u["answers"] - u["correct"]
     flow = flow_of(u["unit"])
     top = bottleneck(u)
-    head = (f"<b>{name}</b>　直近4週 {u['answers']}問・正答率 <b>{pct(u['correct'], u['answers'])}</b>"
+    head = (f"直近4週 {u['answers']}問・正答率 <b>{pct(u['correct'], u['answers'])}</b>"
             f"・誤答 {wrong}問（今週の解答 {u.get('answers_7d', 0)}問）")
-    flows = [Paragraph(head, S["h2"]), Paragraph("頭の中の流れ：" + flow["flow"], S["flow"]), Spacer(1, 2 * mm)]
+    flows = [Paragraph(head, S["h2"]), Paragraph("頭の中の流れ：" + flow["flow"], S["flow"]), Spacer(1, 1.5 * mm)]
+    left_w, right_w = 104 * mm, WIDTH - 104 * mm - 3 * mm
     if top:
         info = factor_info(u["unit"], top["factor"])
-        inner = [Paragraph(f"<b>{info['name']}</b>", S["big"] if big else S["h2"]),
-                 Paragraph(f"この単元の誤答の <b>{pct(top['n'], wrong)}</b>（{top['n']}問）がこの段階で止まっています。", S["body"]),
-                 Spacer(1, 1.5 * mm), Paragraph(info["what"], S["body"])]
+        inner = [Paragraph(f"<b>{info['name']}</b>", S["big"]),
+                 Paragraph(f"誤答の <b>{pct(top['n'], wrong)}</b>（{top['n']}問）がこの段階で止まっています。", S["cell"]),
+                 Spacer(1, 1 * mm), Paragraph(info["what"], S["cell"])]
         if info["tips"]:
-            inner += [Spacer(1, 1.5 * mm), Paragraph("<b>おうちでできること</b>", S["body"])]
-            inner += [Paragraph("・" + t, S["body"]) for t in info["tips"]]
-        flows.append(boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=10 if big else 8))
+            inner += [Spacer(1, 1 * mm), Paragraph("<b>おうちでできること</b>", S["cell"])]
+            inner += [Paragraph("・" + t, S["cell"]) for t in info["tips"]]
+        left = boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=7, width=left_w)
     else:
         reason = (f"誤答が{wrong}問と少ないため" if wrong < MIN_ERRORS else "止まっている段階がまだ1つに絞れないため")
-        flows.append(boxed(Paragraph(f"判断保留：{reason}、ボトルネックは出していません。", S["body"])))
+        left = boxed(Paragraph(f"判断保留：{reason}、ボトルネックは出していません。", S["cell"]), pad=7, width=left_w)
     p = f"{out}.unit{idx}.png"
-    chart = stage_chart(u, p, 6.2 if big else 5.6, highlight=top["factor"] if top else None)
+    chart = stage_chart(u, p, right_w / mm / 25.4, highlight=top["factor"] if top else None)
     if chart:
         temp.append(p)
-        flows += [Spacer(1, 2 * mm), Paragraph("止まった段階ごとの誤答数（流れの順）", S["note"]), chart]
+        row = Table([[left, chart]], colWidths=[left_w + 3 * mm, right_w])
+        row.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                 ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0),
+                                 ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+        flows.append(row)
+    else:
+        flows.append(left)
     return flows, top
 
 
-def examples_table(u, top):
+def examples_table(u, top, heading=True):
     if not top:
         return []
     exs = (u.get("examples") or {}).get(top["factor"], [])[:3]
@@ -320,7 +327,8 @@ def examples_table(u, top):
         sub = SUB_NAMES.get(e.get("sub"), "")
         rows.append([f"{e.get('word') or ''}" + (f"（{sub}）" if sub else ""), e.get("chosen") or "－",
                      e.get("correct") or "－", e.get("evidence") or "－"])
-    return [Paragraph(f"{name}「{factor_info(u['unit'], top['factor'])['short']}」の実例", S["h1"]),
+    title = f"{name}「{factor_info(u['unit'], top['factor'])['short']}」の実例"
+    return [Paragraph(title, S["h1"]) if heading else Paragraph("実例（" + factor_info(u["unit"], top["factor"])["short"] + "）", S["note"]),
             table(rows, [40 * mm, 45 * mm, 45 * mm, 40 * mm])]
 
 
@@ -344,7 +352,7 @@ def build(report, out):
     if this.get("answers"):
         points.append(f"今週は {this['answers']}問（{this.get('units', 0)}単元）、正答率 <b>{pct(this['correct'], this['answers'])}</b>"
                       + (f"（前週 {pct(prev['correct'], prev['answers'])}）" if prev.get("answers") else ""))
-    for u, t in tops:
+    for u, t in [x for x in tops if x[1]][:3]:
         if t:
             points.append(f"{UNIT_NAMES.get(u['unit'], u['unit'])}：<b>{factor_info(u['unit'], t['factor'])['name']}</b>")
     v, tx = ra.get("voice", {}), ra.get("text", {})
@@ -362,25 +370,23 @@ def build(report, out):
                      ["取り組んだ単元", f"{this.get('units', 0)}", f"{prev.get('units', 0)}"]],
                     [70 * mm, 50 * mm, 50 * mm], number_cols=(1, 2))]
 
-    story.append(Paragraph("いまのボトルネック（練習量1位の単元）", S["h1"]))
-    first_top = None
+    # 単元の一覧（判定できた単元すべて）
     if units:
-        flows, first_top = unit_block(units[0], out, temp, 1, big=True)
-        story += flows
+        rows = [["単元", "直近4週", "正答率", "いま止まっている段階"]]
+        for u, t in tops:
+            rows.append([UNIT_NAMES.get(u["unit"], u["unit"]), f"{u['answers']}問", pct(u["correct"], u["answers"]),
+                         f"<b>{factor_info(u['unit'], t['factor'])['name']}</b>" if t else "判断保留（一つに絞れない）"])
+        story += [Paragraph("単元ごとのボトルネック（誤答5問以上の単元）", S["h1"]),
+                  table(rows, [28 * mm, 22 * mm, 18 * mm, 102 * mm], number_cols=(1, 2)),
+                  Paragraph("各単元のグラフは、止まった段階ごとの誤答数です（濃い色＝直近4週、灰色＝今週）。", S["note"])]
     else:
-        story.append(Paragraph("直近4週の解答がありません。", S["body"]))
+        story += [Paragraph("単元ごとのボトルネック", S["h1"]), Paragraph("判定できる誤答がまだありません。", S["body"])]
 
-    story.append(PageBreak())
-    if len(units) > 1:
-        story.append(Paragraph("練習量2位の単元", S["h1"]))
-        flows, second_top = unit_block(units[1], out, temp, 2, big=False)
-        story += flows
-    else:
-        second_top = None
-    if units:
-        story += examples_table(units[0], first_top)
-    if len(units) > 1:
-        story += examples_table(units[1], second_top)
+    # 単元ごとの詳細（1ページ目の残りから順に並べる。1単元は途中で分けない）
+    for i, (u, t) in enumerate(tops, 1):
+        flows, top = unit_block(u, out, temp, i, big=False)
+        block = [Paragraph(f"{i}. {UNIT_NAMES.get(u['unit'], u['unit'])}", S["h1"])] + flows + examples_table(u, top, heading=False)
+        story += [KeepTogether(block), Spacer(1, 3 * mm)]
 
     others = report.get("other_units") or []
     if others:
@@ -390,7 +396,7 @@ def build(report, out):
         t = Table([[Paragraph(c, S["cell"]) for c in r] for r in rows], colWidths=[WIDTH / 3] * 3)
         t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
-        story += [Paragraph("そのほかの単元（直近4週）", S["h1"]), t]
+        story += [Paragraph("そのほかの単元（誤答が少なく判定していない・直近4週）", S["h1"]), t]
 
     story += [Spacer(1, 3 * mm), Paragraph(
         "※単元ごとに、問題を解くときに頭の中で通る段階を決め、誤答が「どの段階で止まったか」を記録から判定しています。"
