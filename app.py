@@ -617,6 +617,17 @@ function averageLabel(rate, count, size) {
   return rate == null ? '—' : analysisPercent(rate, 1) + (count < size ? '（' + count + '回）' : '');
 }
 
+// そろばん検定は、ひとつ下の級に合格するまで挑戦できない。まだ挑戦できない級は一覧に出さない。
+const SOROBAN_EXAM_RANKS = { '10': 1, '9': 2, '8': 3, '7': 4, '6': 5, '5': 6, '4': 7,
+  pre3: 8, '3': 9, pre2: 10, '2': 11, pre1: 12, '1': 13 };
+const sorobanExamRank = unit => unit.source_app === 'soroban'
+  ? SOROBAN_EXAM_RANKS[/^soroban:exam:(.+)$/.exec(unit.menu_id || '')?.[1]] : undefined;
+async function hideLockedSorobanExams(units) {
+  if (!units.some(unit => sorobanExamRank(unit) > 1)) return units;
+  const passed = Number((await api('soroban_exam_rank', {}, SETTINGS_API)).passed_rank) || 0;
+  return units.filter(unit => { const rank = sorobanExamRank(unit); return rank === undefined || rank <= passed + 1; });
+}
+
 async function loadStatistics(force = false) {
   const current = analysis;
   if (current.request) return current.request;
@@ -641,6 +652,7 @@ async function loadStatistics(force = false) {
       let result;
       try {
         result = await api('analysis_management',{source_app:source});
+        if (Array.isArray(result.units)) result.units = await hideLockedSorobanExams(result.units);
       } catch (e) {
         if (analysis !== current || owner !== token) return;
         failed.push(name+'（'+e.message+'）');
