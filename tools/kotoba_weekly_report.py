@@ -55,11 +55,14 @@ WIDTH = 170 * mm
 MIN_ERRORS = 5   # 単元の誤答がこれ未満なら判断保留
 MIN_FACTOR = 3   # いちばん多い段階がこれ未満なら判断保留
 
+# 単元名は ことばアプリ（chokomana_kokugo_kotoba）の「学習内容と難易度を選択」画面の表記（kinds）に合わせる。
 UNIT_NAMES = {
-    "opposite": "反対語", "synonym": "類義語", "usage": "使い方", "idiom": "慣用句", "proverb": "ことわざ",
-    "fourchar": "四字熟語", "threechar": "三字熟語", "wago": "和語", "meaning": "言葉の意味", "group": "分類",
-    "reading": "読解", "logic": "論理", "explain": "説明",
+    "opposite": "反対語", "group": "仲間分け", "explain": "短い説明", "synonym": "類義語", "meaning": "言葉の意味",
+    "usage": "言葉の使い方", "logic": "論理", "proverb": "ことわざ", "idiom": "慣用句", "fourchar": "四字熟語",
+    "threechar": "三字熟語", "wago": "和語", "reading": "短文読解",
 }
+# アプリで一時停止中（画面に出ていない）単元。アプリの PAUSED_KINDS と同じ。単元の一覧には出さない。
+PAUSED_UNITS = {"explain", "meaning"}
 SUB_NAMES = {"meaning": "意味", "scene": "場面", "cloze": "穴埋め", "main": ""}
 
 TEXT = {
@@ -446,6 +449,8 @@ if __name__ == "__main__":
         data = next(iter(data.values())) if isinstance(data, dict) and len(data) == 1 else data
     if isinstance(data, str):
         data = json.loads(data)
+    for key in ("units", "other_units"):  # アプリの画面に出ていない単元は一覧から外す
+        data[key] = [u for u in (data.get(key) or []) if u.get("unit") not in PAUSED_UNITS]
     build(data, sys.argv[2])
     with open(sys.argv[2] + ".slack.txt", "w", encoding="utf-8") as fh:
         fh.write(slack_text(data))
