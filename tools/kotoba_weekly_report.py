@@ -58,7 +58,7 @@ MIN_FACTOR = 3   # いちばん多い段階がこれ未満なら判断保留
 UNIT_NAMES = {
     "opposite": "反対語", "synonym": "類義語", "usage": "使い方", "idiom": "慣用句", "proverb": "ことわざ",
     "fourchar": "四字熟語", "threechar": "三字熟語", "wago": "和語", "meaning": "言葉の意味", "group": "分類",
-    "reading": "読解", "logic": "論理", "explain": "説明",
+    "reading": "読解", "logic": "論理", "explain": "説明", "kanji": "漢字の意味",
 }
 SUB_NAMES = {"meaning": "意味", "scene": "場面", "cloze": "穴埋め", "main": ""}
 
@@ -181,11 +181,15 @@ LOGIC = {
 }
 PENDING = {"flow": "3つの言葉の共通点を見つける", "order": ["pending"],
            "factors": {"pending": {"name": "（段階を分ける記録がまだありません）", "short": "判断保留", "what": "", "tips": []}}}
+# 漢字の意味：段階を分ける判定はDB側（cm_kotoba_unit_facts_v1）にまだないので、文字の壁だけを数え、残りは判断保留にする。
+KANJI = {"flow": "2つの言葉を読む → それぞれの言葉の意味を知る → 共通する漢字の意味を取り出す",
+         "order": ["text_barrier", "pending"],
+         "factors": {"text_barrier": TEXT, "pending": PENDING["factors"]["pending"]}}
 FLOWS = {
     "idiom": SET_PHRASE, "proverb": SET_PHRASE, "fourchar": SET_PHRASE,
     "opposite": OPPOSITE, "synonym": SYNONYM, "usage": USAGE,
     "wago": WORD_ONLY, "threechar": WORD_ONLY, "meaning": WORD_ONLY,
-    "reading": READING, "logic": LOGIC, "group": PENDING,
+    "reading": READING, "logic": LOGIC, "group": PENDING, "kanji": KANJI,
 }
 
 
