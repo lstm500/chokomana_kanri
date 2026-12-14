@@ -660,6 +660,23 @@ async function hideLockedSorobanExams(units) {
   return units.filter(unit => { const rank = sorobanExamRank(unit); return rank === undefined || rank <= passed + 1; });
 }
 
+// 社会・地理の都道府県たんけんは、地方ごとに 初級・中級・上級 を別の単元として管理する。
+// 名前を「地方・級」にそろえ、一覧では地方の順・級の順に並べる。
+const GEOGRAPHY_UNIT_REGIONS = [['north', '北海道・東北'], ['kanto', '関東'], ['chubu', '中部'], ['kinki', '近畿'],
+  ['chugoku', '中国'], ['shikoku', '四国'], ['kyushu', '九州・沖縄']];
+const GEOGRAPHY_UNIT_LEVELS = { '2': [1, '初級（5問）'], intermediate: [2, '中級（7問）'], advanced: [3, '上級（9問）'] };
+function labelGeographyUnits(units) {
+  return units.map(unit => {
+    const match = unit.source_app === 'geography' && /^geography\.discovery\.([a-z]+)\.([a-z0-9]+)$/.exec(unit.menu_id || '');
+    const region = match && GEOGRAPHY_UNIT_REGIONS.findIndex(([code]) => code === match[1]);
+    const level = match && GEOGRAPHY_UNIT_LEVELS[match[2]];
+    if (!match || region < 0 || !level) return unit;
+    const name = '都道府県たんけん ' + GEOGRAPHY_UNIT_REGIONS[region][1];
+    return { ...unit, label: name + '・' + level[1], sort_label: '都道府県たんけん ' + region + '-' + level[0] };
+  });
+}
+const unitSortLabel = unit => unit.sort_label ?? unit.label;
+
 async function loadStatistics(force = false) {
   const current = analysis;
   if (current.request) return current.request;
@@ -684,7 +701,7 @@ async function loadStatistics(force = false) {
       let result;
       try {
         result = await api('analysis_management',{source_app:source});
-        if (Array.isArray(result.units)) result.units = await hideLockedSorobanExams(result.units);
+        if (Array.isArray(result.units)) result.units = labelGeographyUnits(await hideLockedSorobanExams(result.units));
       } catch (e) {
         if (analysis !== current || owner !== token) return;
         failed.push(name+'（'+e.message+'）');
@@ -935,7 +952,7 @@ function renderAnalysisPriorities() {
   const units = analysis.units;
   if (!units) return;
   const active = document.activeElement;
-  const tie = (a, b) => compare(a.source_app, b.source_app) || compare(a.label, b.label) || compare(a.menu_id, b.menu_id);
+  const tie = (a, b) => compare(a.source_app, b.source_app) || compare(unitSortLabel(a), unitSortLabel(b)) || compare(a.menu_id, b.menu_id);
   const review = units.filter(unit => unit.moving[2] >= 5 && unit.moving[0] < 0.70)
     .sort((a, b) => a.moving[0] - b.moving[0] || tie(a, b));
   const recommended = units.filter(unit => unit.moving[2] >= 5 && unit.moving[0] >= 0.90 && !unit.graduated)
@@ -966,10 +983,10 @@ function renderAnalysisTable() {
   const sorted = units.filter(unit => (!graduation || unit.graduated === (graduation === 'done')) && (!trend || unitTrend(unit) === trend)
     && (!term || String(unit.label ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase().includes(term)));
   sorted.sort((a, b) => {
-    const tie = compare(a.label, b.label) || compare(a.source_app, b.source_app) || compare(a.menu_id, b.menu_id);
+    const tie = compare(unitSortLabel(a), unitSortLabel(b)) || compare(a.source_app, b.source_app) || compare(a.menu_id, b.menu_id);
     if (order === 'attempts') return b.attempts - a.attempts || tie;
     if (order === 'last') return compare(b.last ?? '', a.last ?? '') || tie;
-    if (order === 'name') return String(a.label ?? '').localeCompare(String(b.label ?? ''), 'ja', { numeric: true }) || tie;
+    if (order === 'name') return String(unitSortLabel(a) ?? '').localeCompare(String(unitSortLabel(b) ?? ''), 'ja', { numeric: true }) || tie;
     const x = order.startsWith('avg') ? a.moving[0] : a.rate;
     const y = order.startsWith('avg') ? b.moving[0] : b.rate;
     const direction = order === 'high' || order === 'avgHigh' ? -1 : 1;
