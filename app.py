@@ -133,6 +133,23 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #statsRefresh { white-space: nowrap; }
 #statsStatus:empty { display: none; }
 #statsTable { margin: 0 0 12px; padding: 0; list-style: none; }
+#statsPage .analysis-filters .stats-search { grid-column: 1 / -1; }
+#statsSearch { width: 100%; }
+.unit-record { padding: 0 !important; }
+.unit-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 0; background: transparent !important; color: var(--ink) !important; text-align: left; font: inherit; cursor: pointer; }
+.unit-summary:hover { background: #eef5f1 !important; }
+.unit-summary:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.unit-summary-title { font-size: 14px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.unit-summary-meta { display: flex; flex-wrap: wrap; gap: 4px; grid-column: 1; }
+.unit-chip { font-size: 11px; line-height: 1.6; padding: 0 7px; border-radius: 99px; background: #eef3f0; color: #445b53; white-space: nowrap; }
+.unit-chip.low { background: #fbe9e4; color: #a0402a; }
+.unit-chip.good { background: #e3f1ea; color: #1d6b55; }
+.unit-chip.state { background: #fff4dc; color: #7a5a12; }
+.unit-summary-arrow { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); font-size: 13px; transition: transform .15s; }
+.unit-summary[aria-expanded="true"] .unit-summary-arrow { transform: rotate(180deg); }
+.unit-detail { padding: 0 12px 12px; }
+.unit-detail[hidden] { display: none; }
+.stats-more { width: 100%; margin: 0 0 12px; }
 #statsTable:empty { display: none; }
 .unit-record {
   padding: 10px 12px;
@@ -209,7 +226,6 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 }
 @media (max-width: 520px) {
   .analysis-priority-row { grid-template-columns: minmax(0, 1fr); }
-  .unit-record-title { flex-basis: 100%; }
   .unit-record-actions button { min-height: 44px; }
 }
 .layout {
@@ -280,11 +296,13 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       </label>
       <label>推移<select id="statsTrend"><option value="">すべて</option><option>×</option><option>〇</option></select></label>
       <button type="button" id="statsRefresh" class="secondary">記録を更新</button>
+      <label class="stats-search">単元名で探す<input id="statsSearch" type="search" placeholder="例：九九、反対の言葉" autocomplete="off"></label>
     </div>
     <p id="statsStatus" class="fine" role="status"></p>
     <p id="statsCounts" class="fine" role="status"></p>
     <p id="statsEmpty" class="empty" hidden></p>
     <ul id="statsTable" aria-label="学習単元一覧"></ul>
+    <button type="button" id="statsMore" class="secondary stats-more" hidden></button>
     <details>
       <summary>集計方法</summary>
       <p class="fine">5回平均・15回平均は、同じ単元で完了した学習の正答率を1回ずつ同じ重みで平均します。回数が足りないときは、集計した回数を表示します。</p>
@@ -945,7 +963,9 @@ function renderAnalysisTable() {
   const graduation = $('#statsGraduation').value;
   const units = analysis.units.filter(unit => !source || unit.source_app === source);
   const trend = $('#statsTrend').value;
-  const sorted = units.filter(unit => (!graduation || unit.graduated === (graduation === 'done')) && (!trend || unitTrend(unit) === trend));
+  const term = $('#statsSearch').value.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  const sorted = units.filter(unit => (!graduation || unit.graduated === (graduation === 'done')) && (!trend || unitTrend(unit) === trend)
+    && (!term || String(unit.label ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase().includes(term)));
   sorted.sort((a, b) => {
     const tie = compare(a.label, b.label) || compare(a.source_app, b.source_app) || compare(a.menu_id, b.menu_id);
     if (order === 'attempts') return b.attempts - a.attempts || tie;
@@ -964,29 +984,46 @@ function renderAnalysisTable() {
   empty.hidden = sorted.length > 0;
   if (!sorted.length) {
     host.replaceChildren();
+    $('#statsMore').hidden = true;
     empty.textContent = units.length ? '条件に合う単元はありません。' :
       'このアプリの単元や学習記録が連携されると、ここに表示されます。';
     return;
   }
 
+  // 一覧は1単元1行に縮めて、押したときだけ詳しい数字と操作ボタンを開く。最初は STATS_PAGE 件だけ表示する。
+  const shown = sorted.slice(0, statsLimit);
   const rows = document.createDocumentFragment();
-  for (const unit of sorted) {
+  for (const unit of shown) {
+    const key = analysisKey(unit);
     let record = analysis.unitRows.get(unit);
     if (!record) {
       const row = textNode('li', '', 'unit-record');
-      const header = textNode('div', '', 'unit-record-header');
-      const title = textNode('h3', '', 'unit-record-title');
+      const summary = textNode('button', '', 'unit-summary');
+      summary.type = 'button';
+      const title = textNode('span', '', 'unit-summary-title');
+      const meta = textNode('span', '', 'unit-summary-meta');
+      const [short, long, count] = unit.moving;
+      const trendMark = unitTrend(unit);
+      const chip = (text, cls) => meta.append(textNode('span', text, 'unit-chip' + (cls ? ' ' + cls : '')));
+      chip('正答率 ' + (unit.rate == null ? '—' : analysisPercent(unit.rate, 0)), unit.rate != null && unit.rate <= 0.5 ? 'low' : unit.rate != null && unit.rate >= 0.9 ? 'good' : '');
+      if (trendMark !== '—') chip('推移 ' + trendMark, trendMark === '×' ? 'low' : 'good');
+      chip(unit.attempts + '回');
+      if (unit.graduated) chip('修了', 'state');
+      if (unit.focused) chip('重点', 'state');
+      if (unit.required) chip('必須', 'state');
+      summary.append(title, meta, textNode('span', '▼', 'unit-summary-arrow'));
+
+      const detail = textNode('div', '', 'unit-detail');
+      detail.id = 'unit-detail-' + key.replace(/[^a-zA-Z0-9_-]/g, '_');
+      summary.setAttribute('aria-controls', detail.id);
       const actions = textNode('div', '', 'unit-record-actions');
       actions.append(analysisButton(unit, 'unit'), analysisButton(unit, 'focus'), analysisButton(unit,'required'));
-      header.append(title, actions);
-
-      const [short, long, count] = unit.moving;
       const metrics = textNode('dl', '', 'unit-record-metrics');
       const values = [
         ['正答率', unit.rate == null ? '—' : analysisPercent(unit.rate, 0)],
         ['5回平均', averageLabel(short, count, 5)],
         ['15回平均', averageLabel(long, count, 15)],
-        ['推移', unitTrend(unit)],
+        ['推移', trendMark],
         ['正解数／採点数', (unit.total ? unit.correct : '—') + ' / ' + unit.total],
         ['学習回数', unit.attempts],
         ['最終学習日', unit.last ? ANALYSIS_DATE.format(new Date(unit.last)) : '—'],
@@ -996,14 +1033,27 @@ function renderAnalysisTable() {
         metric.append(textNode('dt', name), textNode('dd', value));
         metrics.append(metric);
       }
-      row.append(header, metrics);
-      record = { row, title };
+      detail.append(actions, metrics);
+      const setOpen = open => { detail.hidden = !open; summary.setAttribute('aria-expanded', String(open)); };
+      summary.onclick = () => {
+        const open = !statsOpen.has(key);
+        if (open) statsOpen.add(key); else statsOpen.delete(key);
+        setOpen(open);
+      };
+      row.append(summary, detail);
+      record = { row, title, setOpen };
       analysis.unitRows.set(unit, record);
     }
+    record.setOpen(statsOpen.has(key));
     record.title.textContent = unit.label + (source ? '' : '（' + ANALYSIS_NAMES[unit.source_app] + '）');
     rows.append(record.row);
   }
   host.replaceChildren(rows);
+  const rest = sorted.length - shown.length;
+  const more = $('#statsMore');
+  more.hidden = rest <= 0;
+  more.textContent = 'さらに表示（残り ' + rest + '単元）';
+  $('#statsCounts').textContent += ' ｜ 表示 ' + shown.length + ' / ' + sorted.length + '単元';
   syncAnalysisButtons();
 }
 
@@ -1013,7 +1063,13 @@ function renderStatistics() {
   renderAnalysisTable();
 }
 
-for (const id of ['statsSubject', 'statsSort', 'statsGraduation', 'statsTrend']) $('#' + id).onchange = renderAnalysisTable;
+const STATS_PAGE = 10;
+let statsLimit = STATS_PAGE;
+const statsOpen = new Set();
+const resetStatsList = () => { statsLimit = STATS_PAGE; renderAnalysisTable(); };
+for (const id of ['statsSubject', 'statsSort', 'statsGraduation', 'statsTrend']) $('#' + id).onchange = resetStatsList;
+$('#statsSearch').oninput = resetStatsList;
+$('#statsMore').onclick = () => { statsLimit += STATS_PAGE * 2; renderAnalysisTable(); };
 $('#statsRefresh').onclick = () => void loadStatistics(true);
 
 // そろばん：誤答から推定したミスの種類（データベースの判定ルール soroban-error-v1）。
