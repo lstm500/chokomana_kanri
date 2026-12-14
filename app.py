@@ -474,7 +474,7 @@ function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
   }
   const today = day(new Date());
   const medals = medalsByAttempt(state?.medals || []);
-  const completed = (state?.events || []).filter(e => e.kind === 'unit_completed' && day(e.created_at) === today);
+  const completed = (state?.events || []).filter(e => isLearningDone(e) && day(e.created_at) === today);
   const rewards = planRewards(items, completed, medals, state?.results || []);
   for (const item of items) {
     const row = textNode('div','','plan-support-row'+(item.done?' is-completed':''));
@@ -1367,11 +1367,13 @@ async function refresh(manual = true) {
   }
 }
 
+// ログインボーナス（本体のhub）は学習の完了として数えない。
+const isLearningDone=e=>e.kind==='unit_completed'&&!(e.source_app==='hub'&&/ログインボーナス/.test(String(e.body||'')+String(e.title||'')));
 function renderHome(){const today=day(new Date()),events=state.events.filter(e=>day(e.created_at)===today),messages=state.messages;$('#learner').textContent=state.username;
- $('#completed').replaceChildren(document.createTextNode(events.filter(e=>e.kind==='unit_completed').length),textNode('small','回'));$('#started').replaceChildren(document.createTextNode(state.started_today??events.filter(e=>e.kind==='unit_started').length),textNode('small','回'));
+ $('#completed').replaceChildren(document.createTextNode(events.filter(isLearningDone).length),textNode('small','回'));$('#started').replaceChildren(document.createTextNode(state.started_today??events.filter(e=>e.kind==='unit_started').length),textNode('small','回'));
  $('#difficultyPresses').replaceChildren(document.createTextNode(state.difficult_today ?? '—'), textNode('small', '回'));
- const latestDone=state.events.find(e=>e.kind==='unit_completed'&&day(e.created_at)===today);$('#lastActivity').textContent=latestDone?'最近の完了：'+time(latestDone.created_at)+' '+latestDone.title:'学習をやり遂げると、きょうのあしあとに表示します。';$('#syncTime').textContent=time(state.server_time)+' 更新';
- const host=$('#timeline');host.replaceChildren();const finishedToday=state.events.filter(e=>e.kind==='unit_completed'&&day(e.created_at)===today);if(!finishedToday.length)host.append(textNode('div','きょう完了した学習は、まだありません。','empty'));
+ const latestDone=state.events.find(e=>isLearningDone(e)&&day(e.created_at)===today);$('#lastActivity').textContent=latestDone?'最近の完了：'+time(latestDone.created_at)+' '+latestDone.title:'学習をやり遂げると、きょうのあしあとに表示します。';$('#syncTime').textContent=time(state.server_time)+' 更新';
+ const host=$('#timeline');host.replaceChildren();const finishedToday=state.events.filter(e=>isLearningDone(e)&&day(e.created_at)===today);if(!finishedToday.length)host.append(textNode('div','きょう完了した学習は、まだありません。','empty'));
  const earnedByAttempt = medalsByAttempt(state.medals || []);
  for (const event of finishedToday) {
    const row = textNode('article', '', 'event');
