@@ -289,11 +289,6 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
           <option value="attempts">学習回数が多い順</option><option value="last">最近の学習順</option><option value="name">名前順</option>
         </select>
       </label>
-      <label>修了状態
-        <select id="statsGraduation">
-          <option value="">すべて</option><option value="open">未認定</option><option value="done">修了認定済み</option>
-        </select>
-      </label>
       <label>推移<select id="statsTrend"><option value="">すべて</option><option>×</option><option>〇</option></select></label>
       <button type="button" id="statsRefresh" class="secondary">記録を更新</button>
       <label class="stats-search">単元名で探す<input id="statsSearch" type="search" placeholder="例：九九、反対の言葉" autocomplete="off"></label>
@@ -627,7 +622,7 @@ function resetAnalysis() {
   analysis = newAnalysisState();
   for (const id of ['analysisReview', 'analysisRecommended', 'statsTable']) $('#' + id).replaceChildren();
   for (const id of ['statsCounts', 'statsStatus']) $('#' + id).textContent = '';
-  for (const id of ['statsSubject', 'statsSort', 'statsGraduation', 'statsTrend']) $('#' + id).selectedIndex = 0;
+  for (const id of ['statsSubject', 'statsSort', 'statsTrend']) $('#' + id).selectedIndex = 0;
   $('#analysisResults').hidden = true;
   $('#statsEmpty').hidden = true;
   $('#statsRefresh').disabled = false;
@@ -976,11 +971,10 @@ function renderAnalysisTable() {
   if (!analysis.units) return;
   const source = $('#statsSubject').value;
   const order = $('#statsSort').value;
-  const graduation = $('#statsGraduation').value;
   const units = analysis.units.filter(unit => !source || unit.source_app === source);
   const trend = $('#statsTrend').value;
   const term = $('#statsSearch').value.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
-  const sorted = units.filter(unit => (!graduation || unit.graduated === (graduation === 'done')) && (!trend || unitTrend(unit) === trend)
+  const sorted = units.filter(unit => !unit.graduated && (!trend || unitTrend(unit) === trend)
     && (!term || String(unit.label ?? '').normalize('NFKC').replace(/\s+/g, '').toLowerCase().includes(term)));
   sorted.sort((a, b) => {
     const tie = compare(unitSortLabel(a), unitSortLabel(b)) || compare(a.source_app, b.source_app) || compare(a.menu_id, b.menu_id);
@@ -1024,7 +1018,6 @@ function renderAnalysisTable() {
       chip('正答率 ' + (unit.rate == null ? '—' : analysisPercent(unit.rate, 0)), unit.rate != null && unit.rate <= 0.5 ? 'low' : unit.rate != null && unit.rate >= 0.9 ? 'good' : '');
       if (trendMark !== '—') chip('推移 ' + trendMark, trendMark === '×' ? 'low' : 'good');
       chip(unit.attempts + '回');
-      if (unit.graduated) chip('修了', 'state');
       if (unit.focused) chip('重点', 'state');
       if (unit.required) chip('必須', 'state');
       summary.append(title, meta, textNode('span', '▼', 'unit-summary-arrow'));
@@ -1083,7 +1076,7 @@ const STATS_PAGE = 10;
 let statsLimit = STATS_PAGE;
 const statsOpen = new Set();
 const resetStatsList = () => { statsLimit = STATS_PAGE; renderAnalysisTable(); };
-for (const id of ['statsSubject', 'statsSort', 'statsGraduation', 'statsTrend']) $('#' + id).onchange = resetStatsList;
+for (const id of ['statsSubject', 'statsSort', 'statsTrend']) $('#' + id).onchange = resetStatsList;
 $('#statsSearch').oninput = resetStatsList;
 $('#statsMore').onclick = () => { statsLimit += STATS_PAGE * 2; renderAnalysisTable(); };
 $('#statsRefresh').onclick = () => void loadStatistics(true);
