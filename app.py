@@ -109,6 +109,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 @media(max-width:600px){.target{gap:10px!important;padding:12px 0!important}.target button{font-size:13px!important;min-width:90px;padding:8px!important}.person-row{grid-template-columns:minmax(0,1fr) 72px 56px!important;gap:6px!important}.person-row input,.person-row select{min-width:0;padding:8px!important}}
 
 @media(max-width:600px){html,body{overflow-x:clip}.filters{gap:10px!important}.filters label{margin:4px 0!important;min-width:0!important}.filters .grow{min-width:0!important}.card{padding:16px!important}#nav{box-sizing:border-box;max-width:100%;left:0;right:0}#nav button{min-width:0!important;padding:8px 2px!important}.supporter-management label{margin:4px 0}}
+.login-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}.login-controls label{display:flex;align-items:center;gap:6px;white-space:nowrap}.login-controls select{min-width:84px}.login-controls button{white-space:nowrap}.login-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 10px}.login-summary article{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff}.login-summary h4{margin:0;font-size:13px}.login-summary b{font-size:20px;color:var(--ink)}.login-summary small{display:block;color:var(--muted);font-size:12px;line-height:1.6}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:2px 0 6px}.login-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
 </style><title>ちょこまな みまもり</title><style>
 .balance-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.75rem}
 .balance-group{padding:.7rem;border:1px solid #dce9e0;border-radius:12px}
@@ -307,6 +308,18 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <p class="muted">判定ルール：<span id="sorobanErrorsRule">soroban-error-v2</span></p>
     </details>
   </section>
+  <section class="card" aria-labelledby="loginLogTitle">
+    <h2 id="loginLogTitle">ログインボーナスの時刻</h2>
+    <p class="muted">本体で朝（6:00〜12:59）・夕方（13:00〜19:59）のログインボーナスを獲得した時刻です。1日に朝・夕方それぞれ1回まで記録されます。</p>
+    <div class="login-controls">
+      <label>期間<select id="loginLogDays"><option value="14">14日</option><option value="30" selected>30日</option><option value="90">90日</option></select></label>
+      <button type="button" id="loginLogLoad" class="secondary">更新 ↻</button>
+    </div>
+    <p id="loginLogStatus" class="fine" role="status"></p>
+    <div id="loginLogSummary" class="login-summary"></div>
+    <div id="loginLogChart" class="login-chart"></div>
+    <div id="loginLogRecent"></div>
+  </section>
 </section>
 <section id="talkPage" hidden><div class="section-head"><div><span class="eyebrow">A LITTLE ENCOURAGEMENT</span><h2>気持ちを、ひとつ届けよう。</h2></div></div><div class="card"><h3>スタンプで応援</h3><p class="muted">学習中の画面にお届けします。</p><div id="stamps" class="stamps"></div></div><div class="section-head"><h2>スタンプの履歴</h2></div><div id="messages" class="messages"></div></section>
 <section id="settingsPage" hidden>
@@ -333,7 +346,7 @@ function clearError(){$('#alert').hidden=true;for(const a of document.querySelec
 const SETTINGS_API=API.replace('/chokomana-watch','/chokomana-watch-settings');
 async function api(action,data={},endpoint=API){const requestToken=token;const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-CM-Session':token},body:JSON.stringify({action,...data}),cmAction:action,signal:AbortSignal.timeout(30000)});const result=await r.json();if(!r.ok){if(r.status===401&&action!=='login'&&token===requestToken){token='';localStorage.removeItem(STORE);showLogin()}throw new Error(result.error||('通信に失敗しました（HTTP '+r.status+'）'))}return result}
 async function perform(button,fn){if(button.disabled)return;clearError();button.disabled=true;try{await fn()}catch(e){error(e)}finally{button.disabled=false}}
-function showLogin(){dashboardAt=0;homeExtrasAt=0;planLoaded=false;reportedShows=null;$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
+function showLogin(){if(loginLog){loginLog.loaded=false;++loginLog.serial;for(const id of ['#loginLogSummary','#loginLogChart','#loginLogRecent'])$(id).replaceChildren();$('#loginLogStatus').textContent=''}dashboardAt=0;homeExtrasAt=0;planLoaded=false;reportedShows=null;$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
 function showApp(){$('#loginPage').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;$('#logout').hidden=false;switchPage(page)}
 function switchPage(next) {
   if (!['home','stats','talk','settings'].includes(next)) next = 'home';
@@ -350,6 +363,7 @@ function switchPage(next) {
   if (next === 'stats') {
     void loadStatistics();
     if ($('#analysisBalance').open) void loadPlanSettings();
+    if (loginLog && !loginLog.loaded) loadLoginLog().catch(error);
   }
   if (next === 'settings') {
     renderPin();
@@ -1110,6 +1124,110 @@ function renderSorobanErrors(rows) {
     host.append(box);
   }
 }
+// ログインボーナスを獲得した時刻（朝・夕方）を、日付×時刻の点で表示する。
+const LOGIN_API = API.replace('/chokomana-watch', '/chokomana-watch-login');
+const LOGIN_SLOT = {login_morning: {name: '朝', cls: 'login-dot-morning', color: '#247968'}, login_evening: {name: '夕方', cls: 'login-dot-evening', color: '#de8d55'}};
+const LOGIN_GRADE = {gold: '金', silver: '銀', white: '白'};
+const loginParts = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+var loginLog = {loaded: false, serial: 0};
+function loginJst(value) {
+  const p = Object.fromEntries(loginParts.formatToParts(new Date(value)).map(x => [x.type, x.value]));
+  return {date: p.year + '-' + p.month + '-' + p.day, minutes: Number(p.hour) * 60 + Number(p.minute)};
+}
+const loginClock = m => Math.floor(m / 60) + ':' + String(Math.round(m % 60)).padStart(2, '0');
+const loginShortDate = d => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
+function svgNode(tag, attrs, text) {
+  const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text != null) n.textContent = text;
+  return n;
+}
+function renderLoginLog(rows, days) {
+  // 金と銀が重なった日は同じ朝（夕方）に2行あるので、1日1点にまとめて上位のメダルを表示する。
+  const rank = {gold: 3, silver: 2, white: 1}, merged = new Map();
+  for (const r of rows) {
+    if (!LOGIN_SLOT[r.category_key]) continue;
+    const p = {...loginJst(r.finished_at), slot: r.category_key, grade: r.grade}, key = p.date + ':' + p.slot, prior = merged.get(key);
+    if (!prior) { merged.set(key, p); continue; }
+    prior.minutes = Math.min(prior.minutes, p.minutes);
+    if ((rank[p.grade] || 0) > (rank[prior.grade] || 0)) prior.grade = p.grade;
+  }
+  const points = [...merged.values()];
+  // 期間の日付（今日まで）を並べる。
+  const today = loginJst(new Date()).date, dates = [];
+  for (let i = days - 1; i >= 0; i--) dates.push(loginJst(Date.parse(today + 'T12:00:00+09:00') - i * 86400000).date);
+  const summary = $('#loginLogSummary'); summary.replaceChildren();
+  for (const key of Object.keys(LOGIN_SLOT)) {
+    const list = points.filter(p => p.slot === key).map(p => p.minutes).sort((a, b) => a - b);
+    const box = textNode('article', ''), info = LOGIN_SLOT[key];
+    box.append(textNode('h4', info.name));
+    if (!list.length) { box.append(textNode('b', '—'), textNode('small', 'この期間の記録はありません')); summary.append(box); continue; }
+    const mid = list.length % 2 ? list[(list.length - 1) / 2] : (list[list.length / 2 - 1] + list[list.length / 2]) / 2;
+    box.append(textNode('b', loginClock(mid)), textNode('small', 'ふだんの時刻（中央値）'),
+      textNode('small', '最も早い ' + loginClock(list[0]) + '／最も遅い ' + loginClock(list[list.length - 1])),
+      textNode('small', days + '日中 ' + list.length + '日'));
+    summary.append(box);
+  }
+  // グラフ：横が日付、縦が時刻（上が6:00、下が20:00）。
+  const W = 360, H = 250, L = 34, R = 6, T = 8, B = 22, x0 = L, x1 = W - R, y0 = T, y1 = H - B;
+  const xOf = i => dates.length === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * (i + 0.5) / dates.length;
+  const yOf = m => y0 + (y1 - y0) * (Math.min(Math.max(m, 360), 1200) - 360) / 840;
+  const svg = svgNode('svg', {viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'ログインボーナスを獲得した時刻のグラフ'});
+  svg.append(svgNode('rect', {x: x0, y: yOf(780), width: x1 - x0, height: yOf(1200) - yOf(780), fill: '#fbf3ec'}));
+  for (let h = 6; h <= 20; h += 2) {
+    const y = yOf(h * 60);
+    svg.append(svgNode('line', {x1: x0, x2: x1, y1: y, y2: y, stroke: '#e7ece7'}), svgNode('text', {x: x0 - 6, y: y + 3, 'text-anchor': 'end'}, h + ':00'));
+  }
+  svg.append(svgNode('line', {x1: x0, x2: x1, y1: yOf(780), y2: yOf(780), stroke: '#de8d55', 'stroke-dasharray': '4 3'}));
+  const step = Math.max(1, Math.ceil(dates.length / 6));
+  dates.forEach((d, i) => {
+    if ((dates.length - 1 - i) % step === 0) svg.append(svgNode('text', {x: xOf(i), y: H - 8, 'text-anchor': 'middle'}, loginShortDate(d)));
+  });
+  const index = new Map(dates.map((d, i) => [d, i]));
+  const radius = Math.max(2.5, Math.min(5, 150 / dates.length));
+  for (const p of points) {
+    const i = index.get(p.date); if (i == null) continue;
+    const dot = svgNode('circle', {cx: xOf(i), cy: yOf(p.minutes), r: radius, class: LOGIN_SLOT[p.slot].cls, stroke: p.grade === 'white' ? '#fff' : '#c9a227', 'stroke-width': p.grade === 'white' ? 1 : 2});
+    dot.append(svgNode('title', {}, loginShortDate(p.date) + ' ' + LOGIN_SLOT[p.slot].name + ' ' + loginClock(p.minutes) + '（' + (LOGIN_GRADE[p.grade] || p.grade) + 'メダル）'));
+    svg.append(dot);
+  }
+  const legend = textNode('div', '', 'login-legend');
+  for (const info of Object.values(LOGIN_SLOT)) { const s = textNode('span', info.name); const i = document.createElement('i'); i.style.background = info.color; s.prepend(i); legend.append(s); }
+  legend.append(textNode('span', '金・銀メダルの日は点のふちが金色'));
+  $('#loginLogChart').replaceChildren(legend, svg);
+  // 直近7日の一覧（正確な時刻を確認する用）。
+  const byDate = new Map();
+  for (const p of points) { const row = byDate.get(p.date) || {}; row[p.slot] = p; byDate.set(p.date, row); }
+  const table = textNode('table', '', 'login-recent'), head = document.createElement('tr');
+  for (const t of ['日付', '朝', '夕方']) head.append(textNode('th', t));
+  table.append(head);
+  for (const d of dates.slice(-7).reverse()) {
+    const tr = document.createElement('tr'), row = byDate.get(d) || {};
+    tr.append(textNode('td', loginShortDate(d) + '（' + '日月火水木金土'[new Date(d + 'T12:00:00+09:00').getUTCDay()] + '）'));
+    for (const key of Object.keys(LOGIN_SLOT)) {
+      const p = row[key];
+      tr.append(p ? textNode('td', loginClock(p.minutes) + ' ' + (LOGIN_GRADE[p.grade] || '')) : textNode('td', 'なし', 'none'));
+    }
+    table.append(tr);
+  }
+  $('#loginLogRecent').replaceChildren(textNode('strong', '直近7日'), table);
+}
+async function loadLoginLog() {
+  const who = token, serial = ++loginLog.serial, days = Number($('#loginLogDays').value) || 30;
+  $('#loginLogStatus').textContent = '読み込んでいます…';
+  try {
+    const r = await api('login_bonus_log', {days}, LOGIN_API);
+    if (who !== token || serial !== loginLog.serial) return;
+    loginLog.loaded = true;
+    renderLoginLog(Array.isArray(r.rows) ? r.rows : [], Number(r.days) || days);
+    $('#loginLogStatus').textContent = '直近' + (Number(r.days) || days) + '日分（' + new Date().toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}) + ' 更新）';
+  } catch (e) {
+    if (serial === loginLog.serial) $('#loginLogStatus').textContent = '';
+    throw e;
+  }
+}
+$('#loginLogLoad').onclick = () => perform($('#loginLogLoad'), loadLoginLog);
+$('#loginLogDays').onchange = () => perform($('#loginLogLoad'), loadLoginLog);
 $('#sorobanErrorsLoad').onclick = () => perform($('#sorobanErrorsLoad'), async () => {
   const who = token;
   $('#sorobanErrorsStatus').textContent = '集計しています…';
