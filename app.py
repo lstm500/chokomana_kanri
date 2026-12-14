@@ -115,6 +115,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .balance-source,.show-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.45rem 0}
 .balance-source{justify-content:space-between}.balance-source button,.show-row button{min-height:40px}
 .show-row+.show-row{border-top:1px solid #dce9e0}.show-row small{display:block}
+.show-unit{display:block;margin:.2rem 0;font-weight:700;color:#1f6f5c}
 #showRequestsSection{margin-top:1rem}#planSummary{margin:.25rem 0 .75rem}
 .stats button.card { text-align: left; font-weight: 400; }
 .stats button.card:hover { border-color: var(--green); }
@@ -1277,8 +1278,12 @@ function renderShowRequests(rows) {
     const label = plain(request.label);
     const line = textNode('div', '', 'show-row');
     const body = textNode('div', '', 'grow');
-    body.append(textNode('strong', label),
-      textNode('small', (SUBJECTS[request.source_app] || '学習') + ' · ' + stampDate(request.created_at)));
+    body.append(textNode('strong', label));
+    const done = state?.events?.find(e => e.kind === 'unit_completed' &&
+      e.source_app === request.source_app && e.entity_id === request.attempt_id);
+    const unit = plain(request.unit_label || String(done?.body || '').replace(/\s+\d+\/\d+$/, '').trim());
+    if (unit && unit !== label.replace(/^金メダルのアピール：/, '')) body.append(textNode('span', '単元：' + unit, 'show-unit'));
+    body.append(textNode('small', (SUBJECTS[request.source_app] || '学習') + ' · ' + stampDate(request.created_at)));
     if (request.medals?.length) {
       const badges = textNode('div','','plan-medals');
       for (const medal of request.medals) badges.append(timelineMedal(medal));
