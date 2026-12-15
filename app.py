@@ -207,7 +207,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .timeline-medal strong, .timeline-medal small { display: block; overflow-wrap: anywhere; }
 .timeline-medal strong { font-size: 13px; }
 .timeline-medal small { font-size: 11px; }
-#analysisBalance > summary, #analysisReview > summary, #analysisRecommended > summary, #analysisTable > summary { cursor: pointer; font-weight: 700; }
+#analysisBalance > summary, #analysisReview > summary, #analysisRecommended > summary, #analysisTable > summary, #sorobanErrorsCard > summary { cursor: pointer; font-weight: 700; }
 #analysisBalance .section-head { margin-top: 10px; }
 #analysisBalance h3 { margin: 0; }
 .analysis-priority-row {
@@ -316,9 +316,10 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <p class="fine">重点単元は「きょう やること」で優先します。修了認定すると重点を解除します。</p>
     </details>
   </details>
-  <section class="card" aria-labelledby="sorobanErrorsTitle">
+  <details class="card" id="sorobanErrorsCard" aria-labelledby="sorobanErrorsTitle">
+    <summary id="sorobanErrorsTitle">そろばん：ミスの傾向（推定）</summary>
     <div class="section-head">
-      <h2 id="sorobanErrorsTitle">そろばん：ミスの傾向（推定）</h2>
+      <span></span>
       <button type="button" id="sorobanErrorsLoad" class="secondary">集計する</button>
     </div>
     <p class="muted">足し算・引き算で最初に間違えた答えを、正しい答えとのずれ方から分類します。単元ごとに、全期間と直近5回の件数を表示します。</p>
@@ -330,7 +331,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <p class="muted">例：28＋34＋69＋75＝206 で176と答えた場合、34の「30」が抜けたと推定します（十の位を入れ忘れた）。答えがちょうど10・100ずれる場合は、くり上がり・くり下がりのミスとしても数えます。1つのミスで説明できないときは、答えの書きまちがい・途中の答え・2つのミスの重なりを順に調べます（2つの重なりは、説明が3通り以内のときだけ表示し、それぞれのミスの件数に1回ずつ数えます）。</p>
       <p class="muted">判定ルール：<span id="sorobanErrorsRule">soroban-error-v2</span></p>
     </details>
-  </section>
+  </details>
   <section class="card" aria-labelledby="loginLogTitle">
     <div class="login-head">
       <h2 id="loginLogTitle">ログインボーナスの時刻</h2>
