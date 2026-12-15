@@ -111,8 +111,17 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 @media(max-width:600px){html,body{overflow-x:clip}.filters{gap:10px!important}.filters label{margin:4px 0!important;min-width:0!important}.filters .grow{min-width:0!important}.card{padding:16px!important}#nav{box-sizing:border-box;max-width:100%;left:0;right:0}#nav button{min-width:0!important;padding:8px 2px!important}.supporter-management label{margin:4px 0}}
 .login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
 </style><title>ちょこまな みまもり</title><style>
-.balance-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.75rem}
-.balance-group{padding:.7rem;border:1px solid #dce9e0;border-radius:12px}
+.balance-fields{display:grid;gap:0}
+.balance-group{padding:.5rem 0;border-bottom:1px solid #dce9e0}
+.balance-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:0}
+.balance-head b{font-size:15px}
+.balance-pct{display:flex;align-items:center;gap:.3rem;margin:0;max-width:none;font-size:14px}
+.balance-pct input{width:4.2rem;min-height:36px;margin-top:0;padding:.25rem .5rem;text-align:right}
+.balance-chips{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.35rem}
+.balance-chip{min-height:32px;padding:.2rem .7rem;border-radius:999px;font-size:13px;border:1px solid #1f6f5c;background:#e6f2ec;color:#1f6f5c;font-weight:600}
+.balance-chip[aria-pressed="false"]{background:#fff;color:#8a948f;border-color:#c9d3cd;border-style:dashed;font-weight:400}
+.balance-foot{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
+.balance-foot p{margin:0}
 .balance-source,.show-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;padding:.45rem 0}
 .balance-source{justify-content:space-between}.balance-source button,.show-row button{min-height:40px}
 .show-row+.show-row{border-top:1px solid #dce9e0}.show-row small{display:block}
@@ -272,12 +281,11 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <h3>教科配分</h3>
       <button type="button" id="reloadPlanSettings" class="text">更新 ↻</button>
     </div>
-    <p class="muted">出題できる単元がない教科と、停止中の分類は自動出題から外れます。</p>
+    <p class="fine">アプリ名を押すと、自動出題する／しないを切り替えます。出題できる単元がない教科も自動出題から外れます。</p>
     <p id="planSettingsStatus" class="fine" role="status"></p>
     <form id="planBalanceForm" hidden>
       <div id="planBalanceFields" class="balance-fields"></div>
-      <p id="planBalanceTotal" role="status"></p>
-      <button id="savePlanBalance" class="primary">教科配分を保存</button>
+      <div class="balance-foot"><p id="planBalanceTotal" role="status"></p><button id="savePlanBalance" class="primary">配分を保存</button></div>
     </form>
   </details>
   <section class="card" aria-labelledby="analysisTableTitle">
@@ -1362,20 +1370,25 @@ function renderPlanSettings(settings, preserveDraft = false) {
   const excluded = new Set(settings.excluded_sources);
   for (const [key, [subject, sources]] of Object.entries(PLAN_GROUPS)) {
     const group = textNode('div', '', 'balance-group');
-    const label = textNode('label', subject + '（％）');
+    const head = textNode('div', '', 'balance-head');
+    const label = textNode('label', '', 'balance-pct');
     const input = document.createElement('input');
-    Object.assign(input, { type: 'number', name: key, min: '0', max: '100', step: '1', required: true });
+    Object.assign(input, { type: 'number', name: key, min: '0', max: '100', step: '1', required: true, inputMode: 'numeric' });
+    input.setAttribute('aria-label', subject + 'の割合（％）');
     input.value = preserveDraft && drafts.has(key) ? drafts.get(key) : settings[key];
     input.oninput = renderPlanBalanceTotal;
-    label.append(input);
-    group.append(label);
-    if (!sources.length) group.append(textNode('small', '未連携', 'muted'));
+    label.append(input, '％');
+    head.append(textNode('b', subject), label);
+    group.append(head);
+    const chips = textNode('div', '', 'balance-chips');
+    if (!sources.length) chips.append(textNode('small', '未連携', 'muted'));
     for (const [source, name] of sources) {
       const stopped = excluded.has(source);
-      const line = textNode('div', '', 'balance-source');
-      const button = textNode('button', stopped ? '再開する' : '学習しない', 'secondary');
+      const button = textNode('button', (stopped ? '' : '✓ ') + name, 'balance-chip');
       button.type = 'button';
-      button.setAttribute('aria-label', name + 'を' + (stopped ? '再開する' : '自動出題から外す'));
+      button.setAttribute('aria-pressed', String(!stopped));
+      button.title = stopped ? '停止中（押すと再開）' : '出題中（押すと外す）';
+      button.setAttribute('aria-label', name + (stopped ? '：停止中。押すと再開する' : '：出題中。押すと自動出題から外す'));
       button.onclick = () => {
         if (!unlocked()) return redirectToPin();
         if (planSettingsRequest) return;
@@ -1387,9 +1400,9 @@ function renderPlanSettings(settings, preserveDraft = false) {
           toast(stopped ? '自動出題を再開しました。' : '自動出題から外しました。');
         }).finally(() => planSettingsRequest = null);
       };
-      line.append(textNode('span', name + (stopped ? ' · 停止中' : '')), button);
-      group.append(line);
+      chips.append(button);
     }
+    group.append(chips);
     host.append(group);
   }
   renderPlanBalanceTotal();
