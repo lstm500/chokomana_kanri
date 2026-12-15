@@ -1003,7 +1003,9 @@ function renderPriority(host, units, kind) {
     const body = document.createElement('div');
     const actions = textNode('div', '', 'analysis-priority-actions');
     body.append(textNode('strong', ANALYSIS_NAMES[unit.source_app] + ' · ' + unit.label),
-      textNode('p', '直近5回の平均 ' + averageLabel(unit.moving[0], unit.moving[2], 5), 'fine'));
+      textNode('p', '直近5回の平均 ' + averageLabel(unit.moving[0], unit.moving[2], 5)
+        // 修了推奨は、修了認定の判断材料として累計の試行回数と正答率も出す。
+        + (review ? '' : ' · 累計 ' + unit.attempts + '回 · 累計正答率 ' + (unit.rate == null ? '—' : analysisPercent(unit.rate, 1))), 'fine'));
     actions.append(analysisButton(unit, kind, true));
     row.append(body, actions);
     rows.append(row);
