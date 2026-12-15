@@ -297,6 +297,36 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #todayPlan .support-badges:empty,#todayPlan .plan-medals:empty{display:none!important}
 #todayPlan .stamp-target-btn{font-size:12px!important;min-height:30px!important;padding:3px 9px!important;border-radius:999px!important;align-self:center;flex:0 0 auto}
 #planSummary{margin:0 0 6px}
+
+/* むずかしいボタンのリスト：1件ずつをコンパクトに */
+#difficultSection .card{padding:6px 14px!important}
+#difficultList .difficult-item{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:8px!important;padding:8px 0!important;align-items:start!important}
+#difficultList .difficult-body small{font-size:11px;color:var(--muted)}
+#difficultList .difficult-body h3{font-size:14px!important;margin:1px 0!important;line-height:1.35}
+#difficultList .difficult-body>p{font-size:12px!important;margin:2px 0!important;line-height:1.4}
+#difficultList .difficult-body details{margin-top:2px}
+#difficultList .difficult-body details>summary{font-size:11px!important;margin:0!important;padding:2px 0!important}
+#difficultList .difficult-actions{display:flex!important;flex-direction:column;gap:5px!important;align-items:stretch}
+#difficultList .difficult-actions a,#difficultList .difficult-actions button{font-size:12px!important;min-height:30px!important;padding:4px 10px!important;border-radius:999px!important;width:auto!important;text-align:center;white-space:nowrap;line-height:1.6}
+#difficultSection .difficult-pagination{margin-top:2px!important}
+#difficultSection .difficult-pagination .text{padding:4px 6px}
+/* 学習のあしあと：1件ずつをコンパクトに */
+#timeline.card{padding:4px 14px!important}
+#timeline .event{grid-template-columns:40px minmax(0,1fr)!important;gap:2px 8px!important;padding:8px 0!important}
+#timeline .event time{font-size:11px!important;padding-top:2px}
+#timeline .event h3{font-size:14px!important;line-height:1.35!important}
+#timeline .event-reward{grid-column:2!important;gap:4px!important;margin-top:2px!important}
+#timeline .timeline-medal{padding:1px 7px;gap:4px;border-radius:8px}
+#timeline .timeline-medal-icon{font-size:14px}
+#timeline .timeline-medal strong{font-size:11px!important}
+#timeline .timeline-medal small{display:none}
+#timeline .support-badges:empty{display:none!important}
+#timeline .support-badges:not(:empty){display:inline-flex!important;gap:4px;margin:0}
+#timeline .support-badge{width:32px!important;height:32px!important;min-height:32px!important;border-radius:9px!important}
+#timeline .support-badge .cm-stamp-icon,#timeline .support-badge svg{width:24px!important;height:24px!important}
+#timeline .stamp-target-btn{font-size:12px!important;min-height:30px!important;padding:3px 9px!important;border-radius:999px!important}
+#timeline .event-reward small.fine{font-size:11px}
+#timeline .empty{padding:14px 8px}
 </style></head>
 <body><div class="layout"><aside><a class="brand" href="#home"><span class="brandmark">ち</span><span>ちょこまな<small>みまもり</small></span></a><div class="side-note">離れていても、<br>がんばりのそばに。</div><nav id="nav" hidden><button data-page="home">◉ <span>きょうの学習</span></button><button data-page="stats">▥ <span>分析・管理</span></button><button data-page="talk">♬ <span>スタンプ</span><i id="unread" hidden></i></button><button data-page="settings">⚙ <span>保護者の設定</span></button></nav><div class="side-bottom"><span class="leaf">❧</span><p>小さな「できた！」を、<br>いっしょに。</p><small>CHOKOMANA MIMAMORI</small></div></aside>
 <main id="managerScroll" tabindex="0" aria-label="メイン画面"><header><div><div class="eyebrow" id="date"></div><h1 id="pageTitle">お子さまの学びと、つながる。</h1></div><button class="text" id="logout" hidden>ログアウト</button></header>
