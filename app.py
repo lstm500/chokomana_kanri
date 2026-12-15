@@ -207,7 +207,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .timeline-medal strong, .timeline-medal small { display: block; overflow-wrap: anywhere; }
 .timeline-medal strong { font-size: 13px; }
 .timeline-medal small { font-size: 11px; }
-#analysisBalance > summary { cursor: pointer; font-weight: 700; }
+#analysisBalance > summary, #analysisReview > summary, #analysisRecommended > summary, #analysisTable > summary { cursor: pointer; font-weight: 700; }
 #analysisBalance .section-head { margin-top: 10px; }
 #analysisBalance h3 { margin: 0; }
 .analysis-priority-row {
@@ -270,8 +270,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div id="showRequests"></div></section><section id="supporterManagement" class="card" aria-labelledby="supporterManagementTitle"><h3 id="supporterManagementTitle">管理する人</h3><label>この端末でスタンプを押す人<select id="activeSupporter"></select></label><div id="supporterList"></div><form id="supporterAddForm" class="person-row"><input id="supporterAddName" maxlength="24" required placeholder="新しい人の名前" aria-label="追加する人の名前"><select id="supporterAddColor" aria-label="追加する人の枠色"><option value="blue">青</option><option value="rose">ピンク</option><option value="green">緑</option><option value="purple">紫</option><option value="orange">オレンジ</option><option value="teal">青緑</option></select><button id="supporterAddSave" type="submit" class="secondary">追加</button></form></section><div class="notice card"><div class="notice-symbol">♧</div><div><h3 id="pushTitle">スマホにお知らせを届ける</h3><p id="pushStatus">通知を有効にすると、画面を閉じていても学習の開始・完了が届きます。</p><p id="installHelp" class="fine" hidden></p></div><button id="enablePush" class="primary">通知を有効に</button></div><div class="stats"><article class="card"><span>きょうの単元完了</span><b id="completed">—<small>回</small></b></article><article class="card"><span>きょうの学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>きょう「これむずかしい」を押した回数</span><b id="difficultyPresses">—<small>回</small></b></button></div><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">むずかしいボタンのリスト <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section><div class="section-head"><h2>学習のあしあと</h2><div><span id="syncTime" class="fine"></span><button id="refresh" class="text">更新 ↻</button></div></div><div id="timeline" class="card timeline"></div></section>
 <section id="statsPage" hidden aria-label="分析・管理">
   <div id="analysisResults" hidden>
-    <section id="analysisReview" class="card" aria-label="要確認"></section>
-    <section id="analysisRecommended" class="card" aria-label="修了推奨"></section>
+    <details id="analysisReview" class="card" aria-label="要確認"></details>
+    <details id="analysisRecommended" class="card" aria-label="修了推奨"></details>
   </div>
   <details class="card" id="analysisBalance">
     <summary>きょう やること</summary>
@@ -288,8 +288,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <div class="balance-foot"><p id="planBalanceTotal" role="status"></p><button id="savePlanBalance" class="primary">配分を保存</button></div>
     </form>
   </details>
-  <section class="card" aria-labelledby="analysisTableTitle">
-    <h2 id="analysisTableTitle">単元別の学習記録</h2>
+  <details class="card" id="analysisTable" aria-labelledby="analysisTableTitle">
+    <summary id="analysisTableTitle">単元別の学習記録</summary>
     <div class="analysis-filters">
       <label>学習アプリ<select id="statsSubject"><option value="">すべての学習アプリ</option></select></label>
       <label>並び順
@@ -315,7 +315,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <p class="fine">正答率は自動採点された最初の回答で集計します。過去の記録は、保存済みの正解数と出題数を使います。</p>
       <p class="fine">重点単元は「きょう やること」で優先します。修了認定すると重点を解除します。</p>
     </details>
-  </section>
+  </details>
   <section class="card" aria-labelledby="sorobanErrorsTitle">
     <div class="section-head">
       <h2 id="sorobanErrorsTitle">そろばん：ミスの傾向（推定）</h2>
@@ -923,7 +923,8 @@ function renderAnalysisDetail(host, unit) {
 function renderPriority(host, units, kind) {
   const review = kind === 'focus';
   host.replaceChildren(
-    textNode('h2', (review ? '要確認' : '修了推奨') + '（' + units.length + '単元）'),
+    // タップで開く。中を描き直しても details の開閉状態はそのまま残る。
+    textNode('summary', (review ? '要確認' : '修了推奨') + '（' + units.length + '単元）'),
     textNode('p', review ? '直近5回の平均正答率が70％未満' : '直近5回の平均正答率が90％以上の未認定単元', 'fine'),
   );
   if (!units.length) host.append(textNode('p', '該当する単元はありません。', 'fine'));
