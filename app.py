@@ -109,7 +109,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 @media(max-width:600px){.target{gap:10px!important;padding:12px 0!important}.target button{font-size:13px!important;min-width:90px;padding:8px!important}.person-row{grid-template-columns:minmax(0,1fr) 72px 56px!important;gap:6px!important}.person-row input,.person-row select{min-width:0;padding:8px!important}}
 
 @media(max-width:600px){html,body{overflow-x:clip}.filters{gap:10px!important}.filters label{margin:4px 0!important;min-width:0!important}.filters .grow{min-width:0!important}.card{padding:16px!important}#nav{box-sizing:border-box;max-width:100%;left:0;right:0}#nav button{min-width:0!important;padding:8px 2px!important}.supporter-management label{margin:4px 0}}
-.login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
+.login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-slot{margin:6px 0 10px}.login-slot h4{margin:0 0 2px;font-size:13px;color:var(--ink)}.login-chart text.login-time{font-size:8.5px;fill:#263f3a}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
 </style><title>ちょこまな みまもり</title><style>
 .balance-fields{display:grid;gap:0}
 .balance-group{padding:.5rem 0;border-bottom:1px solid #dce9e0}
@@ -1295,6 +1295,62 @@ function svgNode(tag, attrs, text) {
   if (text != null) n.textContent = text;
   return n;
 }
+// 朝・夕方のどちらか1つのグラフ。横が日付、縦が時刻（上が早い）。
+const LOGIN_WINDOW = {login_morning: [360, 780], login_evening: [780, 1200]};
+function loginSlotChart(key, list, dates) {
+  const info = LOGIN_SLOT[key], [lo, hi] = LOGIN_WINDOW[key];
+  const box = textNode('div', '', 'login-slot');
+  box.append(textNode('h4', info.name + '（' + loginClock(lo) + '〜' + loginClock(hi) + '）'));
+  if (!list.length) { box.append(textNode('p', 'この期間の記録はありません。', 'login-note')); return box; }
+  // 縦軸：記録の最も早い〜遅い時刻を15分単位で囲み、最低1時間の幅を取る。
+  const times = list.map(p => p.minutes);
+  let top = Math.floor((Math.min(...times) - 5) / 15) * 15, bottom = Math.ceil((Math.max(...times) + 5) / 15) * 15;
+  if (bottom - top < 60) { const extra = 60 - (bottom - top); top -= Math.floor(extra / 30) * 15; bottom = top + 60; }
+  top = Math.max(lo, top); bottom = Math.min(hi, Math.max(bottom, top + 60));
+  const W = 360, H = 160, L = 36, R = 8, T = 8, B = 20, x0 = L, x1 = W - R, y0 = T, y1 = H - B;
+  const xOf = i => dates.length === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * (i + 0.5) / dates.length;
+  const yOf = m => y0 + (y1 - y0) * (Math.min(Math.max(m, top), bottom) - top) / (bottom - top);
+  const colW = (x1 - x0) / dates.length;
+  const svg = svgNode('svg', {viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': info.name + 'のログイン時刻のグラフ'});
+  // 土日の背景
+  dates.forEach((d, i) => {
+    const wd = new Date(d + 'T12:00:00+09:00').getUTCDay();
+    if (wd === 0 || wd === 6) svg.append(svgNode('rect', {x: xOf(i) - colW / 2, y: y0, width: colW, height: y1 - y0, fill: '#f1f2ef'}));
+  });
+  // 15分ごとの線。幅が2時間以内なら15分ごと、それより広ければ30分ごとに時刻を書く。
+  const labelStep = bottom - top <= 120 ? 15 : 30;
+  for (let m = Math.ceil(top / 15) * 15; m <= bottom; m += 15) {
+    const y = yOf(m), major = m % 60 === 0;
+    svg.append(svgNode('line', {x1: x0, x2: x1, y1: y, y2: y, stroke: major ? '#d5ddd8' : '#edf1ee'}));
+    if (m % labelStep === 0) svg.append(svgNode('text', {x: x0 - 5, y: y + 3, 'text-anchor': 'end', 'font-weight': major ? 700 : 400}, loginClock(m)));
+  }
+  // ふだんの時刻（中央値）
+  const sorted = [...times].sort((a, b) => a - b);
+  const mid = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+  svg.append(svgNode('line', {x1: x0, x2: x1, y1: yOf(mid), y2: yOf(mid), stroke: info.color, 'stroke-dasharray': '4 3', 'stroke-opacity': 0.7}));
+  // 日付ラベル
+  const step = Math.max(1, Math.ceil(dates.length / 6));
+  dates.forEach((d, i) => {
+    if ((dates.length - 1 - i) % step === 0) svg.append(svgNode('text', {x: xOf(i), y: H - 6, 'text-anchor': 'middle'}, loginShortDate(d)));
+  });
+  // 点と、続いた日どうしを結ぶ線
+  const index = new Map(dates.map((d, i) => [d, i]));
+  const ordered = list.filter(p => index.has(p.date)).sort((a, b) => index.get(a.date) - index.get(b.date));
+  for (let k = 1; k < ordered.length; k++) {
+    const a = index.get(ordered[k - 1].date), b = index.get(ordered[k].date);
+    if (b - a === 1) svg.append(svgNode('line', {x1: xOf(a), y1: yOf(ordered[k - 1].minutes), x2: xOf(b), y2: yOf(ordered[k].minutes), stroke: info.color, 'stroke-opacity': 0.35, 'stroke-width': 1.5}));
+  }
+  const radius = Math.max(2.5, Math.min(5, 150 / dates.length)), showText = dates.length <= 14;
+  for (const p of ordered) {
+    const i = index.get(p.date), cx = xOf(i), cy = yOf(p.minutes);
+    const dot = svgNode('circle', {cx, cy, r: radius, class: info.cls, stroke: p.grade === 'white' ? '#fff' : '#c9a227', 'stroke-width': p.grade === 'white' ? 1 : 2});
+    dot.append(svgNode('title', {}, loginShortDate(p.date) + ' ' + info.name + ' ' + loginClock(p.minutes) + '（' + (LOGIN_GRADE[p.grade] || p.grade) + 'メダル）'));
+    svg.append(dot);
+    if (showText) svg.append(svgNode('text', {x: cx, y: cy - radius - 3, 'text-anchor': 'middle', class: 'login-time'}, loginClock(p.minutes)));
+  }
+  box.append(svg);
+  return box;
+}
 function renderLoginLog(rows, days) {
   // 金と銀が重なった日は同じ朝（夕方）に2行あるので、1日1点にまとめて上位のメダルを表示する。
   const rank = {gold: 3, silver: 2, white: 1}, merged = new Map();
@@ -1322,30 +1378,9 @@ function renderLoginLog(rows, days) {
     }
     summary.append(line);
   }
-  // グラフ：横が日付、縦が時刻（上が6:00、下が20:00）。
-  const W = 360, H = 190, L = 34, R = 6, T = 6, B = 20, x0 = L, x1 = W - R, y0 = T, y1 = H - B;
-  const xOf = i => dates.length === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * (i + 0.5) / dates.length;
-  const yOf = m => y0 + (y1 - y0) * (Math.min(Math.max(m, 360), 1200) - 360) / 840;
-  const svg = svgNode('svg', {viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'ログインボーナスを獲得した時刻のグラフ'});
-  svg.append(svgNode('rect', {x: x0, y: yOf(780), width: x1 - x0, height: yOf(1200) - yOf(780), fill: '#fbf3ec'}));
-  for (let h = 6; h <= 20; h += 3) {
-    const y = yOf(h * 60);
-    svg.append(svgNode('line', {x1: x0, x2: x1, y1: y, y2: y, stroke: '#e7ece7'}), svgNode('text', {x: x0 - 6, y: y + 3, 'text-anchor': 'end'}, h + ':00'));
-  }
-  svg.append(svgNode('line', {x1: x0, x2: x1, y1: yOf(780), y2: yOf(780), stroke: '#de8d55', 'stroke-dasharray': '4 3'}));
-  const step = Math.max(1, Math.ceil(dates.length / 6));
-  dates.forEach((d, i) => {
-    if ((dates.length - 1 - i) % step === 0) svg.append(svgNode('text', {x: xOf(i), y: H - 8, 'text-anchor': 'middle'}, loginShortDate(d)));
-  });
-  const index = new Map(dates.map((d, i) => [d, i]));
-  const radius = Math.max(2.5, Math.min(5, 150 / dates.length));
-  for (const p of points) {
-    const i = index.get(p.date); if (i == null) continue;
-    const dot = svgNode('circle', {cx: xOf(i), cy: yOf(p.minutes), r: radius, class: LOGIN_SLOT[p.slot].cls, stroke: p.grade === 'white' ? '#fff' : '#c9a227', 'stroke-width': p.grade === 'white' ? 1 : 2});
-    dot.append(svgNode('title', {}, loginShortDate(p.date) + ' ' + LOGIN_SLOT[p.slot].name + ' ' + loginClock(p.minutes) + '（' + (LOGIN_GRADE[p.grade] || p.grade) + 'メダル）'));
-    svg.append(dot);
-  }
-  $('#loginLogChart').replaceChildren(svg, textNode('p', '点のふちが金色の日は金・銀メダル。点を長押しで時刻を表示。', 'login-note'));
+  // グラフ：朝と夕方を別々に描き、それぞれ記録のある時間帯だけを拡大して15分ごとの目盛りで見せる。
+  const charts = Object.keys(LOGIN_SLOT).map(key => loginSlotChart(key, points.filter(p => p.slot === key), dates));
+  $('#loginLogChart').replaceChildren(...charts, textNode('p', '点のふちが金色の日は金・銀メダル。点線はふだんの時刻（中央）。土日は背景が灰色。点を長押しで時刻を表示。', 'login-note'));
   // 直近7日の一覧（正確な時刻を確認する用）。
   const byDate = new Map();
   for (const p of points) { const row = byDate.get(p.date) || {}; row[p.slot] = p; byDate.set(p.date, row); }
