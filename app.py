@@ -274,6 +274,29 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #homePage .section-head h2{font-size:18px;margin:0}
 #homePage .section-head .text{white-space:nowrap}
 #settingsPage #supporterManagement,#settingsPage .notice{margin-top:0}
+
+/* きょうやることに応援：1件ずつをコンパクトに */
+#todayPlan.card{padding:6px 14px!important}
+#todayPlan .plan-support-row{padding:7px 0!important;gap:8px!important;margin:0!important;border-radius:0!important;background:none!important;border-left:0!important;border-bottom:1px solid #ebe7df}
+#todayPlan .plan-support-row:last-child{border-bottom:0}
+#todayPlan .plan-support-row strong{font-size:14px!important;line-height:1.35}
+#todayPlan .plan-support-row small{font-size:11px!important;margin:1px 0 0!important;line-height:1.35}
+#todayPlan .plan-support-row>.grow{flex:1;min-width:0}
+#todayPlan .plan-support-row.is-completed>.grow>strong{color:#2f7a5c}
+#todayPlan .plan-support-row.is-completed>.grow>strong::before{content:"✓ ";font-weight:700}
+#todayPlan .plan-medals{gap:4px;margin-top:4px}
+#todayPlan .timeline-medal{padding:1px 7px;gap:4px;border-radius:8px}
+#todayPlan .timeline-medal-icon{font-size:14px}
+#todayPlan .timeline-medal strong{font-size:11px!important}
+#todayPlan .timeline-medal small{display:none}
+#todayPlan .support-badges{gap:4px;margin-top:4px}
+#todayPlan .support-badge{width:32px!important;height:32px!important;min-height:32px!important;border-radius:9px!important}
+#todayPlan .support-badge .cm-stamp-icon,#todayPlan .support-badge svg{width:24px!important;height:24px!important}
+#todayPlan .support-badges:empty{display:none}
+#todayPlan .plan-medals:not(:empty),#todayPlan .support-badges:not(:empty){display:inline-flex!important;vertical-align:middle;margin-right:4px}
+#todayPlan .support-badges:empty,#todayPlan .plan-medals:empty{display:none!important}
+#todayPlan .stamp-target-btn{font-size:12px!important;min-height:30px!important;padding:3px 9px!important;border-radius:999px!important;align-self:center;flex:0 0 auto}
+#planSummary{margin:0 0 6px}
 </style></head>
 <body><div class="layout"><aside><a class="brand" href="#home"><span class="brandmark">ち</span><span>ちょこまな<small>みまもり</small></span></a><div class="side-note">離れていても、<br>がんばりのそばに。</div><nav id="nav" hidden><button data-page="home">◉ <span>きょうの学習</span></button><button data-page="stats">▥ <span>分析・管理</span></button><button data-page="talk">♬ <span>スタンプ</span><i id="unread" hidden></i></button><button data-page="settings">⚙ <span>保護者の設定</span></button></nav><div class="side-bottom"><span class="leaf">❧</span><p>小さな「できた！」を、<br>いっしょに。</p><small>CHOKOMANA MIMAMORI</small></div></aside>
 <main id="managerScroll" tabindex="0" aria-label="メイン画面"><header><div><div class="eyebrow" id="date"></div><h1 id="pageTitle">お子さまの学びと、つながる。</h1></div><button class="text" id="logout" hidden>ログアウト</button></header>
