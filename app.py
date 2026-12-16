@@ -109,7 +109,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 @media(max-width:600px){.target{gap:10px!important;padding:12px 0!important}.target button{font-size:13px!important;min-width:90px;padding:8px!important}.person-row{grid-template-columns:minmax(0,1fr) 72px 56px!important;gap:6px!important}.person-row input,.person-row select{min-width:0;padding:8px!important}}
 
 @media(max-width:600px){html,body{overflow-x:clip}.filters{gap:10px!important}.filters label{margin:4px 0!important;min-width:0!important}.filters .grow{min-width:0!important}.card{padding:16px!important}#nav{box-sizing:border-box;max-width:100%;left:0;right:0}#nav button{min-width:0!important;padding:8px 2px!important}.supporter-management label{margin:4px 0}}
-.login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-slot{margin:6px 0 10px}.login-slot h4{margin:0 0 2px;font-size:13px;color:var(--ink)}.login-chart text.login-time{font-size:8.5px;fill:#263f3a}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
+.login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-slot{margin:6px 0 10px}.golden-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:4px 0 8px;padding:8px 10px;background:#fff8dc;border:1px solid #f0dc9a;border-radius:12px;font-size:13px}.golden-form b{font-size:13px;color:#7a5a00}.golden-form label{display:flex;align-items:center;gap:4px;margin:0;font-size:13px}.golden-form label span{min-width:2.4em;font-weight:600}.golden-form select{min-height:34px;padding:2px 4px;width:auto;margin:0;font-size:13px}.golden-form button{min-height:34px;padding:4px 12px;font-size:13px;border-radius:999px}.login-golden-tag{font-size:11px;color:#7a5a00;background:#fff3c4;border:1px solid #f0dc9a;border-radius:6px;padding:0 6px;margin-left:6px;font-weight:600}.login-slot h4{margin:0 0 2px;font-size:13px;color:var(--ink)}.login-chart text.login-time{font-size:8.5px;fill:#263f3a}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
 </style><title>ちょこまな みまもり</title><style>
 .balance-fields{display:grid;gap:0}
 .balance-group{padding:.5rem 0;border-bottom:1px solid #dce9e0}
@@ -406,6 +406,12 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <select id="loginLogDays" aria-label="期間"><option value="14">14日</option><option value="30" selected>30日</option><option value="90">90日</option></select>
       <button type="button" id="loginLogLoad" class="text" aria-label="更新">↻</button>
     </div>
+    <form id="goldenForm" class="golden-form" aria-label="ログインのゴールデンタイム">
+      <b>ゴールデンタイム</b>
+      <label><span>朝</span><select id="goldenMs" aria-label="朝の開始"></select>〜<select id="goldenMe" aria-label="朝の終了"></select></label>
+      <label><span>夕方</span><select id="goldenEs" aria-label="夕方の開始"></select>〜<select id="goldenEe" aria-label="夕方の終了"></select></label>
+      <button type="submit" class="secondary">保存</button>
+    </form>
     <p id="loginLogStatus" class="fine" role="status"></p>
     <div id="loginLogSummary" class="login-summary"></div>
     <div id="loginLogChart" class="login-chart"></div>
@@ -435,7 +441,7 @@ function renderPlanMinutes(){const a=Number($('#age').value),m=Number($('#minute
 for(const id of ['#planAge','#planFactor'])$(id).addEventListener('change',syncPlanTime);
 let timeSettingsRequest=null,timeSettingsFor='';
 function loadTimeSettings(force=false){if(timeSettingsRequest||!token||(!force&&timeSettingsFor===token))return timeSettingsRequest;const who=token;
- timeSettingsRequest=api('time_settings',{},SETTINGS_API).then(r=>{if(token!==who||$('#ageForm').contains(document.activeElement)||$('#planTimeForm').contains(document.activeElement))return;if(r.age)$('#age').value=r.age;$('#minutesPerYear').value=cmFmt1(r.minutes_per_year||10);timeSettingsFor=who;renderPlanMinutes()}).catch(()=>{if(token===who)$('#planMinutes').textContent='学習時間の設定を読み込めませんでした。'}).finally(()=>{timeSettingsRequest=null});return timeSettingsRequest}
+ timeSettingsRequest=api('time_settings',{},SETTINGS_API).then(r=>{if(token!==who||$('#ageForm').contains(document.activeElement)||$('#planTimeForm').contains(document.activeElement))return;if(r.age)$('#age').value=r.age;$('#minutesPerYear').value=cmFmt1(r.minutes_per_year||10);timeSettingsFor=who;renderPlanMinutes();applyGolden(r.golden)}).catch(()=>{if(token===who)$('#planMinutes').textContent='学習時間の設定を読み込めませんでした。'}).finally(()=>{timeSettingsRequest=null});return timeSettingsRequest}
 $('#age').addEventListener('change',renderPlanMinutes);$('#minutesPerYear').addEventListener('change',renderPlanMinutes);
 function toast(text){$('#toast').textContent=text;$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)}
 function error(e){const m=e.message||String(e);$('#alert').textContent=m;$('#alert').hidden=false;const dl=document.querySelector('dialog[open]');if(dl){let a=dl.querySelector('.dialog-alert');if(!a){a=document.createElement('p');a.className='dialog-alert';a.setAttribute('role','alert');dl.prepend(a)}a.textContent=m;a.hidden=false}}
@@ -1297,14 +1303,50 @@ function svgNode(tag, attrs, text) {
 }
 // 朝・夕方のどちらか1つのグラフ。横が日付、縦が時刻（上が早い）。
 const LOGIN_WINDOW = {login_morning: [360, 780], login_evening: [780, 1200]};
+// ログインのゴールデンタイム（分。10分単位）。保存値は time_settings で読み込む。初期値は朝6:30〜7:00、夕方15:00〜19:00。
+const loginGolden = {login_morning: [390, 420], login_evening: [900, 1140]};
+const GOLDEN_SELECTS = {login_morning: ['#goldenMs', '#goldenMe'], login_evening: ['#goldenEs', '#goldenEe']};
+for (const [key, [startSel, endSel]] of Object.entries(GOLDEN_SELECTS)) {
+  const [lo, hi] = LOGIN_WINDOW[key];
+  for (let m = lo; m <= hi; m += 10) {
+    if (m < hi) { const o = document.createElement('option'); o.value = m; o.textContent = loginClock(m); $(startSel).append(o); }
+    if (m > lo) { const o = document.createElement('option'); o.value = m; o.textContent = loginClock(m); $(endSel).append(o); }
+  }
+}
+function setGoldenForm() {
+  if ($('#goldenForm').contains(document.activeElement)) return;
+  for (const [key, [a, b]] of Object.entries(GOLDEN_SELECTS)) { $(a).value = String(loginGolden[key][0]); $(b).value = String(loginGolden[key][1]); }
+}
+function applyGolden(golden) {
+  if (!golden) return;
+  const pairs = {login_morning: golden.morning, login_evening: golden.evening};
+  for (const [key, v] of Object.entries(pairs)) if (Array.isArray(v) && v.length === 2) loginGolden[key] = [Number(v[0]), Number(v[1])];
+  setGoldenForm();
+  if (loginLog.last) renderLoginLog(...loginLog.last);
+}
+setGoldenForm();
+$('#goldenForm').onsubmit = e => {
+  e.preventDefault();
+  const v = sel => Number($(sel).value), morning = [v('#goldenMs'), v('#goldenMe')], evening = [v('#goldenEs'), v('#goldenEe')];
+  if (morning[0] >= morning[1] || evening[0] >= evening[1]) { toast('開始は終了より前の時刻にしてください。'); return; }
+  perform(e.currentTarget.querySelector('button'), async () => {
+    const r = await api('save_golden_time', {morning, evening}, SETTINGS_API);
+    document.activeElement?.blur?.();
+    applyGolden(r.golden || {morning, evening});
+    toast('ゴールデンタイムを保存しました。');
+  });
+};
 function loginSlotChart(key, list, dates) {
   const info = LOGIN_SLOT[key], [lo, hi] = LOGIN_WINDOW[key];
   const box = textNode('div', '', 'login-slot');
-  box.append(textNode('h4', info.name + '（' + loginClock(lo) + '〜' + loginClock(hi) + '）'));
+  const head = textNode('h4', info.name);
+  head.append(textNode('span', 'ゴールデンタイム ' + loginClock(loginGolden[key][0]) + '〜' + loginClock(loginGolden[key][1]), 'login-golden-tag'));
+  box.append(head);
   if (!list.length) { box.append(textNode('p', 'この期間の記録はありません。', 'login-note')); return box; }
   // 縦軸：記録の最も早い〜遅い時刻を15分単位で囲み、最低1時間の幅を取る。
-  const times = list.map(p => p.minutes);
-  let top = Math.floor((Math.min(...times) - 5) / 15) * 15, bottom = Math.ceil((Math.max(...times) + 5) / 15) * 15;
+  const times = list.map(p => p.minutes), [gs, ge] = loginGolden[key];
+  // ゴールデンタイムも必ず見える範囲に入れる。
+  let top = Math.floor((Math.min(...times, gs) - 5) / 15) * 15, bottom = Math.ceil((Math.max(...times, ge) + 5) / 15) * 15;
   if (bottom - top < 60) { const extra = 60 - (bottom - top); top -= Math.floor(extra / 30) * 15; bottom = top + 60; }
   top = Math.max(lo, top); bottom = Math.min(hi, Math.max(bottom, top + 60));
   const W = 360, H = 160, L = 36, R = 8, T = 8, B = 20, x0 = L, x1 = W - R, y0 = T, y1 = H - B;
@@ -1312,10 +1354,13 @@ function loginSlotChart(key, list, dates) {
   const yOf = m => y0 + (y1 - y0) * (Math.min(Math.max(m, top), bottom) - top) / (bottom - top);
   const colW = (x1 - x0) / dates.length;
   const svg = svgNode('svg', {viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': info.name + 'のログイン時刻のグラフ'});
-  // 土日の背景
+  // ゴールデンタイム（卵色の帯）
+  svg.append(svgNode('rect', {x: x0, y: yOf(gs), width: x1 - x0, height: yOf(ge) - yOf(gs), fill: '#fff3c4'}));
+  svg.append(svgNode('line', {x1: x0, x2: x1, y1: yOf(gs), y2: yOf(gs), stroke: '#ecd27a'}), svgNode('line', {x1: x0, x2: x1, y1: yOf(ge), y2: yOf(ge), stroke: '#ecd27a'}));
+  // 土日の背景（帯の上から薄い灰色を重ねる）
   dates.forEach((d, i) => {
     const wd = new Date(d + 'T12:00:00+09:00').getUTCDay();
-    if (wd === 0 || wd === 6) svg.append(svgNode('rect', {x: xOf(i) - colW / 2, y: y0, width: colW, height: y1 - y0, fill: '#f1f2ef'}));
+    if (wd === 0 || wd === 6) svg.append(svgNode('rect', {x: xOf(i) - colW / 2, y: y0, width: colW, height: y1 - y0, fill: 'rgba(110,120,115,0.10)'}));
   });
   // 15分ごとの線。幅が2時間以内なら15分ごと、それより広ければ30分ごとに時刻を書く。
   const labelStep = bottom - top <= 120 ? 15 : 30;
@@ -1352,6 +1397,7 @@ function loginSlotChart(key, list, dates) {
   return box;
 }
 function renderLoginLog(rows, days) {
+  loginLog.last = [rows, days];
   // 金と銀が重なった日は同じ朝（夕方）に2行あるので、1日1点にまとめて上位のメダルを表示する。
   const rank = {gold: 3, silver: 2, white: 1}, merged = new Map();
   for (const r of rows) {
@@ -1374,13 +1420,14 @@ function renderLoginLog(rows, days) {
     if (!list.length) line.append(textNode('small', '記録なし'));
     else {
       const mid = list.length % 2 ? list[(list.length - 1) / 2] : (list[list.length / 2 - 1] + list[list.length / 2]) / 2;
-      line.append(textNode('b', loginClock(mid) + 'ごろ'), textNode('small', loginClock(list[0]) + '〜' + loginClock(list[list.length - 1]) + '・' + list.length + '/' + days + '日'));
+      const [gs, ge] = loginGolden[key], inGolden = list.filter(m => m >= gs && m < ge).length;
+      line.append(textNode('b', loginClock(mid) + 'ごろ'), textNode('small', loginClock(list[0]) + '〜' + loginClock(list[list.length - 1]) + '・' + list.length + '/' + days + '日'), textNode('small', 'ゴールデンタイム内 ' + inGolden + '/' + list.length + '日', 'login-golden-tag'));
     }
     summary.append(line);
   }
   // グラフ：朝と夕方を別々に描き、それぞれ記録のある時間帯だけを拡大して15分ごとの目盛りで見せる。
   const charts = Object.keys(LOGIN_SLOT).map(key => loginSlotChart(key, points.filter(p => p.slot === key), dates));
-  $('#loginLogChart').replaceChildren(...charts, textNode('p', '点のふちが金色の日は金・銀メダル。点線はふだんの時刻（中央）。土日は背景が灰色。点を長押しで時刻を表示。', 'login-note'));
+  $('#loginLogChart').replaceChildren(...charts, textNode('p', '卵色の帯はゴールデンタイム。点のふちが金色の日は金・銀メダル。点線はふだんの時刻（中央）。土日は背景が灰色。点を長押しで時刻を表示。', 'login-note'));
   // 直近7日の一覧（正確な時刻を確認する用）。
   const byDate = new Map();
   for (const p of points) { const row = byDate.get(p.date) || {}; row[p.slot] = p; byDate.set(p.date, row); }
@@ -1405,6 +1452,7 @@ async function loadLoginLog() {
     const r = await api('login_bonus_log', {days}, LOGIN_API);
     if (who !== token || serial !== loginLog.serial) return;
     loginLog.loaded = true;
+    void loadTimeSettings();
     renderLoginLog(Array.isArray(r.rows) ? r.rows : [], Number(r.days) || days);
     $('#loginLogStatus').textContent = '';
   } catch (e) {
@@ -1823,7 +1871,7 @@ async function loadTargets(more=false){const serial=++targetRequestSerial;const 
 function renderTargets(){const host=$('#targets');host.replaceChildren();if(!targets.length)host.append(textNode('div','対象の項目がありません。','empty'));
  for(const t of targets){const item=targetState[t.target_key],done=!!item?.record,row=textNode('div','','target'+(done?' done':'')),label=textNode('div',t.label,'grow');label.append(textNode('small',done?'修了認定済み':'未認定'));const b=textNode('button',done?'認定を解除':'修了にする',done?'text':'secondary');b.disabled=false;b.onclick=()=>{if(!unlocked()){pendingGraduation={source:t.source_app,key:t.target_key};$('#pinForm').scrollIntoView({block:'center',behavior:'smooth'});$('#pinForm input').focus();toast('修了認定には管理用PINを入力してください。');return}return perform(b,async()=>{try{await api('graduate',{source_app:t.source_app,target_key:t.target_key,base_version:item?.version??null,enabled:!done});analysis.loadedAt=0;toast(done?'修了認定を解除しました。':'修了として認定しました。');}finally{await loadTargets()}})};row.append(label,b);host.append(row)}}
 $('#subject').onchange=()=>loadTargets().catch(error);$('#targetType').onchange=()=>loadTargets().catch(error);let searchTimer;$('#targetSearch').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadTargets().catch(error),350)};$('#loadMore').onclick=()=>perform($('#loadMore'),()=>loadTargets(true));
-$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳'+(a.detail.minutes_per_year?' × '+cmFmt1(a.detail.minutes_per_year)+'分':''):a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
+$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳'+(a.detail.minutes_per_year?' × '+cmFmt1(a.detail.minutes_per_year)+'分':''):a.action==='golden_time'?'ゴールデンタイム：朝 '+loginClock(a.detail.morning[0])+'〜'+loginClock(a.detail.morning[1])+'・夕方 '+loginClock(a.detail.evening[0])+'〜'+loginClock(a.detail.evening[1]):a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token)refresh().catch(error)});window.addEventListener('online',()=>{if(token)refresh().catch(error)});setInterval(() => {
   if (token && !document.hidden && (page === 'home' || page === 'talk')) {
     refresh(false).catch(() => { $('#syncTime').textContent = '接続を再確認中'; });
