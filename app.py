@@ -109,7 +109,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 @media(max-width:600px){.target{gap:10px!important;padding:12px 0!important}.target button{font-size:13px!important;min-width:90px;padding:8px!important}.person-row{grid-template-columns:minmax(0,1fr) 72px 56px!important;gap:6px!important}.person-row input,.person-row select{min-width:0;padding:8px!important}}
 
 @media(max-width:600px){html,body{overflow-x:clip}.filters{gap:10px!important}.filters label{margin:4px 0!important;min-width:0!important}.filters .grow{min-width:0!important}.card{padding:16px!important}#nav{box-sizing:border-box;max-width:100%;left:0;right:0}#nav button{min-width:0!important;padding:8px 2px!important}.supporter-management label{margin:4px 0}}
-.login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-slot{margin:6px 0 10px}.golden-box{margin:2px 0 6px;border-bottom:1px solid var(--line)}.golden-box>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:4px 0}.golden-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:2px 0 8px;padding:4px 0;font-size:13px}#loginLogSummary:empty{display:none}.golden-form b{font-size:13px;color:var(--ink);flex-basis:100%}.golden-form label{display:flex;align-items:center;gap:4px;margin:0;font-size:13px}.golden-form label span{min-width:2.4em;font-weight:600}.golden-form select{min-height:34px;padding:2px 4px;width:auto;margin:0;font-size:13px}.golden-form button{min-height:34px;padding:4px 12px;font-size:13px;border-radius:999px}.login-golden-tag{font-size:12px;color:var(--muted);margin-left:8px;font-weight:400}.login-summary div{display:grid!important;grid-template-columns:10px auto 1fr;column-gap:8px;row-gap:0;align-items:baseline;margin-bottom:6px}.login-summary div small{grid-column:2/-1;margin:0;font-size:12px;color:var(--muted);line-height:1.4}.login-slot h4{margin:0 0 2px;font-size:13px;color:var(--ink)}.login-chart text.login-time{font-size:8.5px;fill:#263f3a}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
+.login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-slot{margin:6px 0 10px}.golden-box{margin:2px 0 6px;border-bottom:1px solid var(--line)}.golden-box>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:4px 0}.golden-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:2px 0 8px;padding:4px 0;font-size:13px}#loginLogSummary:empty{display:none}.golden-form b{font-size:13px;color:var(--ink);flex-basis:100%}.golden-form label{display:flex;align-items:center;gap:4px;margin:0;font-size:13px}.golden-form label span{min-width:2.4em;font-weight:600}.golden-form select{min-height:34px;padding:2px 4px;width:auto;margin:0;font-size:13px}.golden-form button{min-height:34px;padding:4px 12px;font-size:13px;border-radius:999px}#planTimeForm select:disabled,#goldenForm select:disabled{opacity:.6}button.pin-lock{white-space:nowrap}.login-golden-tag{font-size:12px;color:var(--muted);margin-left:8px;font-weight:400}.login-summary div{display:grid!important;grid-template-columns:10px auto 1fr;column-gap:8px;row-gap:0;align-items:baseline;margin-bottom:6px}.login-summary div small{grid-column:2/-1;margin:0;font-size:12px;color:var(--muted);line-height:1.4}.login-slot h4{margin:0 0 2px;font-size:13px;color:var(--ink)}.login-chart text.login-time{font-size:8.5px;fill:#263f3a}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
 </style><title>ちょこまな みまもり</title><style>
 .balance-fields{display:grid;gap:0}
 .balance-group{padding:.5rem 0;border-bottom:1px solid #dce9e0}
@@ -1820,7 +1820,30 @@ function renderPin() {
     : unlocked() ? '設定の変更ができます（解除から10分間）。'
     : '年齢・修了認定・学習設定の変更には、管理用PINが必要です。';
   $('#ageForm button').disabled = !unlocked();
+  syncPinLocks();
 }
+
+// 分析・管理の「年齢×掛け目」と「ゴールデンタイム」は、PINが解除されていないと選べない。
+// 保存ボタンの代わりに「🔒 PINを入力して変更」を出し、押すとPIN入力へ移る（解除後は元の位置へ戻る）。
+const PIN_LOCK_FORMS = ['#planTimeForm', '#goldenForm'];
+function syncPinLocks() {
+  const open = !!unlocked();
+  for (const id of PIN_LOCK_FORMS) {
+    const form = $(id);
+    if (!form) continue;
+    for (const select of form.querySelectorAll('select')) select.disabled = !open;
+    const button = form.querySelector('button[type="submit"]');
+    button.textContent = open ? '保存' : '🔒 PINを入力して変更';
+    button.classList.toggle('pin-lock', !open);
+  }
+}
+for (const id of PIN_LOCK_FORMS) $(id).querySelector('button[type="submit"]').addEventListener('click', e => {
+  if (unlocked()) return;
+  e.preventDefault();
+  redirectToPin();
+});
+// 解除から10分で自動的に鍵をかけ直す。
+setInterval(syncPinLocks, 15000);
 
 $('#pinForm').onsubmit = event => {
   event.preventDefault();
