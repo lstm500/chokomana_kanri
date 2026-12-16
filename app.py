@@ -109,7 +109,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 @media(max-width:600px){.target{gap:10px!important;padding:12px 0!important}.target button{font-size:13px!important;min-width:90px;padding:8px!important}.person-row{grid-template-columns:minmax(0,1fr) 72px 56px!important;gap:6px!important}.person-row input,.person-row select{min-width:0;padding:8px!important}}
 
 @media(max-width:600px){html,body{overflow-x:clip}.filters{gap:10px!important}.filters label{margin:4px 0!important;min-width:0!important}.filters .grow{min-width:0!important}.card{padding:16px!important}#nav{box-sizing:border-box;max-width:100%;left:0;right:0}#nav button{min-width:0!important;padding:8px 2px!important}.supporter-management label{margin:4px 0}}
-.login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-slot{margin:6px 0 10px}.golden-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:4px 0 8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.golden-form b{font-size:13px;color:var(--ink);flex-basis:100%}.golden-form label{display:flex;align-items:center;gap:4px;margin:0;font-size:13px}.golden-form label span{min-width:2.4em;font-weight:600}.golden-form select{min-height:34px;padding:2px 4px;width:auto;margin:0;font-size:13px}.golden-form button{min-height:34px;padding:4px 12px;font-size:13px;border-radius:999px}.login-golden-tag{font-size:12px;color:var(--muted);margin-left:8px;font-weight:400}.login-summary div{display:grid!important;grid-template-columns:10px auto 1fr;column-gap:8px;row-gap:0;align-items:baseline;margin-bottom:6px}.login-summary div small{grid-column:2/-1;margin:0;font-size:12px;color:var(--muted);line-height:1.4}.login-slot h4{margin:0 0 2px;font-size:13px;color:var(--ink)}.login-chart text.login-time{font-size:8.5px;fill:#263f3a}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
+.login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-slot{margin:6px 0 10px}.golden-box{margin:2px 0 6px;border-bottom:1px solid var(--line)}.golden-box>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:4px 0}.golden-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:2px 0 8px;padding:4px 0;font-size:13px}#loginLogSummary:empty{display:none}.golden-form b{font-size:13px;color:var(--ink);flex-basis:100%}.golden-form label{display:flex;align-items:center;gap:4px;margin:0;font-size:13px}.golden-form label span{min-width:2.4em;font-weight:600}.golden-form select{min-height:34px;padding:2px 4px;width:auto;margin:0;font-size:13px}.golden-form button{min-height:34px;padding:4px 12px;font-size:13px;border-radius:999px}.login-golden-tag{font-size:12px;color:var(--muted);margin-left:8px;font-weight:400}.login-summary div{display:grid!important;grid-template-columns:10px auto 1fr;column-gap:8px;row-gap:0;align-items:baseline;margin-bottom:6px}.login-summary div small{grid-column:2/-1;margin:0;font-size:12px;color:var(--muted);line-height:1.4}.login-slot h4{margin:0 0 2px;font-size:13px;color:var(--ink)}.login-chart text.login-time{font-size:8.5px;fill:#263f3a}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
 </style><title>ちょこまな みまもり</title><style>
 .balance-fields{display:grid;gap:0}
 .balance-group{padding:.5rem 0;border-bottom:1px solid #dce9e0}
@@ -406,12 +406,13 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <select id="loginLogDays" aria-label="期間"><option value="14">14日</option><option value="30" selected>30日</option><option value="90">90日</option></select>
       <button type="button" id="loginLogLoad" class="text" aria-label="更新">↻</button>
     </div>
+    <details id="goldenBox" class="golden-box"><summary>ゴールデンタイムの設定</summary>
     <form id="goldenForm" class="golden-form" aria-label="ログインのゴールデンタイム">
-      <b>ゴールデンタイム</b>
       <label><span>朝</span><select id="goldenMs" aria-label="朝の開始"></select>〜<select id="goldenMe" aria-label="朝の終了"></select></label>
       <label><span>夕方</span><select id="goldenEs" aria-label="夕方の開始"></select>〜<select id="goldenEe" aria-label="夕方の終了"></select></label>
       <button type="submit" class="secondary">保存</button>
     </form>
+    </details>
     <p id="loginLogStatus" class="fine" role="status"></p>
     <div id="loginLogSummary" class="login-summary"></div>
     <div id="loginLogChart" class="login-chart"></div>
@@ -1411,20 +1412,8 @@ function renderLoginLog(rows, days) {
   // 期間の日付（今日まで）を並べる。
   const today = loginJst(new Date()).date, dates = [];
   for (let i = days - 1; i >= 0; i--) dates.push(loginJst(Date.parse(today + 'T12:00:00+09:00') - i * 86400000).date);
-  const summary = $('#loginLogSummary'); summary.replaceChildren();
-  for (const key of Object.keys(LOGIN_SLOT)) {
-    const list = points.filter(p => p.slot === key).map(p => p.minutes).sort((a, b) => a - b), info = LOGIN_SLOT[key];
-    const line = document.createElement('div'), dot = document.createElement('i');
-    dot.style.background = info.color;
-    line.append(dot, textNode('span', info.name));
-    if (!list.length) line.append(textNode('small', '記録なし'));
-    else {
-      const mid = list.length % 2 ? list[(list.length - 1) / 2] : (list[list.length / 2 - 1] + list[list.length / 2]) / 2;
-      const [gs, ge] = loginGolden[key], inGolden = list.filter(m => m >= gs && m < ge).length;
-      line.append(textNode('b', loginClock(mid) + 'ごろ'), textNode('small', loginClock(list[0]) + '〜' + loginClock(list[list.length - 1]) + '・' + list.length + '/' + days + '日・ゴールデンタイム内 ' + inGolden + '/' + list.length + '日'));
-    }
-    summary.append(line);
-  }
+  // 朝・夕方の「○○ごろ」などのまとめは、グラフを見れば分かるので表示しない。
+  $('#loginLogSummary').replaceChildren();
   // グラフ：朝と夕方を別々に描き、それぞれ記録のある時間帯だけを拡大して15分ごとの目盛りで見せる。
   const charts = Object.keys(LOGIN_SLOT).map(key => loginSlotChart(key, points.filter(p => p.slot === key), dates));
   $('#loginLogChart').replaceChildren(...charts, textNode('p', '卵色の帯はゴールデンタイム。点のふちが金色の日は金・銀メダル。点線はふだんの時刻（中央）。土日は背景が灰色。点を長押しで時刻を表示。', 'login-note'));
