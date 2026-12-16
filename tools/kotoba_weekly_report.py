@@ -10,7 +10,7 @@ report.json は Supabase の
 
 考え方：単元ごとに「問題を解くときに頭の中で通る段階」が違うので、
 単元ごとに、誤答が「どの段階で止まったか」を数える（判定はDB側 cm_kotoba_unit_facts_v1）。
-誤答が5問以上ある単元（練習量の多い順に最大6単元）について、いちばん多く止まっている段階をボトルネックとして示す。
+単元はアプリのメニュー（種類×難易度）ごと。誤答が5問以上ある単元（練習量の多い順に最大6単元）について、いちばん多く止まっている段階をボトルネックとして示す。
 """
 import json
 import os
@@ -55,11 +55,18 @@ WIDTH = 170 * mm
 MIN_ERRORS = 5   # 単元の誤答がこれ未満なら判断保留
 MIN_FACTOR = 3   # いちばん多い段階がこれ未満なら判断保留
 
+# 単元名は ことばアプリのメニュー表記に合わせる。単元はメニュー（種類×難易度）ごとで、
+# DB（cm_kotoba_weekly_report_v1）が返す label（例：「反対語・中級」）をそのまま使う。下は label がないときの予備。
 UNIT_NAMES = {
-    "opposite": "反対語", "synonym": "類義語", "usage": "使い方", "idiom": "慣用句", "proverb": "ことわざ",
-    "fourchar": "四字熟語", "threechar": "三字熟語", "wago": "和語", "meaning": "言葉の意味", "group": "分類",
-    "reading": "読解", "logic": "論理", "explain": "説明", "kanji": "漢字の意味",
+    "opposite": "反対語", "group": "仲間分け", "explain": "短い説明", "synonym": "類義語", "meaning": "言葉の意味",
+    "usage": "言葉の使い方", "logic": "論理", "proverb": "ことわざ", "idiom": "慣用句", "fourchar": "四字熟語",
+    "threechar": "三字熟語", "wago": "和語", "reading": "短文読解", "kanji": "漢字の意味",
 }
+
+
+def unit_name(u):
+    return u.get("label") or UNIT_NAMES.get(u["unit"], u["unit"])
+
 SUB_NAMES = {"meaning": "意味", "scene": "場面", "cloze": "穴埋め", "main": ""}
 
 TEXT = {
@@ -326,7 +333,7 @@ def examples_table(u, top, heading=True):
     exs = (u.get("examples") or {}).get(top["factor"], [])[:3]
     if not exs:
         return []
-    name = UNIT_NAMES.get(u["unit"], u["unit"])
+    name = unit_name(u)
     rows = [["言葉（問題）", "選んだ答え", "正しい答え", "根拠"]]
     for e in exs:
         sub = SUB_NAMES.get(e.get("sub"), "")
@@ -348,7 +355,7 @@ def slack_text(report):
     tops = [(u, t) for u, t in tops if t][:3]
     if tops:
         lines.append("いまのボトルネック：" + "／".join(
-            f"{UNIT_NAMES.get(u['unit'], u['unit'])}＝{factor_info(u['unit'], t['factor'])['name']}" for u, t in tops))
+            f"{unit_name(u)}＝{factor_info(u['unit'], t['factor'])['name']}" for u, t in tops))
     else:
         lines.append("いまのボトルネック：誤答が少なく、まだ判定できる単元がありません")
     return "\n".join(lines)
@@ -376,7 +383,7 @@ def build(report, out):
                       + (f"（前週 {pct(prev['correct'], prev['answers'])}）" if prev.get("answers") else ""))
     for u, t in [x for x in tops if x[1]][:3]:
         if t:
-            points.append(f"{UNIT_NAMES.get(u['unit'], u['unit'])}：<b>{factor_info(u['unit'], t['factor'])['name']}</b>")
+            points.append(f"{unit_name(u)}：<b>{factor_info(u['unit'], t['factor'])['name']}</b>")
     v, tx = ra.get("voice", {}), ra.get("text", {})
     if v.get("answers") and tx.get("answers"):
         points.append(f"正答率は読み上げあり {pct(v['correct'], v['answers'])}・文字だけ {pct(tx['correct'], tx['answers'])}"
@@ -396,7 +403,7 @@ def build(report, out):
     if units:
         rows = [["単元", "直近4週", "正答率", "いま止まっている段階"]]
         for u, t in tops:
-            rows.append([UNIT_NAMES.get(u["unit"], u["unit"]), f"{u['answers']}問", pct(u["correct"], u["answers"]),
+            rows.append([unit_name(u), f"{u['answers']}問", pct(u["correct"], u["answers"]),
                          f"<b>{factor_info(u['unit'], t['factor'])['name']}</b>" if t else "判断保留（一つに絞れない）"])
         story += [Paragraph("単元ごとのボトルネック（誤答5問以上の単元）", S["h1"]),
                   table(rows, [28 * mm, 22 * mm, 18 * mm, 102 * mm], number_cols=(1, 2)),
@@ -407,23 +414,25 @@ def build(report, out):
     # 単元ごとの詳細（1ページ目の残りから順に並べる。1単元は途中で分けない）
     for i, (u, t) in enumerate(tops, 1):
         flows, top = unit_block(u, out, temp, i, big=False)
-        block = [Paragraph(f"{i}. {UNIT_NAMES.get(u['unit'], u['unit'])}", S["h1"])] + flows + examples_table(u, top, heading=False)
+        block = [Paragraph(f"{i}. {unit_name(u)}", S["h1"])] + flows + examples_table(u, top, heading=False)
         story += [KeepTogether(block), Spacer(1, 3 * mm)]
 
     others = report.get("other_units") or []
     if others:
-        cells = [f"{UNIT_NAMES.get(o['unit'], o['unit'])}　{o['answers']}問・正答率 {pct(o['correct'], o['answers'])}" for o in others[:9]]
+        cells = [f"{unit_name(o)}　{o['answers']}問・正答率 {pct(o['correct'], o['answers'])}" for o in others[:15]]
         cells += [""] * (-len(cells) % 3)
         rows = [cells[i:i + 3] for i in range(0, len(cells), 3)]
         t = Table([[Paragraph(c, S["cell"]) for c in r] for r in rows], colWidths=[WIDTH / 3] * 3)
         t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
-        story += [Paragraph("そのほかの単元（誤答が少なく判定していない・直近4週）", S["h1"]), t]
+        story += [Paragraph("そのほかの単元（判定の対象にしていない・直近4週）", S["h1"]), t]
 
     story += [Spacer(1, 3 * mm), Paragraph(
         "※単元ごとに、問題を解くときに頭の中で通る段階を決め、誤答が「どの段階で止まったか」を記録から判定しています。"
         "同じ言葉を別の形（意味・場面・穴埋め）で解いた結果や、以前の正解、読み上げの有無を根拠にしています。"
         "3択のため、以前の正解が当て推量だった場合もあります。数えるのは各問題の最初の答えだけです。"
+        "単元はアプリのメニュー（種類×難易度）ごとに分けています。"
+        f"判定するのは誤答が{MIN_ERRORS}問以上ある単元のうち、練習量の多い6単元までです。"
         f"誤答が{MIN_ERRORS}問未満の単元、または一番多い段階が{MIN_FACTOR}問未満の単元は判断保留にしています。"
         f"判定ルール：{report.get('rule', '')}", S["note"])]
 
