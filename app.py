@@ -1330,6 +1330,8 @@ $('#goldenForm').onsubmit = e => {
   e.preventDefault();
   const v = sel => Number($(sel).value), morning = [v('#goldenMs'), v('#goldenMe')], evening = [v('#goldenEs'), v('#goldenEe')];
   if (morning[0] >= morning[1] || evening[0] >= evening[1]) { toast('開始は終了より前の時刻にしてください。'); return; }
+  // PINが解除されていなければ、PINの入力欄へ案内し、解除後は分析・管理の元の位置へ戻る。
+  if (!unlocked()) { redirectToPin(); return; }
   perform(e.currentTarget.querySelector('button'), async () => {
     const r = await api('save_golden_time', {morning, evening}, SETTINGS_API);
     document.activeElement?.blur?.();
@@ -1853,7 +1855,7 @@ $('#pinForm').onsubmit = event => {
     }
   });
 };
-$('#planTimeForm').onsubmit=e=>{e.preventDefault();perform(e.currentTarget.querySelector('button'),async()=>{const age=Number($('#planAge').value),factor=Number($('#planFactor').value);await api('save_time_settings',{age,minutes_per_year:factor},SETTINGS_API);$('#age').value=String(age);$('#minutesPerYear').value=$('#planFactor').value;document.activeElement?.blur?.();renderPlanMinutes();timeSettingsFor='';toast('年齢と学習時間を変更しました。本体の「きょうやること」は次の更新で反映されます。');await refresh()})};
+$('#planTimeForm').onsubmit=e=>{e.preventDefault();if(!unlocked()){redirectToPin();return}perform(e.currentTarget.querySelector('button'),async()=>{const age=Number($('#planAge').value),factor=Number($('#planFactor').value);await api('save_time_settings',{age,minutes_per_year:factor},SETTINGS_API);$('#age').value=String(age);$('#minutesPerYear').value=$('#planFactor').value;document.activeElement?.blur?.();renderPlanMinutes();timeSettingsFor='';toast('年齢と学習時間を変更しました。本体の「きょうやること」は次の更新で反映されます。');await refresh()})};
 $('#ageForm').onsubmit=e=>{e.preventDefault();perform(e.currentTarget.querySelector('button'),async()=>{await api('save_time_settings',{age:Number($('#age').value),minutes_per_year:Number($('#minutesPerYear').value)},SETTINGS_API);timeSettingsFor='';toast('年齢と学習時間を変更しました。');await refresh()})};
 let targetRequestSerial=0;
 async function loadTargets(more=false){const serial=++targetRequestSerial;const source=$('#subject').value;if(!more){targets=[];offset=0}const r=await api('targets',{source_app:source,offset,target_type:$('#targetType').value,search:$('#targetSearch').value});if(serial!==targetRequestSerial)return;targets=[...new Map([...targets,...r.targets].map(t=>[t.target_key,t])).values()];offset+=r.targets.length;targetState=r.state.items||{};$('#loadMore').hidden=!(r.has_more??(r.targets.length===200));renderTargets()}
