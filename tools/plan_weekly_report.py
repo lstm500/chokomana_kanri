@@ -298,11 +298,15 @@ def slack_text(report):
     daily = report.get("daily") or []
     t, p = day_totals(daily, "this"), day_totals(daily, "prev")
     w = watch_list(units)
+    beh = report.get("behavior") or []
     lines = [f"「今日やること」週次レポート（{md(report['period_start'])}〜{md(report['period_end'])}）",
              f"達成 {t['done']}/{t['planned']}回（{pct(t['done'], t['planned'])}、前週 {pct(p['done'], p['planned'])}）"
              f"・正答率 {pct(t['ok'], t['n'])}（前週 {pct(p['ok'], p['n'])}）",
              "見てほしい単元：" + ("／".join(unit_name(u) for u, *_ in w[:MAX_WATCH]) if w else "なし"),
              "詳しくは添付のPDFをご覧ください（Dropboxにも保存済み）"]
+    if beh:
+        lines.insert(2, f"間違えた直後にやめた {bsum(beh, 'quit_wrong', 'this')}回（前週 {bsum(beh, 'quit_wrong', 'prev')}回）"
+                        f"・最後までやらなかった {bsum(beh, 'not_done', 'this')}回（前週 {bsum(beh, 'not_done', 'prev')}回）")
     return "\n".join(lines)
 
 
