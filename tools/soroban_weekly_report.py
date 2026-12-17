@@ -24,7 +24,7 @@ from reportlab.lib.units import mm  # noqa: E402
 from reportlab.pdfbase import pdfmetrics  # noqa: E402
 from reportlab.pdfbase.ttfonts import TTFont  # noqa: E402
 from reportlab.platypus import (  # noqa: E402
-    Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    CondPageBreak, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
 FONT_CANDIDATES = [
@@ -186,24 +186,46 @@ def md(s):
     return f"{int(m)}/{int(d)}"
 
 
-S = {
-    "title": ParagraphStyle("title", fontName="JP", fontSize=19, leading=25, textColor=GREEN),
-    "sub": ParagraphStyle("sub", fontName="JP", fontSize=9, leading=13, textColor=GRAY),
-    "h1": ParagraphStyle("h1", fontName="JP", fontSize=13, leading=18, textColor=GREEN, spaceBefore=7, spaceAfter=4,
-                         keepWithNext=1),
-    "h2": ParagraphStyle("h2", fontName="JP", fontSize=10.5, leading=14, spaceAfter=2),
-    "body": ParagraphStyle("body", fontName="JP", fontSize=10, leading=15),
-    "big": ParagraphStyle("big", fontName="JP", fontSize=14.5, leading=20, textColor=ACCENT),
-    "cell": ParagraphStyle("cell", fontName="JP", fontSize=8.8, leading=12),
-    "note": ParagraphStyle("note", fontName="JP", fontSize=8, leading=11.5, textColor=GRAY),
-}
+
+SC = 1.0  # 文字と余白の倍率。ページの埋まり具合を見て build() が決める。
+S = {}
+
+
+def set_scale(sc):
+    """文字と余白の倍率を決めて、段落の書式を作り直す。"""
+    global SC
+    SC = sc
+
+    def ps(name, size, lead, **kw):
+        for k in ("spaceBefore", "spaceAfter"):
+            if k in kw:
+                kw[k] *= sc
+        return ParagraphStyle(name, fontName="JP", fontSize=size * sc, leading=lead * sc, **kw)
+
+    S.update({
+        "title": ps("title", 19, 25, textColor=GREEN),
+        "sub": ps("sub", 9, 13, textColor=GRAY),
+        "h1": ps("h1", 13, 18, textColor=GREEN, spaceBefore=7, spaceAfter=4, keepWithNext=1),
+        "h2": ps("h2", 10.5, 14, spaceAfter=2),
+        "body": ps("body", 10, 15),
+        "big": ps("big", 14.5, 20, textColor=ACCENT),
+        "cell": ps("cell", 8.8, 12),
+        "note": ps("note", 8, 11.5, textColor=GRAY),
+    })
+
+
+set_scale(1.0)
+
+
+def GAP(h_mm):
+    return Spacer(1, h_mm * mm * SC)
 
 
 def boxed(flowables, bg=LIGHT, border=GREEN, pad=9):
     t = Table([[flowables]], colWidths=[WIDTH])
     t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), bg), ("BOX", (0, 0), (-1, -1), 0.9, border),
                            ("LEFTPADDING", (0, 0), (-1, -1), pad), ("RIGHTPADDING", (0, 0), (-1, -1), pad),
-                           ("TOPPADDING", (0, 0), (-1, -1), pad - 1), ("BOTTOMPADDING", (0, 0), (-1, -1), pad - 1)]))
+                           ("TOPPADDING", (0, 0), (-1, -1), (pad - 1) * SC), ("BOTTOMPADDING", (0, 0), (-1, -1), (pad - 1) * SC)]))
     return t
 
 
@@ -211,8 +233,8 @@ def table(rows, widths, number_cols=()):
     data = [[Paragraph(c, S["cell"]) if isinstance(c, str) else c for c in r] for r in rows]
     t = Table(data, colWidths=widths, repeatRows=1)
     style = [("FONTNAME", (0, 0), (-1, -1), "JP"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-             ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 3),
-             ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("BACKGROUND", (0, 0), (-1, 0), LIGHT),
+             ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 3 * SC),
+             ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * SC), ("BACKGROUND", (0, 0), (-1, 0), LIGHT),
              ("LINEBELOW", (0, 0), (-1, 0), 0.8, GREEN)]
     for c in number_cols:
         style.append(("ALIGN", (c, 0), (c, -1), "RIGHT"))
@@ -240,10 +262,11 @@ def hbar(items, path, width_in, highlight=None):
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
-    return Image(path, width=width_in * 25.4 * mm, height=h * 25.4 * mm)
+    k = min(1.0, SC)
+    return Image(path, width=width_in * 25.4 * mm * k, height=h * 25.4 * mm * k)
 
 
-def build(report, out):
+def build_once(report, out):
     rt, rp = report["responses_this"], report["responses_prev"]
     et, ep = report["errors_this"], report["errors_prev"]
     start, end = md(report["period_start"]), md(report["period_end"])
@@ -254,7 +277,7 @@ def build(report, out):
         Paragraph("そろばん ミスの傾向レポート", S["title"]),
         Paragraph(f"対象：{start}〜{end}（直近7日間）　前週と比較　／　作成："
                   f"{datetime.now(timezone(timedelta(hours=9))):%Y/%m/%d %H:%M}", S["sub"]),
-        Spacer(1, 5 * mm),
+        GAP(5),
     ]
 
     # 今週のポイント
@@ -268,14 +291,14 @@ def build(report, out):
         points.append(f"一番多いミス：<b>{label(types[0]['key'])}</b>（{types[0]['this']}件）")
     if by_err and by_err[0]["errors_this"]:
         points.append(f"誤答が一番多い単元：<b>{by_err[0]['unit']}</b>（{by_err[0]['errors_this']}問）")
-    story += [Paragraph("今週のポイント", S["h1"]),
+    story += [KeepTogether([Paragraph("今週のポイント", S["h1"]),
               boxed(Paragraph("<br/>".join("・" + p for p in points) or "今週は集計対象の誤答はありませんでした",
-                              S["body"]))]
+                              S["body"]))])]
 
-    story += [Paragraph("今週と前週", S["h1"]),
+    story += [KeepTogether([Paragraph("今週と前週", S["h1"]),
               table([["項目", "今週", "前週"], ["解答数（足し算・引き算）", f"{rt}問", f"{rp}問"],
                      ["誤答数", f"{et}問", f"{ep}問"], ["誤答率", pct(et, rt), pct(ep, rp)]],
-                    [70 * mm, 50 * mm, 50 * mm], number_cols=(1, 2))]
+                    [70 * mm, 50 * mm, 50 * mm], number_cols=(1, 2))])]
 
     # いまのボトルネック
     known = [k for k in ("input", "carry", "bead", "focus") if groups.get(k, {}).get("this")]
@@ -287,31 +310,31 @@ def build(report, out):
         inner = [Paragraph(f"<b>{info['name']}</b>", S["big"]),
                  Paragraph(f"今週の誤答の <b>{share(g['this'], et)}%</b>（{g['this']}問）に当てはまります"
                            f"（前週 {share(g['prev'], ep)}%）。", S["body"]),
-                 Spacer(1, 2 * mm), Paragraph(info["what"], S["body"])]
+                 GAP(2), Paragraph(info["what"], S["body"])]
         if info["tips"]:
-            inner += [Spacer(1, 2 * mm), Paragraph("<b>おうちでできること</b>", S["body"])]
+            inner += [GAP(2), Paragraph("<b>おうちでできること</b>", S["body"])]
             inner += [Paragraph("・" + t, S["body"]) for t in info["tips"]]
-        story += [boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=11), Spacer(1, 3 * mm)]
+        story += [boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=11), GAP(3)]
         order = ["input", "carry", "bead", "focus", "unknown"]
         items = [(GROUPS[k]["short"], groups.get(k, {}).get("this", 0), groups.get(k, {}).get("prev", 0))
                  for k in order if groups.get(k, {}).get("this") or groups.get(k, {}).get("prev")]
         p = out + ".groups.png"
         temp.append(p)
-        story.append(Paragraph("つまずきの分類別の誤答数（1問が2つに当てはまることがあります）", S["note"]))
-        story.append(hbar(items, p, 6.6, highlight=GROUPS[top]["short"]))
+        story.append(KeepTogether([Paragraph("つまずきの分類別の誤答数（1問が2つに当てはまることがあります）", S["note"]),
+                                   hbar(items, p, 6.6, highlight=GROUPS[top]["short"])]))
     else:
         story.append(Paragraph("今週は集計対象の誤答がないか、原因を特定できる誤答がありませんでした。", S["body"]))
 
-    # 2ページ目
-    story.append(PageBreak())
-    story.append(Paragraph("ミスの種類（全体）", S["h1"]))
+    # ここからはページで区切らず続けて流す（ページの埋まりは文字と余白の倍率で調整する）
+    story.append(GAP(4))
     top_types = [t for t in types if t["this"] or t["prev"]][:8]
     if top_types:
         p = out + ".types.png"
         temp.append(p)
-        story.append(hbar([(label(t["key"]), t["this"], t["prev"]) for t in top_types], p, 6.6))
+        story.append(KeepTogether([Paragraph("ミスの種類（全体）", S["h1"]),
+                                   hbar([(label(t["key"]), t["this"], t["prev"]) for t in top_types], p, 6.6)]))
 
-    story.append(Paragraph("練習量の多い単元（上位2つ）", S["h1"]))
+    unit_head = [Paragraph("練習量の多い単元（上位2つ）", S["h1"])]
     for u in report["units"][:2]:
         ug = {g["group"]: g for g in u.get("groups", [])}
         uk = [k for k in ("input", "carry", "bead", "focus") if ug.get(k, {}).get("this")]
@@ -326,22 +349,23 @@ def build(report, out):
         rows = [["ミスの種類（多い順）", "今週", "前週"]] + [
             [label(t["key"]), str(t["this"]), str(t["prev"])] for t in u["types"] if t["this"]][:3]
         if len(rows) > 1:
-            flow += [Spacer(1, 1.5 * mm), table(rows, [120 * mm, 25 * mm, 25 * mm], number_cols=(1, 2))]
+            flow += [GAP(1.5), table(rows, [120 * mm, 25 * mm, 25 * mm], number_cols=(1, 2))]
         else:
             flow.append(Paragraph("今週の誤答はありません。", S["body"]))
-        story += flow + [Spacer(1, 3 * mm)]
+        story += [KeepTogether(unit_head + flow), GAP(3)]
+        unit_head = []
 
     exs = report.get("examples", {}).get(top, [])[:3] if top else []
     if exs:
-        story.append(Paragraph(f"「{GROUPS[top]['short']}」の誤答例", S["h1"]))
         rows = [["日時", "式", "答え（ずれ）", "推定"]]
         for e in exs:
             d = int(e["given"]) - int(e["answer"])
             rows.append([e["at"], formula(e), f"{int(e['given'])}（{'+' if d > 0 else ''}{d}）",
                          " ／ ".join(reason(r) for r in e["reasons"])])
-        story.append(table(rows, [25 * mm, 40 * mm, 27 * mm, 78 * mm]))
+        story.append(KeepTogether([Paragraph(f"「{GROUPS[top]['short']}」の誤答例", S["h1"]),
+                                   table(rows, [25 * mm, 40 * mm, 27 * mm, 78 * mm])]))
 
-    story += [Spacer(1, 3 * mm), Paragraph(
+    story += [GAP(3), Paragraph(
         "※答えのずれ方からの推定です（珠の動きは記録していません）。1問が複数の種類に当てはまるときはそれぞれ数えます。"
         "解答数・誤答率は、ミスを分類できる足し算・引き算の問題だけで数えています。"
         f"判定ルール：{report.get('rule_version', '')}", S["note"])]
@@ -351,12 +375,49 @@ def build(report, out):
         canvas.setFillColor(GRAY)
         canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"ちょこまな そろばん　{doc.page}")
 
-    SimpleDocTemplate(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=15 * mm,
-                      bottomMargin=15 * mm, title=f"そろばん ミスの傾向レポート（{start}〜{end}）").build(
-        story, onFirstPage=footer, onLaterPages=footer)
+    doc = FillDoc(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=15 * mm,
+                  bottomMargin=15 * mm, title=f"そろばん ミスの傾向レポート（{start}〜{end}）")
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
     for p in temp:
         if os.path.exists(p):
             os.remove(p)
+    return doc.fills()
+
+
+class FillDoc(SimpleDocTemplate):
+    """各ページがどこまで埋まったか（0〜1）を記録する。"""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self._low = {}
+
+    def afterFlowable(self, flowable):
+        f = getattr(self, "frame", None)
+        if f is None:
+            return
+        self._low[self.page] = min(self._low.get(self.page, f._y1 + f._height), f._y)
+
+    def fills(self):
+        top = self.bottomMargin + self.height
+        return [max(0.0, min(1.0, (top - self._low[p]) / self.height)) for p in sorted(self._low)]
+
+
+def build(report, out):
+    """ページで区切らずに流し、文字と余白の倍率を変えて何回か作る。
+    2ページ以内に収まり、1ページ目が75%以上・最後のページが30%以上埋まるもののうち、文字がいちばん大きいものを選ぶ。
+    満たすものがなければ、2ページ以内で空きが最も少ないもの（それもなければ最も小さい倍率）。"""
+    best = None
+    for sc in (1.3, 1.25, 1.2, 1.15, 1.1, 1.05, 1.0, 0.95, 0.9):
+        set_scale(sc)
+        fills = build_once(report, out)
+        bad = sum(1 for f in fills[:-1] if f < 0.75) + (1 if fills[-1] < 0.30 else 0)
+        if len(fills) <= 2 and bad == 0:
+            return sc, fills
+        key = (len(fills) > 2, bad, -sc)
+        if best is None or key < best[0]:
+            best = (key, sc)
+    set_scale(best[1])
+    return best[1], build_once(report, out)
 
 
 if __name__ == "__main__":
@@ -369,5 +430,5 @@ if __name__ == "__main__":
         data = next(iter(data.values())) if isinstance(data, dict) and len(data) == 1 else data
     if isinstance(data, str):
         data = json.loads(data)
-    build(data, sys.argv[2])
-    print(sys.argv[2])
+    sc, fills = build(data, sys.argv[2])
+    print(sys.argv[2], "文字の倍率", sc, "ページの埋まり", [round(f, 2) for f in fills])
