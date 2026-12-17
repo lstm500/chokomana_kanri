@@ -284,6 +284,10 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #todayPlan .plan-support-row>.grow{flex:1;min-width:0}
 #todayPlan .plan-support-row.is-completed>.grow>strong{color:#2f7a5c}
 #todayPlan .plan-support-row.is-completed>.grow>strong::before{content:"✓ ";font-weight:700}
+#todayPlan .plan-support-row.is-completed{background:#e3f3e8!important;margin:0 -14px!important;padding:7px 14px!important;border-bottom-color:#cfe6d6}
+#todayPlan .plan-support-row.is-completed:first-child{border-radius:16px 16px 0 0!important}
+#todayPlan .plan-support-row.is-completed:last-child{border-radius:0 0 16px 16px!important}
+#todayPlan .plan-support-row.is-completed:only-child{border-radius:16px!important}
 #todayPlan .plan-medals{gap:4px;margin-top:4px}
 #todayPlan .timeline-medal{padding:1px 7px;gap:4px;border-radius:8px}
 #todayPlan .timeline-medal-icon{font-size:14px}
@@ -595,10 +599,15 @@ function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
   const completed = (state?.events || []).filter(e => isLearningDone(e) && day(e.created_at) === today);
   const rewards = planRewards(items, completed, medals, state?.results || []);
   for (const item of items) {
-    const row = textNode('div','','plan-support-row'+(item.done?' is-completed':''));
+    const reps = Number(item.repetitions), count = Number(item.completed_count);
+    const counted = Number.isFinite(reps) && reps > 0 && Number.isFinite(count);
+    // 複数回やる課題は、すべての回が終わったときだけ完了（ハイライト）にする
+    const done = counted ? count >= reps : !!item.done;
+    const progress = counted && reps > 1 ? (done ? '（'+reps+'回）' : Math.min(count,reps)+'/'+reps+'回 · ') : '';
+    const row = textNode('div','','plan-support-row'+(done?' is-completed':''));
     const body = textNode('div','','grow');
     body.append(textNode('strong',plain(item.label||item.name||item.menu_id)),
-      textNode('small',(item.required?'【必須】':'')+(SUBJECTS[item.source_app]||item.source_app)+' · '+(item.done?'✓ 本日達成済み':(item.reason||'これから取り組む課題'))));
+      textNode('small',(item.required?'【必須】':'')+(SUBJECTS[item.source_app]||item.source_app)+' · '+(done?'✓ 本日達成済み'+progress:progress+(item.reason||'これから取り組む課題'))));
     const earned = rewards.get(item);
     if (earned.length) {
       const badges = textNode('div','','plan-medals');
