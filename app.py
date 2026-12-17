@@ -1119,9 +1119,13 @@ function renderAnalysisTable() {
       const [short, long, count] = unit.moving;
       const trendMark = unitTrend(unit);
       const chip = (text, cls) => meta.append(textNode('span', text, 'unit-chip' + (cls ? ' ' + cls : '')));
-      chip('正答率 ' + (unit.rate == null ? '—' : analysisPercent(unit.rate, 0)), unit.rate != null && unit.rate <= 0.5 ? 'low' : unit.rate != null && unit.rate >= 0.9 ? 'good' : '');
+      // 正答率は直近5回・直近15回の平均だけを出す（累計の正答率は出さない）
+      const recentChip = (label, rate, size) => chip(label + ' ' + (rate == null ? '—' : analysisPercent(rate, 0) + (count < size ? '（' + count + '回）' : '')),
+        rate != null && rate <= 0.5 ? 'low' : rate != null && rate >= 0.9 ? 'good' : '');
+      recentChip('直近5回', short, 5);
+      recentChip('直近15回', long, 15);
       if (trendMark !== '—') chip('推移 ' + trendMark, trendMark === '×' ? 'low' : 'good');
-      chip(unit.attempts + '回');
+      chip('総試行 ' + unit.attempts + '回');
       if (unit.focused) chip('重点', 'state');
       if (unit.required) chip('必須', 'state');
       summary.append(title, meta, textNode('span', '▼', 'unit-summary-arrow'));
@@ -1133,12 +1137,11 @@ function renderAnalysisTable() {
       actions.append(analysisButton(unit, 'unit'), analysisButton(unit, 'focus'), analysisButton(unit,'required'));
       const metrics = textNode('dl', '', 'unit-record-metrics');
       const values = [
-        ['正答率', unit.rate == null ? '—' : analysisPercent(unit.rate, 0)],
-        ['5回平均', averageLabel(short, count, 5)],
-        ['15回平均', averageLabel(long, count, 15)],
+        ['直近5回の正答率', averageLabel(short, count, 5)],
+        ['直近15回の正答率', averageLabel(long, count, 15)],
         ['推移', trendMark],
         ['正解数／採点数', (unit.total ? unit.correct : '—') + ' / ' + unit.total],
-        ['学習回数', unit.attempts],
+        ['総試行回数', unit.attempts],
         ['最終学習日', unit.last ? ANALYSIS_DATE.format(new Date(unit.last)) : '—'],
       ];
       for (const [name, value] of values) {
