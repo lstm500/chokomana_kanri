@@ -47,7 +47,7 @@ from reportlab.lib.units import mm  # noqa: E402
 from reportlab.pdfbase import pdfmetrics  # noqa: E402
 from reportlab.pdfbase.ttfonts import TTFont  # noqa: E402
 from reportlab.platypus import (  # noqa: E402
-    Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    CondPageBreak, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
 FONT_CANDIDATES = [
@@ -92,21 +92,40 @@ GOOD, WEAK, MIN_N = 0.85, 0.70, 5  # 直近15回の正答率：85%以上＝で�
 ANALYSIS_KEYS = ("hitokoto", "tsumazuki", "weak", "next", "sonotsugi")
 
 
+SC = 1.0  # 文字と余白の倍率。ページの埋まり具合を見て build_fit() が決める。
+IMK = 1.0  # 図の大きさの倍率。同じく build_fit() が決める。
+
+
 def st(name, size, lead=None, color=colors.black, **kw):
-    return ParagraphStyle(name, fontName="JP", fontSize=size, leading=lead or size * 1.6, textColor=color,
-                          wordWrap="CJK", **kw)
+    for k in ("spaceBefore", "spaceAfter"):
+        if k in kw:
+            kw[k] = kw[k] * SC
+    return ParagraphStyle(name, fontName="JP", fontSize=size * SC, leading=(lead or size * 1.6) * SC,
+                          textColor=color, wordWrap="CJK", **kw)
 
 
-H1 = st("h1", 20, 26, GREEN)
-SUB = st("sub", 11, 16, GRAY)
-H2 = st("h2", 14, 20, GREEN, spaceBefore=4, spaceAfter=8)
-BODY = st("b", 12.5, 21)
-SMALL = st("s", 10, 15, GRAY)
-CELL = st("c", 11.5, 18)
-BIG = st("big", 15, 22, ACCENT)
-TILE_N = st("tn", 26, 30, GREEN, alignment=1)
-TILE_L = st("tl", 11.5, 16, GRAY, alignment=1)
-LBL = st("lbl", 12, 20, GREEN)
+def set_scale(sc):
+    global SC, H1, SUB, H2, BODY, SMALL, CELL, BIG, TILE_N, TILE_L, LBL
+    SC = sc
+    H1 = st("h1", 20, 26, GREEN)
+    SUB = st("sub", 11, 16, GRAY)
+    H2 = st("h2", 14, 20, GREEN, spaceBefore=4, spaceAfter=8)
+    BODY = st("b", 12.5, 21)
+    SMALL = st("s", 10, 15, GRAY)
+    CELL = st("c", 11.5, 18)
+    BIG = st("big", 15, 22, ACCENT)
+    TILE_N = st("tn", 26, 30, GREEN, alignment=1)
+    TILE_L = st("tl", 11.5, 16, GRAY, alignment=1)
+    LBL = st("lbl", 12, 20, GREEN)
+
+
+set_scale(1.0)
+
+
+def IMG(path, ratio):
+    """図。幅は本文の幅（倍率が1未満のときは少し小さく）、高さは ratio（高さ÷幅）で決める。"""
+    w = WIDTH * IMK
+    return Image(path, width=w, height=w * ratio)
 
 
 def esc(s):
@@ -114,14 +133,24 @@ def esc(s):
 
 
 def GAP(h=12):
-    return Spacer(1, h)
+    return Spacer(1, h * SC)
+
+
+def NOTE():
+    return Paragraph("※記録（問題文・選択肢・選んだ答え）から描いたイメージ図。アプリの画面そのものではない。"
+                     "緑＝正解、オレンジ＝選んだ答え。", SMALL)
+
+
+def SECTION():
+    """大きな区切り。ページの残りが少なければ次のページから始め、そうでなければ空きを入れて続ける。"""
+    return [CondPageBreak(70 * mm), GAP(22)]
 
 
 def box(flow, bg, border):
     t = Table([[flow]], colWidths=[WIDTH])
     t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), bg), ("BOX", (0, 0), (-1, -1), 1.2, border),
                            ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
-                           ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10)]))
+                           ("TOPPADDING", (0, 0), (-1, -1), 10 * SC), ("BOTTOMPADDING", (0, 0), (-1, -1), 10 * SC)]))
     return t
 
 
@@ -130,7 +159,7 @@ def grid(rows, widths, extra=()):
     t = Table(data, colWidths=widths, repeatRows=1)
     t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                            ("BACKGROUND", (0, 0), (-1, 0), LIGHT),
-                           ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                           ("TOPPADDING", (0, 0), (-1, -1), 7 * SC), ("BOTTOMPADDING", (0, 0), (-1, -1), 7 * SC),
                            ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7)] + list(extra)))
     return t
 
@@ -143,7 +172,7 @@ def two_col(rows):
     data = [[Paragraph(f"<b>{esc(a)}</b>", st("tl2", 12, 20, GREEN)), Paragraph(b, BODY)] for a, b in rows]
     t = Table(data, colWidths=[48 * mm, WIDTH - 48 * mm])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -2), 0.5, LINE),
-                           ("TOPPADDING", (0, 0), (-1, -1), 9), ("BOTTOMPADDING", (0, 0), (-1, -1), 9)]))
+                           ("TOPPADDING", (0, 0), (-1, -1), 9 * SC), ("BOTTOMPADDING", (0, 0), (-1, -1), 9 * SC)]))
     return t
 
 
@@ -152,7 +181,7 @@ def tiles(items):
     t = Table([cells], colWidths=[WIDTH / len(items)] * len(items))
     t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.8, LINE), ("INNERGRID", (0, 0), (-1, -1), 0.8, LINE),
                            ("BACKGROUND", (0, 0), (-1, -1), LIGHT), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                           ("TOPPADDING", (0, 0), (-1, -1), 14), ("BOTTOMPADDING", (0, 0), (-1, -1), 14)]))
+                           ("TOPPADDING", (0, 0), (-1, -1), 14 * SC), ("BOTTOMPADDING", (0, 0), (-1, -1), 14 * SC)]))
     return t
 
 
@@ -261,6 +290,19 @@ def draw_left(ax, family, params):
             ax.text(ox + 0.5, 5.4, lab, fontsize=FS, ha="center")
         return True
     return False
+
+
+_DRAWN = set()
+
+
+def cached(fn):
+    def wrap(path, *a):
+        if path in _DRAWN and os.path.exists(path):
+            return True
+        r = fn(path, *a)
+        _DRAWN.add(path)
+        return r
+    return wrap
 
 
 def card_choices(path, group, solid=None):
@@ -416,6 +458,10 @@ def card_turn(path, group):
     return True
 
 
+card_choices = cached(card_choices)
+card_turn = cached(card_turn)
+
+
 def chosen_line(group, family):
     """選んだ答えの内訳（回数の多い順）を1行の文にする。"""
     q = group[0]
@@ -518,57 +564,63 @@ def build(data, analysis, out):
     if items:
         story += [GAP(20), Paragraph("今週のつまずき", H2)]
         story.append(two_col([(f"{nums[i]} {it['title']}",
-                               (esc(it.get("summary") or "") + f"（今週{len(it['errors'])}回）<br/>→ {i + 2}ページ目"))
+                               (esc(it.get("summary") or "") + f"（今週{len(it['errors'])}回）"))
                               for i, it in enumerate(items)]))
 
-    # つまずきごとのページ
+    # つまずきごとの節（ページで区切らず続けて流し、図と説明はまとまりごとに同じページに置く）
     for i, it in enumerate(items):
         fam = it["family"]
         groups = group_by_question(it["errors"])
-        story += [PageBreak(), Paragraph(f"{nums[i]} {esc(it['title'])}", H2)]
+        story += SECTION()
+        head = [Paragraph(f"{nums[i]} {esc(it['title'])}", H2)]
         same_prompt = len({g[0].get("prompt") for g in groups[:2]}) == 1
         if short(fam) == "grid_turn":
             shown = [g for g in groups if turn_info(g[0])][:2]
             if shown:
-                story += [box([Paragraph(f"<b>問題</b>　{esc(shown[0][0].get('prompt'))}", BODY)], QBG, LINE), GAP(8)]
+                head += [box([Paragraph(f"<b>問題</b>　{esc(shown[0][0].get('prompt'))}", BODY)], QBG, LINE), GAP(8)]
                 for j, g in enumerate(shown):
                     img = os.path.join(workdir, f"{stem}_card{i}_{j}.png")
                     card_turn(img, g)
+                    blk = []
                     if len(shown) > 1:
-                        story.append(Paragraph(f"<b>{j + 1}問目</b>" + ("" if same_prompt else f"　{esc(g[0].get('prompt'))}"), BODY))
-                    story += [Image(img, width=WIDTH, height=WIDTH * 0.37),
-                              Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY), GAP(12)]
+                        blk.append(Paragraph(f"<b>{j + 1}問目</b>" + ("" if same_prompt else f"　{esc(g[0].get('prompt'))}"), BODY))
+                    blk += [IMG(img, 0.37), Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY)]
+                    blk += [GAP(4), NOTE()] if j == len(shown) - 1 else [GAP(10)]
+                    story.append(KeepTogether(head + blk) if j == 0 else KeepTogether(blk))
+                head = []
         else:
             g = groups[0]
             q = g[0]
             solid = (q.get("params") or {}).get("object") if short(fam) == "solid_print" else None
             img = os.path.join(workdir, f"{stem}_card{i}_0.png")
             card_choices(img, g, solid)
-            story += [box([Paragraph(f"<b>問題</b>　{esc(q.get('prompt'))}", BODY)], QBG, LINE), GAP(8),
-                      Image(img, width=WIDTH, height=WIDTH * (0.36 if (solid or short(fam) in ("rectangle_test", "equal_sides", "block_view", "tile_compare")) else 0.28)), GAP(6),
-                      Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY)]
+            tall = solid or short(fam) in ("rectangle_test", "equal_sides", "block_view", "tile_compare")
+            blk = head + [box([Paragraph(f"<b>問題</b>　{esc(q.get('prompt'))}", BODY)], QBG, LINE), GAP(8),
+                          IMG(img, 0.36 if tall else 0.28), GAP(6),
+                          Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY)]
             for g2 in groups[1:3]:
-                story += [GAP(4), Paragraph(f"ほかの問題：{esc(g2[0].get('prompt'))}<br/>"
-                                            f"<font color='#c2571a'>{chosen_line(g2, fam)}</font>", BODY)]
-            story.append(GAP(12))
-        story += [Paragraph("※記録（問題文・選択肢・選んだ答え）から描いたイメージ図。アプリの画面そのものではない。"
-                            "緑＝正解、オレンジ＝選んだ答え。", SMALL), GAP(10)]
-        story.append(two_col([("何が起きているか", esc(it.get("what"))), ("おうちでできること", esc(it.get("home")))]))
+                blk += [GAP(4), Paragraph(f"ほかの問題：{esc(g2[0].get('prompt'))}<br/>"
+                                          f"<font color='#c2571a'>{chosen_line(g2, fam)}</font>", BODY)]
+            story += [KeepTogether(blk + [GAP(4), NOTE()]), GAP(10)]
+            head = []
+        story += head
+        story += [GAP(8), two_col([("何が起きているか", esc(it.get("what"))), ("おうちでできること", esc(it.get("home")))])]
 
     # 数検での位置
     rows, here = suken_table(data.get("skills") or [])
-    story += [PageBreak(), Paragraph("算数の全体像：数検（算数検定）でいうと、いまどこ？", H2), GAP(4)]
+    story += SECTION()
+    blk = [Paragraph("算数の全体像：数検（算数検定）でいうと、いまどこ？", H2), GAP(4)]
     if here:
         weak_here = next(r[3] for r in rows if r[0] == here)
         lvl_name = here.split("（")[0]
         grade = re.search(r"（(.+?)）", here).group(1).replace("小", "小学") + "年程度"
-        story.append(box([Paragraph(f"<b>図形は「{lvl_name}（{grade}）」の途中です。</b>", BIG), GAP(4),
-                          Paragraph(f"{lvl_name}を終えるには、" + "・".join(f"<b>{esc(w)}</b>" for w in weak_here)
-                                    + " が残っています。", BODY)], ACCENT_BG, ACCENT))
+        blk.append(box([Paragraph(f"<b>図形は「{lvl_name}（{grade}）」の途中です。</b>", BIG), GAP(4),
+                        Paragraph(f"{lvl_name}を終えるには、" + "・".join(f"<b>{esc(w)}</b>" for w in weak_here)
+                                  + " が残っています。", BODY)], ACCENT_BG, ACCENT))
     else:
-        story.append(box([Paragraph("<b>図形は、9級（小学3年程度）までの項目がおおむねできています。</b>", BIG)],
-                         ACCENT_BG, ACCENT))
-    story.append(GAP(16))
+        blk.append(box([Paragraph("<b>図形は、9級（小学3年程度）までの項目がおおむねできています。</b>", BIG)],
+                       ACCENT_BG, ACCENT))
+    blk.append(GAP(14))
     tbl = [["級（目安の学年）", "できている", "もう少し", "弱い"]]
     style = []
     for idx, (lvl, good, mid, weak) in enumerate(reversed(rows), start=1):
@@ -578,24 +630,22 @@ def build(data, analysis, out):
             style += [("BACKGROUND", (0, idx), (-1, idx), HERE), ("BOX", (0, idx), (-1, idx), 1.6, ACCENT)]
     style += [("TEXTCOLOR", (1, 1), (1, -1), GREEN), ("TEXTCOLOR", (2, 1), (2, -1), colors.HexColor("#8a6d1a")),
               ("TEXTCOLOR", (3, 1), (3, -1), ACCENT)]
-    story.append(grid(tbl, [32 * mm, 66 * mm, 38 * mm, 40 * mm], extra=style))
-    story += [GAP(6), Paragraph(
+    blk += [grid(tbl, [32 * mm, 66 * mm, 38 * mm, 40 * mm], extra=style), GAP(6), Paragraph(
         "上ほど上の級。数検の各級の内容（日本数学検定協会）のうち図形の項目に、図形アプリの記録を当てはめた目安。"
         f"直近15回の正答率が{int(GOOD * 100)}%以上＝できている、{int(WEAK * 100)}%未満＝弱い（{MIN_N}回未満は表に出さない）。"
         "8級の角の大きさ・面積・展開図は、図形アプリの準中級・中級で扱う。計算・時計・単位・グラフ・文章題は図形アプリでは測っていない。",
         SMALL)]
+    story.append(KeepTogether(blk))
     weak_txt = analysis.get("weak") or []
     if weak_txt:
-        story += [GAP(20), Paragraph("いまの弱点を一言でいうと", H2)]
-        story.append(two_col([(w.get("title"), esc(w.get("text"))) for w in weak_txt]))
-    story += [GAP(16), Paragraph(
-        "注記：正答率は各問題の最初の答えで計算。つまずきの理由は、問題と選んだ答えからの推定で断定ではありません。"
-        "数検の位置は図形アプリの記録からの目安で、検定の合否を予想するものではありません。", SMALL)]
+        story += [GAP(18), KeepTogether([Paragraph("いまの弱点を一言でいうと", H2),
+                                         two_col([(w.get("title"), esc(w.get("text"))) for w in weak_txt])])]
 
     # 次に教えること
     nexts = analysis.get("next") or []
     if nexts:
-        story += [PageBreak(), Paragraph("次に教えること（上から順に）", H2), GAP(6)]
+        story += SECTION()
+        head = [Paragraph("次に教えること（上から順に）", H2), GAP(4)]
         for n_ in nexts[:3]:
             rws = [[Paragraph(f"<b>{esc(n_.get('title'))}</b>", st("n", 12, 18, colors.white)), ""]]
             for k, v in [("教えること", n_.get("know")), ("教え方", n_.get("how")), ("できたかの目安", n_.get("sign"))]:
@@ -606,15 +656,65 @@ def build(data, analysis, out):
                                    ("BOX", (0, 0), (-1, -1), 1, GREEN), ("LINEBELOW", (0, 1), (-1, -2), 0.4, LINE),
                                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
                                    ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-                                   ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
-            story += [t, GAP(10)]
+                                   ("TOPPADDING", (0, 0), (-1, -1), 5 * SC), ("BOTTOMPADDING", (0, 0), (-1, -1), 5 * SC)]))
+            story += [KeepTogether(head + [t]), GAP(10)]
+            head = []
         if analysis.get("sonotsugi"):
-            story += [Paragraph("その次", H2)] + [Paragraph("・" + esc(s), BODY) for s in analysis["sonotsugi"][:3]]
+            story.append(KeepTogether([Paragraph("その次", H2)] +
+                                      [Paragraph("・" + esc(s), BODY) for s in analysis["sonotsugi"][:3]]))
+    story += [GAP(14), Paragraph(
+        "注記：正答率は各問題の最初の答えで計算。つまずきの理由は、問題と選んだ答えからの推定で断定ではありません。"
+        "数検の位置は図形アプリの記録からの目安で、検定の合否を予想するものではありません。", SMALL)]
 
-    doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=17 * mm, rightMargin=17 * mm, topMargin=18 * mm,
-                            bottomMargin=15 * mm, title="図形のアトリエ 週次レポート")
+    doc = FillDoc(out, pagesize=A4, leftMargin=17 * mm, rightMargin=17 * mm, topMargin=18 * mm,
+                  bottomMargin=15 * mm, title="図形のアトリエ 週次レポート")
     doc.build(story)
-    return items, here, top
+    return items, here, top, doc.fills()
+
+
+class FillDoc(SimpleDocTemplate):
+    """各ページがどこまで埋まったか（0〜1）を記録する。"""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self._low = {}
+
+    def afterFlowable(self, flowable):
+        f = getattr(self, "frame", None)
+        if f is None:
+            return
+        p = self.page
+        self._low[p] = min(self._low.get(p, f._y1 + f._height), f._y)
+
+    def fills(self):
+        f_h = self.height
+        top = self.bottomMargin + f_h
+        return [max(0.0, min(1.0, (top - self._low[p]) / f_h)) for p in sorted(self._low)]
+
+
+def build_fit(data, analysis, out):
+    """文字と余白の倍率を変えて何回か作り、ほとんど空いたページが出ない倍率を選ぶ。
+    基準：最後のページ以外は75%以上、最後のページは30%以上埋まる。満たす組み合わせのうち、文字がいちばん大きく、
+    次に図がいちばん大きいものを選ぶ（文字は0.9倍まで、図は0.76倍まで）。
+    満たす倍率がなければ、空いたページが最も少ないもの。"""
+    global IMK
+    best = None
+    for sc in (1.1, 1.05, 1.0, 0.95, 0.9):
+        for k in (1.0, 0.88, 0.76):
+            set_scale(sc)
+            IMK = k
+            res = build(data, analysis, out)
+            fills = res[3]
+            bad = sum(1 for f in fills[:-1] if f < 0.75) + (1 if fills and fills[-1] < 0.30 else 0)
+            key = (bad, len(fills), -sc, -k)
+            if best is None or key < best[0]:
+                best = (key, sc, k)
+            if bad == 0:
+                return res, (sc, k), fills
+    set_scale(best[1])
+    IMK = best[2]
+    res = build(data, analysis, out)
+    return res, (best[1], best[2]), res[3]
 
 
 def slack_text(data, items, here, top):
@@ -644,7 +744,8 @@ def main():
         with open(sys.argv[2], encoding="utf-8") as fh:
             analysis = json.load(fh)
     analysis = {k: analysis.get(k) for k in ANALYSIS_KEYS}
-    items, here, top = build(data, analysis, sys.argv[3])
+    (items, here, top, _), sc, fills = build_fit(data, analysis, sys.argv[3])
+    print("文字・図の倍率", sc, "ページの埋まり", [round(f, 2) for f in fills])
     with open(sys.argv[3] + ".slack.txt", "w", encoding="utf-8") as fh:
         fh.write(slack_text(data, items, here, top))
     print(sys.argv[3])
