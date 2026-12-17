@@ -756,6 +756,10 @@ async function hideLockedSorobanExams(units) {
   return units.filter(unit => { const rank = sorobanExamRank(unit); return rank === undefined || rank <= passed + 1; });
 }
 
+// 図形の中級は、まだ鍵をかけている（図形アプリの CM_LEVEL_HOLD と同じ）。普通のチャレンジ・計算チャレンジとも一覧に出さない。
+const GEOMETRY_HELD_MENUS = new Set(['geometry.level.intermediate', 'geometry.calc.intermediate']);
+const hideHeldGeometryLevels = units => units.filter(unit => !(unit.source_app === 'geometry' && GEOMETRY_HELD_MENUS.has(unit.menu_id)));
+
 // 社会・地理の都道府県たんけんは、地方ごとに 初級・中級・上級 を別の単元として管理する。
 // 名前を「地方・級」にそろえ、一覧では地方の順・級の順に並べる。
 const GEOGRAPHY_UNIT_REGIONS = [['north', '北海道・東北'], ['kanto', '関東'], ['chubu', '中部'], ['kinki', '近畿'],
@@ -797,7 +801,7 @@ async function loadStatistics(force = false) {
       let result;
       try {
         result = await api('analysis_management',{source_app:source});
-        if (Array.isArray(result.units)) result.units = labelGeographyUnits(await hideLockedSorobanExams(result.units));
+        if (Array.isArray(result.units)) result.units = hideHeldGeometryLevels(labelGeographyUnits(await hideLockedSorobanExams(result.units)));
       } catch (e) {
         if (analysis !== current || owner !== token) return;
         failed.push(name+'（'+e.message+'）');
