@@ -1,0 +1,654 @@
+"""図形のアトリエ 週次レポート（水曜〜火曜、A4・5ページ前後）。
+
+使い方:
+    python3 tools/zukei_weekly_report.py report.json analysis.json out.pdf
+    （Slack投稿用の要約を out.pdf.slack.txt にも書き出す）
+
+report.json は Supabase の
+    select public.cm_zukei_weekly_report_v1('<profile_id>')::text j;
+の結果（jsonb）をそのまま保存したもの（関数の定義は tools/cm_zukei_weekly_report_v1.sql）。
+analysis.json は、report.json を読んだ人（または Claude）が書く文章（下の ANALYSIS_KEYS）。
+なくても、または一部が欠けていても PDF は作れる（欠けた部分は数字だけで自動の文にする）。
+
+構成：
+  1. 今週のまとめ（ひとことで・今週の数字・今週のつまずき）
+  2. つまずき1つにつき1ページ（問題文・図・選んだ答え・何が起きているか・おうちでできること）
+  3. 算数の全体像：数検（算数検定）でいうと、いまどこ？（図形アプリの記録を数検の級の内容に当てはめた目安）
+  4. 次に教えること
+
+analysis.json の形：
+{
+  "hitokoto": ["1行目", "2行目"],
+  "tsumazuki": [
+    {"family": "geometry.solid_print", "title": "箱の面の形", "summary": "1ページ目に出す短い説明",
+     "what": "何が起きているか", "home": "おうちでできること"}
+  ],
+  "weak": [{"title": "見た目で答える", "text": "…"}],
+  "next": [{"title": "1. 箱の形（10級）", "know": "教えること", "how": "教え方", "sign": "できたかの目安"}],
+  "sonotsugi": ["その次1", "その次2"]
+}
+"""
+import json
+import os
+import re
+import sys
+from collections import Counter, OrderedDict
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib import font_manager  # noqa: E402
+from matplotlib.patches import Circle, FancyArrowPatch, Polygon, Rectangle  # noqa: E402
+from reportlab.lib import colors  # noqa: E402
+from reportlab.lib.pagesizes import A4  # noqa: E402
+from reportlab.lib.styles import ParagraphStyle  # noqa: E402
+from reportlab.lib.units import mm  # noqa: E402
+from reportlab.pdfbase import pdfmetrics  # noqa: E402
+from reportlab.pdfbase.ttfonts import TTFont  # noqa: E402
+from reportlab.platypus import (  # noqa: E402
+    Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+)
+
+FONT_CANDIDATES = [
+    "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
+    "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
+    "/usr/share/fonts/opentype/ipafont-gothic/ipagp.ttf",
+]
+FONT_PATH = next((p for p in FONT_CANDIDATES if os.path.exists(p)), None)
+if not FONT_PATH:
+    sys.exit("日本語フォント（IPAゴシック）が見つかりません")
+pdfmetrics.registerFont(TTFont("JP", FONT_PATH))
+font_manager.fontManager.addfont(FONT_PATH)
+plt.rcParams["font.family"] = font_manager.FontProperties(fname=FONT_PATH).get_name()
+
+GREEN = colors.HexColor("#247968")
+LIGHT = colors.HexColor("#eaf4f1")
+ACCENT = colors.HexColor("#c2571a")
+ACCENT_BG = colors.HexColor("#fdf1e9")
+GRAY = colors.HexColor("#6b7a75")
+LINE = colors.HexColor("#d5e0dc")
+HERE = colors.HexColor("#fff4cc")
+QBG = colors.HexColor("#f4f7f6")
+WIDTH = 176 * mm
+G, O, BL = "#247968", "#c2571a", "#4a7fc1"
+FS = 20  # 図の中の文字（PDFで約13pt相当）
+
+LEVEL_NAMES = OrderedDict([("beginner", "初級"), ("foundation", "基礎級"), ("pre_intermediate", "準中級"),
+                           ("intermediate", "中級"), ("advanced", "上級"), ("expert", "特級"), ("master", "名人")])
+
+# 数検（算数検定）の各級の「検定の内容」のうち図形の項目に、図形アプリの問題の種類を当てはめたもの。
+# 下の級から順に並べる。ここにない種類（試行錯誤・中級以上など）は表に出さない。
+SUKEN = [
+    ("11級（小1）以下", ["compose", "triangle_tiles", "tile_compare", "fold_match", "closed_shape",
+                     "path_piece", "blocks", "grid_corner"]),
+    ("10級（小2）", ["sides", "right_corner", "rectangle_test", "box_parts", "solid_print", "shared_sticks",
+                  "perimeter", "equal_parts"]),
+    ("9級（小3）", ["diameter", "equal_radii", "circle_chain", "sphere_slice", "equal_sides"]),
+    ("8級（小4）の土台", ["grid_turn", "grid_reflect", "block_view", "rolling_circle"]),
+]
+GOOD, WEAK, MIN_N = 0.85, 0.70, 5  # 直近15回の正答率：85%以上＝できている、70%未満＝弱い、その間＝もう少し
+
+ANALYSIS_KEYS = ("hitokoto", "tsumazuki", "weak", "next", "sonotsugi")
+
+
+def st(name, size, lead=None, color=colors.black, **kw):
+    return ParagraphStyle(name, fontName="JP", fontSize=size, leading=lead or size * 1.6, textColor=color,
+                          wordWrap="CJK", **kw)
+
+
+H1 = st("h1", 20, 26, GREEN)
+SUB = st("sub", 11, 16, GRAY)
+H2 = st("h2", 14, 20, GREEN, spaceBefore=4, spaceAfter=8)
+BODY = st("b", 12.5, 21)
+SMALL = st("s", 10, 15, GRAY)
+CELL = st("c", 11.5, 18)
+BIG = st("big", 15, 22, ACCENT)
+TILE_N = st("tn", 26, 30, GREEN, alignment=1)
+TILE_L = st("tl", 11.5, 16, GRAY, alignment=1)
+LBL = st("lbl", 12, 20, GREEN)
+
+
+def esc(s):
+    return (str(s or "")).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def GAP(h=12):
+    return Spacer(1, h)
+
+
+def box(flow, bg, border):
+    t = Table([[flow]], colWidths=[WIDTH])
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), bg), ("BOX", (0, 0), (-1, -1), 1.2, border),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 12), ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+                           ("TOPPADDING", (0, 0), (-1, -1), 10), ("BOTTOMPADDING", (0, 0), (-1, -1), 10)]))
+    return t
+
+
+def grid(rows, widths, extra=()):
+    data = [[Paragraph(str(c).replace("\n", "<br/>"), CELL) for c in r] for r in rows]
+    t = Table(data, colWidths=widths, repeatRows=1)
+    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                           ("BACKGROUND", (0, 0), (-1, 0), LIGHT),
+                           ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7)] + list(extra)))
+    return t
+
+
+def two_col(rows):
+    """rows の右側は、呼ぶ側でエスケープ済みの文（<br/> などのタグを使える）。"""
+    rows = [(a, b) for a, b in rows if b]
+    if not rows:
+        return GAP(1)
+    data = [[Paragraph(f"<b>{esc(a)}</b>", st("tl2", 12, 20, GREEN)), Paragraph(b, BODY)] for a, b in rows]
+    t = Table(data, colWidths=[48 * mm, WIDTH - 48 * mm])
+    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -2), 0.5, LINE),
+                           ("TOPPADDING", (0, 0), (-1, -1), 9), ("BOTTOMPADDING", (0, 0), (-1, -1), 9)]))
+    return t
+
+
+def tiles(items):
+    cells = [[Paragraph(v, TILE_N), Spacer(1, 4), Paragraph(lab, TILE_L)] for v, lab in items]
+    t = Table([cells], colWidths=[WIDTH / len(items)] * len(items))
+    t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.8, LINE), ("INNERGRID", (0, 0), (-1, -1), 0.8, LINE),
+                           ("BACKGROUND", (0, 0), (-1, -1), LIGHT), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                           ("TOPPADDING", (0, 0), (-1, -1), 14), ("BOTTOMPADDING", (0, 0), (-1, -1), 14)]))
+    return t
+
+
+def pct(ok, n):
+    return f"{round(100 * ok / n)}%" if n else "―"
+
+
+def md(iso, dow=False):
+    from datetime import date
+    y, m, d = (int(x) for x in iso.split("-"))
+    w = "（" + "月火水木金土日"[date(y, m, d).weekday()] + "）" if dow else ""
+    return f"{m}/{d}{w}"
+
+
+def short(fam):
+    return fam.split(".", 1)[-1] if fam else ""
+
+
+# ------------------------------------------------------------------ 図
+def _save(fig, path):
+    fig.tight_layout(pad=0.2)
+    fig.savefig(path)
+    plt.close(fig)
+
+
+def _cube(ax, x, y, w, h, d):
+    dx, dy = d * 0.6, d * 0.45
+    ax.add_patch(Polygon([(x, y + h), (x + w, y + h), (x + w + dx, y + h + dy), (x + dx, y + h + dy)],
+                         fc="#e9efed", ec="#333", lw=1.5))
+    ax.add_patch(Polygon([(x + w, y), (x + w + dx, y + dy), (x + w + dx, y + h + dy), (x + w, y + h)],
+                         fc="#d7e0dc", ec="#333", lw=1.5))
+    ax.add_patch(Polygon([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], fc="#f3c9a8", ec="#333", lw=2))
+
+
+def _cylinder(ax, x, y, w, h):
+    from matplotlib.patches import Ellipse
+    ax.add_patch(Rectangle((x, y), w, h, fc="#e9efed", ec="none"))
+    ax.plot([x, x], [y, y + h], color="#333", lw=1.5)
+    ax.plot([x + w, x + w], [y, y + h], color="#333", lw=1.5)
+    ax.add_patch(Ellipse((x + w / 2, y + h), w, w * 0.35, fc="#e9efed", ec="#333", lw=1.5))
+    ax.add_patch(Ellipse((x + w / 2, y), w, w * 0.35, fc="#f3c9a8", ec="#333", lw=2))
+
+
+def _shape(ax, name, cx, cy, col, lw):
+    if "円" == name:
+        ax.add_patch(Circle((cx, cy), 0.9, fc="white", ec=col, lw=lw))
+    elif name.startswith("正方形"):
+        ax.add_patch(Rectangle((cx - 0.9, cy - 0.9), 1.8, 1.8, fc="white", ec=col, lw=lw))
+    elif name.startswith("長方形"):
+        ax.add_patch(Rectangle((cx - 1.3, cy - 0.65), 2.6, 1.3, fc="white", ec=col, lw=lw))
+    elif name.startswith("三角形"):
+        ax.add_patch(Polygon([(cx - 1.0, cy - 0.8), (cx + 1.0, cy - 0.8), (cx, cy + 0.95)], fc="white", ec=col, lw=lw))
+    else:
+        return False
+    return True
+
+
+def draw_left(ax, family, params):
+    """問題の図（左側、x=0〜4.6）を描く。描けた種類なら True。"""
+    f, p = short(family), params or {}
+    import math
+    if f == "rectangle_test" and p.get("b") and p.get("h"):
+        b, h, sk = float(p["b"]), float(p["h"]), float(p.get("skew") or 0)
+        sc = 3.4 / max(b + abs(sk), h)
+        x0, y0 = 0.5, 1.2
+        pts = [(x0, y0), (x0 + b * sc, y0), (x0 + (b + sk) * sc, y0 + h * sc), (x0 + sk * sc, y0 + h * sc)]
+        ax.add_patch(Polygon(pts, fc="#f3c9a8", ec="#333", lw=2))
+        ax.text((pts[0][0] + pts[1][0]) / 2, y0 - 0.45, f"{p['b']:g}", ha="center", fontsize=FS)
+        ax.text(pts[1][0] + 0.35, y0 + h * sc / 2, f"{p['h']:g}", va="center", fontsize=FS)
+        return True
+    if f == "equal_sides" and len(p.get("lengths") or []) == 3:
+        a, b, c = (float(v) for v in p["lengths"])  # 底辺 c、左の辺 a、右の辺 b
+        cosA = (a * a + c * c - b * b) / (2 * a * c) if a * c else 0
+        cosA = max(-1, min(1, cosA))
+        px, py = a * cosA, a * math.sqrt(1 - cosA * cosA)
+        sc = 3.6 / max(c, px, py, 1)
+        P = [(0.5, 1.0), (0.5 + c * sc, 1.0), (0.5 + px * sc, 1.0 + py * sc)]
+        ax.add_patch(Polygon(P, fc="#f3c9a8", ec="#333", lw=2))
+        mid = lambda u, v: ((u[0] + v[0]) / 2, (u[1] + v[1]) / 2)
+        for (u, v), t, d in [((P[0], P[1]), c, (0, -0.45)), ((P[0], P[2]), a, (-0.45, 0)), ((P[1], P[2]), b, (0.45, 0))]:
+            m = mid(u, v)
+            ax.text(m[0] + d[0], m[1] + d[1], f"{t:g}", ha="center", va="center", fontsize=FS)
+        return True
+    if f == "block_view" and p.get("heights"):
+        H = p["heights"]
+        n = len(H)
+        s = 3.6 / max(n, 1)
+        for r, row in enumerate(H):
+            for c, v in enumerate(row):
+                x, y = 0.5 + c * s, 1.4 + (n - 1 - r) * s
+                ax.add_patch(Rectangle((x, y), s, s, fc="#dbe7f6" if v else "white", ec=BL, lw=1.2))
+                if v:
+                    ax.text(x + s / 2, y + s / 2, str(v), ha="center", va="center", fontsize=FS)
+        ax.text(2.3, 1.4 + n * s + 0.35, "上から見た図（数字は高さ）", ha="center", fontsize=FS - 6)
+        side = {"front": (2.3, 0.55, "↑ " + (p.get("label") or "手前") + "から見る"),
+                "right": (4.75, 1.4 + n * s / 2, "← " + (p.get("label") or "右"))}
+        if p.get("view") in side:
+            x, y, t = side[p["view"]]
+            ax.text(x, y, t, ha="center", fontsize=FS - 4, color=O)
+        return True
+    if f == "tile_compare" and p.get("cellsA") and p.get("cellsB"):
+        for k, (lab, cells, ox) in enumerate([("A", p["cellsA"], 0.3), ("B", p["cellsB"], 2.7)]):
+            s = 0.5
+            for cx, cy in cells:
+                ax.add_patch(Rectangle((ox + cx * s, 4.4 - cy * s), s, s, fc="#f3c9a8", ec="#333", lw=1))
+            ax.text(ox + 0.5, 5.4, lab, fontsize=FS, ha="center")
+        return True
+    return False
+
+
+def card_choices(path, group, solid=None):
+    """選択肢を並べ、正解に◯、選んだ答えに×（回数）を付ける。左に問題の図（描ける種類だけ）。"""
+    q = group[0]
+    choices = [c["text"] for c in (q.get("choices") or [])]
+    order = ["円", "正方形", "長方形（正方形をのぞく）", "三角形"]
+    if solid:
+        choices = [c for c in order if c in choices] + [c for c in choices if c not in order]
+    chosen = Counter(e["chosen_text"] for e in group)
+    correct = q.get("correct_text")
+    n = max(len(choices), 1)
+    shapes = solid is not None and all(c in order for c in choices)
+    left = bool(solid) or short(q.get("family")) in ("rectangle_test", "equal_sides", "block_view", "tile_compare")
+    tall = shapes or left
+    fig, ax = plt.subplots(figsize=(10, 3.6 if tall else 2.8), dpi=200)
+    ax.set_xlim(0, 20)
+    ax.set_ylim(0, 7.2 if tall else 5.6)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    x0, span = 0.6, 19.0
+    if not solid and draw_left(ax, q.get("family"), q.get("params")):
+        x0, span = 6.0, 14.0
+    if solid:
+        if solid == "cylinder":
+            _cylinder(ax, 0.8, 2.6, 2.6, 2.4)
+        elif solid == "cuboid":
+            _cube(ax, 0.4, 2.6, 3.4, 1.6, 1.4)
+        else:
+            _cube(ax, 0.6, 2.4, 2.6, 2.6, 2.0)
+        ax.add_patch(FancyArrowPatch((1.9, 2.3), (1.9, 1.5), arrowstyle="-|>", mutation_scale=18, color="#555", lw=1.5))
+        ax.add_patch(Rectangle((0.2, 0.3), 4.2, 1.1, fc="white", ec="#888", lw=1.5))
+        ax.text(2.3, 0.85, "紙", ha="center", va="center", fontsize=FS, color="#666")
+        x0, span = 6.0, 14.0
+    step = span / n
+    for i, name in enumerate(choices):
+        cx = x0 + step * (i + 0.5)
+        mark = "ok" if name == correct else "ng" if name in chosen else None
+        col = G if mark == "ok" else O if mark == "ng" else "#777"
+        lw = 3.5 if mark else 1.8
+        label = name.replace("（正方形をのぞく）", "")
+        if shapes and _shape(ax, label, cx, 4.6, col, lw):
+            ty = 2.85
+        else:
+            fs = FS if len(label) <= 6 else FS - 6
+            label = label.replace("（", "\n（") if len(label) > 7 else label
+            ax.text(cx, 3.6, label, ha="center", va="center", fontsize=fs, color=col,
+                    bbox=dict(boxstyle="round,pad=0.5", fc="white", ec=col, lw=lw))
+            ty = 3.6
+        if shapes:
+            ax.text(cx, ty, label, ha="center", va="center", fontsize=FS, color=col)
+        elif "\n" in label:
+            ty -= 0.35
+        sub = "◯ 正解" if mark == "ok" else (f"× 選んだ（{chosen[name]}回）" if mark == "ng" else "")
+        if sub:
+            ax.text(cx, ty - 1.15, sub, ha="center", va="center", fontsize=FS - 3, color=col)
+    _save(fig, path)
+
+
+def _board(ax, ox, oy, cands, n, s):
+    ax.add_patch(Rectangle((ox - (n + .5) * s, oy - (n + .5) * s), (2 * n + 1) * s, (2 * n + 1) * s,
+                           fc="#dbe7f6", ec=BL, lw=1.5))
+    for k in range(-n, n + 2):
+        ax.plot([ox + (k - .5) * s] * 2, [oy - (n + .5) * s, oy + (n + .5) * s], color="#b9cde8", lw=.8)
+        ax.plot([ox - (n + .5) * s, ox + (n + .5) * s], [oy + (k - .5) * s] * 2, color="#b9cde8", lw=.8)
+    ax.add_patch(Circle((ox, oy), .12, color="black"))
+    return {lab: (ox + c[0] * s, oy - c[1] * s) for lab, c in zip("ABCD", cands)}
+
+
+def _labels(ax, pos, star, ans=None, picks=()):
+    for lab, (x, y) in pos.items():
+        col = G if lab == ans else O if lab in picks else "#555"
+        hl = lab == ans or lab in picks
+        ax.add_patch(Circle((x, y), .36, fc="white", ec=col, lw=3 if hl else 1.4, zorder=3))
+        ax.text(x, y, lab, ha="center", va="center", fontsize=FS, color=col, zorder=4)
+    if star in pos:
+        x, y = pos[star]
+        ax.text(x + .38, y + .38, "★", fontsize=FS + 6, color="#e0a800", ha="center", va="center", zorder=5)
+
+
+def _arrow(ax, a, b, col, dashed=False, rad=-0.45):
+    ax.add_patch(FancyArrowPatch(a, b, connectionstyle=f"arc3,rad={rad}", arrowstyle="-|>", mutation_scale=22,
+                                 color=col, lw=3, linestyle="--" if dashed else "-", zorder=2, shrinkA=16, shrinkB=16))
+
+
+TURN_NAMES = {0: "回していない", 1: "時計回りに4分の1", 2: "半回転", 3: "反対向きに4分の1"}
+
+
+def turn_info(q):
+    """grid_turn の問題について、★の位置（A〜D）、各選択肢が何回分の4分の1回転か、正しい回転数を返す。"""
+    p = q.get("params") or {}
+    mark, cands = p.get("mark"), p.get("candidates")
+    if not mark or not cands or len(cands) != 4:
+        return None
+    pts = [tuple(mark)]
+    for _ in range(3):  # 画面の座標（下が＋）で時計回り：(x, y) → (−y, x)
+        x, y = pts[-1]
+        pts.append((-y, x))
+    k_of = {}
+    for lab, c in zip("ABCD", cands):
+        if tuple(c) in pts:
+            k_of[lab] = pts.index(tuple(c))
+    prompt = q.get("prompt") or ""
+    k = 3 if "4分の3" in prompt else 2 if "半回転" in prompt else 1 if "4分の1" in prompt else None
+    star = next((lab for lab, kk in k_of.items() if kk == 0), None)
+    if k is None or star is None or len(k_of) != 4:
+        return None
+    return {"star": star, "k_of": k_of, "k": k, "cands": cands}
+
+
+def card_turn(path, group):
+    q = group[0]
+    info = turn_info(q)
+    if not info:
+        return False
+    k_of, k, star = info["k_of"], info["k"], info["star"]
+    by_k = {v: lab for lab, v in k_of.items()}
+    ans = by_k[k]
+    chosen = Counter(e["chosen_text"] for e in group)
+    n = max(max(abs(v) for v in c) for c in info["cands"])
+    s = 1.45 if n == 1 else 0.9 if n == 2 else 0.7
+    fig, ax = plt.subplots(figsize=(10, 3.7), dpi=200)
+    ax.set_xlim(0, 21)
+    ax.set_ylim(0, 7.8)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    path_txt = "→".join(by_k[i] for i in range(k + 1))
+    heads = [("子どもが見た図", "#222", f"★はいま{star}"), ("正しい動き", G, f"{path_txt}（正解{ans}）"),
+             ("選んだ答え", O, "・".join(chosen) + " を選んだ")]
+    for j, (h, c, cap) in enumerate(heads):
+        cx = 3.5 + j * 7.0
+        ax.text(cx, 7.3, h, ha="center", va="center", fontsize=FS + 2, color=c)
+        pos = _board(ax, cx, 4.0, info["cands"], n, s)
+        if j == 0:
+            _labels(ax, pos, star)
+        elif j == 1:
+            _labels(ax, pos, star, ans=ans)
+            for i in range(k):
+                _arrow(ax, pos[by_k[i]], pos[by_k[i + 1]], G)
+        else:
+            _labels(ax, pos, star, picks=list(chosen))
+            for lab in chosen:
+                kk = k_of.get(lab, 0)
+                if kk == 3:
+                    _arrow(ax, pos[star], pos[lab], O, dashed=True, rad=0.45)
+                elif kk == 1:
+                    _arrow(ax, pos[star], pos[lab], O, dashed=True)
+                elif kk == 2:
+                    _arrow(ax, pos[star], pos[by_k[1]], O, dashed=True)
+                    _arrow(ax, pos[by_k[1]], pos[lab], O, dashed=True)
+        ax.text(cx, 0.55, cap, ha="center", va="center", fontsize=FS, color=c)
+    _save(fig, path)
+    return True
+
+
+def chosen_line(group, family):
+    """選んだ答えの内訳（回数の多い順）を1行の文にする。"""
+    q = group[0]
+    cnt = Counter(e["chosen_text"] for e in group).most_common()
+    if short(family) == "grid_turn":
+        info = turn_info(q)
+        if info:
+            return "　／　".join(f"{lab}（{c}回）＝{TURN_NAMES.get(info['k_of'].get(lab), '')}" for lab, c in cnt)
+    return "　／　".join(f"「{esc(t)}」（{c}回）" for t, c in cnt) + f"　→ 正解は「{esc(q.get('correct_text'))}」"
+
+
+# ------------------------------------------------------------------ 集計
+def level_name(d):
+    return LEVEL_NAMES.get(d, d)
+
+
+def suken_table(skills):
+    by = {short(s["family"]): s for s in skills}
+    rows, here = [], None
+    for lvl, fams in SUKEN:
+        good, mid, weak = [], [], []
+        for f in fams:
+            s = by.get(f)
+            if not s or (s.get("recent15_n") or 0) < MIN_N:
+                continue
+            r = s["recent15_ok"] / s["recent15_n"]
+            (good if r >= GOOD else weak if r < WEAK else mid).append(s.get("label") or f)
+        rows.append((lvl, good, mid, weak))
+        if here is None and weak and not lvl.endswith("土台"):
+            here = lvl
+    return rows, here
+
+
+def pick_tsumazuki(data, analysis):
+    errs = data.get("errors") or []
+    by_fam = OrderedDict()
+    for e in errs:
+        by_fam.setdefault(e["family"], []).append(e)
+    items = []
+    for t in (analysis.get("tsumazuki") or [])[:3]:
+        fam = t.get("family")
+        if fam in by_fam:
+            items.append(dict(t, errors=by_fam[fam]))
+    if not items:  # 文章がないときは、今週の誤答が多い種類を上から2つ（2回以上）
+        for fam, es in sorted(by_fam.items(), key=lambda kv: -len(kv[1]))[:2]:
+            if len(es) >= 2:
+                items.append({"family": fam, "title": es[0].get("label") or short(fam), "errors": es})
+    return items
+
+
+def group_by_question(errs):
+    g = OrderedDict()
+    for e in errs:
+        g.setdefault(e.get("question_id"), []).append(e)
+    return sorted(g.values(), key=lambda v: -len(v))
+
+
+# ------------------------------------------------------------------ PDF
+def build(data, analysis, out):
+    workdir = os.path.dirname(os.path.abspath(out))
+    stem = os.path.splitext(os.path.basename(out))[0]
+    summ = data.get("summary") or {}
+    this, prev = summ.get("this") or {}, summ.get("prev") or {}
+    levels = {l["diff"]: l for l in data.get("levels") or []}
+    ps, pe = data["period_start"], data["period_end"]
+    items = pick_tsumazuki(data, analysis)
+    nums = "①②③④"
+
+    # 正答率の「いちばん上の級」：今週30問以上解いたうち最も上の級（なければ最も多く解いた級）
+    order = list(LEVEL_NAMES)
+    cand = [d for d in order if (levels.get(d) or {}).get("this_n", 0) >= 30]
+    if not cand:
+        cand = sorted((d for d in levels if levels[d]["this_n"]), key=lambda d: -levels[d]["this_n"])[:1]
+    top = cand[-1] if cand else None
+
+    story = [Paragraph("図形のアトリエ 週次レポート", H1), GAP(2),
+             Paragraph(f"今週：{md(ps, True)}〜{md(pe, True)}　／　前週：{md(data['prev_start'])}〜{md(data['prev_end'])}", SUB),
+             GAP(16)]
+    hit = analysis.get("hitokoto") or []
+    if not hit:
+        hit = [f"今週は{this.get('days', 0)}日・{this.get('answers', 0)}問に取り組みました。"]
+        if items:
+            hit.append("つまずきは " + "・".join(f"「{esc(i['title'])}」" for i in items) + "。")
+    story.append(box([Paragraph("<b>ひとことで</b>", st("p", 12, 18, GREEN)), GAP(4)] +
+                     [Paragraph(esc(h).replace("「", "<b>「").replace("」", "」</b>"), BODY) for h in hit],
+                     LIGHT, GREEN))
+    story += [GAP(18), Paragraph("今週の数字", H2)]
+    tl = [(f"{this.get('days', 0)}日", f"学習した日<br/>（前週 {prev.get('days', 0)}日）")]
+    if top:
+        L = levels[top]
+        tl.append((pct(L["this_ok"], L["this_n"]),
+                   f"{level_name(top)}の正答率<br/>（前週 {pct(L.get('prev_ok', 0), L.get('prev_n', 0))}）"))
+    br = "・".join(f"{level_name(d)}{levels[d]['this_n']}" for d in order if (levels.get(d) or {}).get("this_n"))
+    tl.append((f"{this.get('answers', 0)}問", f"解いた問題<br/>（{br}）" if br else "解いた問題"))
+    story.append(tiles(tl))
+    ex = data.get("excluded_night") or {}
+    if ex.get("sessions"):
+        story += [GAP(6), Paragraph(f"※お休みモードの時間帯（20時〜翌6時）に始めた{ex['sessions']}回（{ex.get('answers', 0)}問）は、"
+                                    "保護者の確認とみなして除外しています。", SMALL)]
+    if items:
+        story += [GAP(20), Paragraph("今週のつまずき", H2)]
+        story.append(two_col([(f"{nums[i]} {it['title']}",
+                               (esc(it.get("summary") or "") + f"（今週{len(it['errors'])}回）<br/>→ {i + 2}ページ目"))
+                              for i, it in enumerate(items)]))
+
+    # つまずきごとのページ
+    for i, it in enumerate(items):
+        fam = it["family"]
+        groups = group_by_question(it["errors"])
+        story += [PageBreak(), Paragraph(f"{nums[i]} {esc(it['title'])}", H2)]
+        same_prompt = len({g[0].get("prompt") for g in groups[:2]}) == 1
+        if short(fam) == "grid_turn":
+            shown = [g for g in groups if turn_info(g[0])][:2]
+            if shown:
+                story += [box([Paragraph(f"<b>問題</b>　{esc(shown[0][0].get('prompt'))}", BODY)], QBG, LINE), GAP(8)]
+                for j, g in enumerate(shown):
+                    img = os.path.join(workdir, f"{stem}_card{i}_{j}.png")
+                    card_turn(img, g)
+                    if len(shown) > 1:
+                        story.append(Paragraph(f"<b>{j + 1}問目</b>" + ("" if same_prompt else f"　{esc(g[0].get('prompt'))}"), BODY))
+                    story += [Image(img, width=WIDTH, height=WIDTH * 0.37),
+                              Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY), GAP(12)]
+        else:
+            g = groups[0]
+            q = g[0]
+            solid = (q.get("params") or {}).get("object") if short(fam) == "solid_print" else None
+            img = os.path.join(workdir, f"{stem}_card{i}_0.png")
+            card_choices(img, g, solid)
+            story += [box([Paragraph(f"<b>問題</b>　{esc(q.get('prompt'))}", BODY)], QBG, LINE), GAP(8),
+                      Image(img, width=WIDTH, height=WIDTH * (0.36 if (solid or short(fam) in ("rectangle_test", "equal_sides", "block_view", "tile_compare")) else 0.28)), GAP(6),
+                      Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY)]
+            for g2 in groups[1:3]:
+                story += [GAP(4), Paragraph(f"ほかの問題：{esc(g2[0].get('prompt'))}<br/>"
+                                            f"<font color='#c2571a'>{chosen_line(g2, fam)}</font>", BODY)]
+            story.append(GAP(12))
+        story += [Paragraph("※記録（問題文・選択肢・選んだ答え）から描いたイメージ図。アプリの画面そのものではない。"
+                            "緑＝正解、オレンジ＝選んだ答え。", SMALL), GAP(10)]
+        story.append(two_col([("何が起きているか", esc(it.get("what"))), ("おうちでできること", esc(it.get("home")))]))
+
+    # 数検での位置
+    rows, here = suken_table(data.get("skills") or [])
+    story += [PageBreak(), Paragraph("算数の全体像：数検（算数検定）でいうと、いまどこ？", H2), GAP(4)]
+    if here:
+        weak_here = next(r[3] for r in rows if r[0] == here)
+        lvl_name = here.split("（")[0]
+        grade = re.search(r"（(.+?)）", here).group(1).replace("小", "小学") + "年程度"
+        story.append(box([Paragraph(f"<b>図形は「{lvl_name}（{grade}）」の途中です。</b>", BIG), GAP(4),
+                          Paragraph(f"{lvl_name}を終えるには、" + "・".join(f"<b>{esc(w)}</b>" for w in weak_here)
+                                    + " が残っています。", BODY)], ACCENT_BG, ACCENT))
+    else:
+        story.append(box([Paragraph("<b>図形は、9級（小学3年程度）までの項目がおおむねできています。</b>", BIG)],
+                         ACCENT_BG, ACCENT))
+    story.append(GAP(16))
+    tbl = [["級（目安の学年）", "できている", "もう少し", "弱い"]]
+    style = []
+    for idx, (lvl, good, mid, weak) in enumerate(reversed(rows), start=1):
+        name = lvl + ("\n★いまここ" if lvl == here else "")
+        tbl.append([name, "、".join(good) or "―", "、".join(mid) or "―", "、".join(weak) or "―"])
+        if lvl == here:
+            style += [("BACKGROUND", (0, idx), (-1, idx), HERE), ("BOX", (0, idx), (-1, idx), 1.6, ACCENT)]
+    style += [("TEXTCOLOR", (1, 1), (1, -1), GREEN), ("TEXTCOLOR", (2, 1), (2, -1), colors.HexColor("#8a6d1a")),
+              ("TEXTCOLOR", (3, 1), (3, -1), ACCENT)]
+    story.append(grid(tbl, [32 * mm, 66 * mm, 38 * mm, 40 * mm], extra=style))
+    story += [GAP(6), Paragraph(
+        "上ほど上の級。数検の各級の内容（日本数学検定協会）のうち図形の項目に、図形アプリの記録を当てはめた目安。"
+        f"直近15回の正答率が{int(GOOD * 100)}%以上＝できている、{int(WEAK * 100)}%未満＝弱い（{MIN_N}回未満は表に出さない）。"
+        "8級の角の大きさ・面積・展開図は、図形アプリの準中級・中級で扱う。計算・時計・単位・グラフ・文章題は図形アプリでは測っていない。",
+        SMALL)]
+    weak_txt = analysis.get("weak") or []
+    if weak_txt:
+        story += [GAP(20), Paragraph("いまの弱点を一言でいうと", H2)]
+        story.append(two_col([(w.get("title"), esc(w.get("text"))) for w in weak_txt]))
+    story += [GAP(16), Paragraph(
+        "注記：正答率は各問題の最初の答えで計算。つまずきの理由は、問題と選んだ答えからの推定で断定ではありません。"
+        "数検の位置は図形アプリの記録からの目安で、検定の合否を予想するものではありません。", SMALL)]
+
+    # 次に教えること
+    nexts = analysis.get("next") or []
+    if nexts:
+        story += [PageBreak(), Paragraph("次に教えること（上から順に）", H2), GAP(6)]
+        for n_ in nexts[:3]:
+            rws = [[Paragraph(f"<b>{esc(n_.get('title'))}</b>", st("n", 12, 18, colors.white)), ""]]
+            for k, v in [("教えること", n_.get("know")), ("教え方", n_.get("how")), ("できたかの目安", n_.get("sign"))]:
+                if v:
+                    rws.append([Paragraph(f"<b>{k}</b>", LBL), Paragraph(esc(v), BODY)])
+            t = Table(rws, colWidths=[42 * mm, WIDTH - 42 * mm])
+            t.setStyle(TableStyle([("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 0), (-1, 0), GREEN),
+                                   ("BOX", (0, 0), (-1, -1), 1, GREEN), ("LINEBELOW", (0, 1), (-1, -2), 0.4, LINE),
+                                   ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                   ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                                   ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
+            story += [t, GAP(10)]
+        if analysis.get("sonotsugi"):
+            story += [Paragraph("その次", H2)] + [Paragraph("・" + esc(s), BODY) for s in analysis["sonotsugi"][:3]]
+
+    doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=17 * mm, rightMargin=17 * mm, topMargin=18 * mm,
+                            bottomMargin=15 * mm, title="図形のアトリエ 週次レポート")
+    doc.build(story)
+    return items, here, top
+
+
+def slack_text(data, items, here, top):
+    summ = data.get("summary") or {}
+    this, prev = summ.get("this") or {}, summ.get("prev") or {}
+    levels = {l["diff"]: l for l in data.get("levels") or []}
+    lines = [f"図形のアトリエ 週次レポート（{md(data['period_start'])}〜{md(data['period_end'])}）",
+             f"学習 {this.get('days', 0)}日・{this.get('answers', 0)}問（前週 {prev.get('days', 0)}日・{prev.get('answers', 0)}問）"]
+    if top:
+        L = levels[top]
+        lines.append(f"{level_name(top)}の正答率 {pct(L['this_ok'], L['this_n'])}（前週 {pct(L.get('prev_ok', 0), L.get('prev_n', 0))}）")
+    if items:
+        lines.append("つまずき：" + "、".join(f"{i['title']}（{len(i['errors'])}回）" for i in items))
+    if here:
+        lines.append(f"数検でいうと：図形は{here.split('（')[0]}の途中")
+    lines.append("詳しくは添付のPDFをご覧ください（Dropboxにも保存済み）")
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    if len(sys.argv) != 4:
+        sys.exit("使い方: python3 zukei_weekly_report.py report.json analysis.json out.pdf")
+    with open(sys.argv[1], encoding="utf-8") as fh:
+        data = json.load(fh)
+    analysis = {}
+    if os.path.exists(sys.argv[2]):
+        with open(sys.argv[2], encoding="utf-8") as fh:
+            analysis = json.load(fh)
+    analysis = {k: analysis.get(k) for k in ANALYSIS_KEYS}
+    items, here, top = build(data, analysis, sys.argv[3])
+    with open(sys.argv[3] + ".slack.txt", "w", encoding="utf-8") as fh:
+        fh.write(slack_text(data, items, here, top))
+    print(sys.argv[3])
+
+
+if __name__ == "__main__":
+    main()

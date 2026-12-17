@@ -1,0 +1,112 @@
+-- 図形のアトリエ 週次レポート（水曜〜火曜）用の集計。読み取りのみ。
+-- p_end は集計の火曜日（省略時は日本時間の直近の火曜日。火曜日に実行するとその日）。前週はその前の7日間。
+-- 正答率は各出題の最初の答え（解き直しの出題 retry_index>0 は除く）。
+-- お休みモードの時間帯（20:00〜翌6:00）に始まったチャレンジは保護者の確認とみなして除外し、excluded_night に件数を出す。
+-- skills：問題の種類（question_family）ごとの全期間・直近15回・今週・前週の解答数と正解数。
+-- errors：今週の誤答（問題文・選択肢・正解・選んだ答え・図のパラメータ）。
+create or replace function public.cm_zukei_weekly_report_v1(p_profile text, p_end date default null)
+returns jsonb
+language sql
+stable
+set search_path to ''
+as $function$
+with prm as (
+  select e as period_end, e - 6 as period_start, e - 7 as prev_end, e - 13 as prev_start,
+         ((e + 1)::timestamp at time zone 'Asia/Tokyo') as t_end,
+         ((e - 6)::timestamp at time zone 'Asia/Tokyo') as t_this,
+         ((e - 13)::timestamp at time zone 'Asia/Tokyo') as t_prev
+  from (select coalesce(p_end,
+          (now() at time zone 'Asia/Tokyo')::date
+          - ((extract(isodow from (now() at time zone 'Asia/Tokyo')::date)::int - 2 + 7) % 7)) as e) x
+),
+ss as (
+  select s.attempt_id, s.payload->>'difficulty_id' diff, s.payload->>'mode' mode,
+         extract(hour from s.occurred_at at time zone 'Asia/Tokyo')::int h
+  from public.chokomana_learning_events s
+  where s.source_app = 'geometry' and s.profile_id = p_profile and s.event_type = 'session_started'
+),
+ip as (
+  select i.occurrence_id, i.question_id, i.payload->>'question_family_id' fam
+  from public.chokomana_learning_events i
+  where i.source_app = 'geometry' and i.profile_id = p_profile and i.event_type = 'item_presented'
+    and coalesce((i.payload->>'retry_index')::int, 0) = 0
+),
+r0 as (
+  select r.attempt_id, r.occurrence_id, r.occurred_at, (r.payload->>'is_correct')::boolean ok,
+         r.payload->'response_value'->>'choice_id' ch, (r.payload->>'answer_latency_ms')::int lat,
+         coalesce(ip.question_id, r.question_id) qid, ip.fam, ss.diff, ss.mode,
+         coalesce(ss.h >= 20 or ss.h < 6, false) night
+  from public.chokomana_learning_events r
+  join ip using (occurrence_id)
+  left join ss using (attempt_id)
+  cross join prm
+  where r.source_app = 'geometry' and r.profile_id = p_profile and r.event_type = 'response_submitted'
+    and coalesce((r.payload->>'response_index')::int, 1) = 1
+    and r.occurred_at < prm.t_end
+),
+r as (
+  select r0.*, case when occurred_at >= prm.t_this then 'this' when occurred_at >= prm.t_prev then 'prev' end wk,
+         (occurred_at at time zone 'Asia/Tokyo')::date d
+  from r0 cross join prm where not night and fam is not null
+),
+lab as (
+  select distinct on (entry_id) entry_id, payload->>'label' label
+  from public.chokomana_learning_catalog where source_app = 'geometry' and entry_type = 'skill'
+  order by entry_id, published_at desc
+),
+q as (
+  select distinct on (entry_id) entry_id, payload->'snapshot' sn, payload->'correct_answer_spec'->>'choice_id' cid
+  from public.chokomana_learning_catalog where source_app = 'geometry' and entry_type = 'question'
+  order by entry_id, published_at desc
+),
+summ as (
+  select wk, count(distinct d) days, count(*) n, count(*) filter (where ok) ok, count(distinct attempt_id) sessions
+  from r where wk is not null group by wk
+),
+lv as (
+  select coalesce(diff, 'unknown') diff,
+         count(*) filter (where wk = 'this') this_n, count(*) filter (where wk = 'this' and ok) this_ok,
+         count(*) filter (where wk = 'prev') prev_n, count(*) filter (where wk = 'prev' and ok) prev_ok
+  from r where wk is not null group by 1
+),
+rk as (select r.*, row_number() over (partition by fam order by occurred_at desc) rn from r),
+sk as (
+  select fam, count(*) n_all, count(*) filter (where ok) ok_all,
+         count(*) filter (where rn <= 15) r15_n, count(*) filter (where rn <= 15 and ok) r15_ok,
+         count(*) filter (where wk = 'this') this_n, count(*) filter (where wk = 'this' and ok) this_ok,
+         count(*) filter (where wk = 'prev') prev_n, count(*) filter (where wk = 'prev' and ok) prev_ok,
+         array_agg(distinct coalesce(diff, 'unknown')) diffs
+  from rk group by fam
+),
+er as (
+  select r.occurred_at, r.fam, r.qid, r.diff, r.lat, r.ch, q.sn, q.cid
+  from r left join q on q.entry_id = r.qid
+  where r.wk = 'this' and not r.ok
+),
+ex as (
+  select count(distinct r0.attempt_id) sessions, count(*) answers
+  from r0 cross join prm where r0.night and r0.occurred_at >= prm.t_this
+)
+select jsonb_build_object(
+  'profile', p_profile,
+  'period_start', (select period_start from prm), 'period_end', (select period_end from prm),
+  'prev_start', (select prev_start from prm), 'prev_end', (select prev_end from prm),
+  'excluded_night', (select jsonb_build_object('sessions', sessions, 'answers', answers) from ex),
+  'summary', coalesce((select jsonb_object_agg(wk, jsonb_build_object('days', days, 'answers', n, 'ok', ok, 'sessions', sessions)) from summ), '{}'::jsonb),
+  'levels', coalesce((select jsonb_agg(to_jsonb(lv) order by diff) from lv), '[]'::jsonb),
+  'skills', coalesce((select jsonb_agg(jsonb_build_object('family', sk.fam, 'label', lab.label, 'difficulties', sk.diffs,
+      'n_all', n_all, 'ok_all', ok_all, 'recent15_n', r15_n, 'recent15_ok', r15_ok,
+      'this_n', this_n, 'this_ok', this_ok, 'prev_n', prev_n, 'prev_ok', prev_ok) order by sk.fam)
+    from sk left join lab on lab.entry_id = sk.fam), '[]'::jsonb),
+  'errors', coalesce((select jsonb_agg(jsonb_build_object(
+      'at', to_char(er.occurred_at at time zone 'Asia/Tokyo', 'MM/DD HH24:MI'), 'family', er.fam, 'label', lab.label,
+      'question_id', er.qid, 'difficulty', er.diff, 'latency_ms', er.lat,
+      'prompt', er.sn->>'prompt', 'visual', er.sn->>'visual', 'params', er.sn->'params',
+      'explanation', er.sn->>'explanation',
+      'choices', (select jsonb_agg(jsonb_build_object('id', k, 'text', v)) from jsonb_each_text(er.sn->'choices') c(k, v)),
+      'correct_text', er.sn->'choices'->>er.cid, 'chosen_text', er.sn->'choices'->>er.ch) order by er.occurred_at)
+    from er left join lab on lab.entry_id = er.fam), '[]'::jsonb)
+);
+$function$;
+revoke all on function public.cm_zukei_weekly_report_v1(text, date) from public, anon, authenticated;
+grant execute on function public.cm_zukei_weekly_report_v1(text, date) to service_role;
