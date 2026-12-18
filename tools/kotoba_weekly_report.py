@@ -454,3 +454,7 @@ if __name__ == "__main__":
     with open(sys.argv[2] + ".slack.txt", "w", encoding="utf-8") as fh:
         fh.write(slack_text(data))
     print(sys.argv[2])
+    # 親と学習しようリスト用（みまもりに取り込む）
+    import parent_study
+    parent_study.write(sys.argv[2] + ".parent_study.json", parent_study.from_kotoba(
+        data, os.path.basename(sys.argv[2]).removesuffix(".pdf"), UNIT_NAMES, SUB_NAMES, bottleneck, factor_info))

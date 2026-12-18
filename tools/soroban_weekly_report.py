@@ -432,3 +432,7 @@ if __name__ == "__main__":
         data = json.loads(data)
     sc, fills = build(data, sys.argv[2])
     print(sys.argv[2], "文字の倍率", sc, "ページの埋まり", [round(f, 2) for f in fills])
+    # 親と学習しようリスト用（みまもりに取り込む）
+    import parent_study
+    parent_study.write(sys.argv[2] + ".parent_study.json", parent_study.from_soroban(
+        data, os.path.basename(sys.argv[2]).removesuffix(".pdf"), GROUPS, formula))

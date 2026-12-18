@@ -749,6 +749,10 @@ def main():
     with open(sys.argv[3] + ".slack.txt", "w", encoding="utf-8") as fh:
         fh.write(slack_text(data, items, here, top))
     print(sys.argv[3])
+    # 親と学習しようリスト用（みまもりに取り込む）
+    import parent_study
+    parent_study.write(sys.argv[3] + ".parent_study.json", parent_study.from_zukei(
+        data, analysis, os.path.basename(sys.argv[3]).removesuffix(".pdf")))
 
 
 if __name__ == "__main__":
