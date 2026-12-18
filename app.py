@@ -313,7 +313,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .ps-how{font-size:12px;margin:4px 0 0;padding:6px 8px;background:var(--mint,#e9f3ee);border-radius:8px;line-height:1.55}
 .ps-actions{display:flex;flex-direction:column;gap:5px;align-items:stretch}
 .ps-actions a,.ps-actions button{font-size:12px!important;min-height:30px!important;padding:4px 10px!important;border-radius:999px!important;text-align:center;white-space:nowrap}
-.ps-foot{grid-column:1/-1;display:flex;justify-content:flex-end;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line,#e9e4da)}
+.ps-item{grid-template-columns:minmax(0,1fr)!important;padding:14px 0 18px!important}.ps-foot{display:flex;justify-content:space-between;align-items:center;gap:24px;margin-top:10px}.ps-foot a{font-size:12px;min-height:32px;padding:6px 14px;border-radius:999px;text-decoration:none;display:inline-flex;align-items:center}
 .ps-foot button{font-size:12px!important;min-height:32px!important;padding:4px 14px!important;border-radius:999px!important}
 .ps-actions .ps-soon{font-size:10px;color:var(--muted);text-align:center;line-height:1.3;max-width:96px;white-space:normal}
 /* むずかしいボタンのリスト：1件ずつをコンパクトに */
@@ -612,7 +612,9 @@ function renderParentStudy(){
    finally{parentStudyBusy=false}
   });
   // 「一緒にやった」は「この問題を開く」から離し、カードのいちばん下（教え方の下）の右に置く（誤タップ防止）。
-  const foot=textNode('div','','ps-foot');foot.append(b);card.append(body,actions,foot);host.append(card);
+  // 2つのボタンはカードの下にまとめ、「この問題を開く」は左、「一緒にやった」は右に離して置く。
+  // カードの上側にはボタンを置かないので、次のカードの「この問題を開く」とも近くならない。
+  const foot=textNode('div','','ps-foot');foot.append(...actions.childNodes,b);card.append(body,foot);host.append(card);
  }
  $('#parentStudyShowDone').textContent=parentStudyShowDone?'終わったものを隠す':'終わったものも表示（'+done.length+'件）';
  const reports=[...new Set(open.map(x=>(names[x.source_app]||x.source_app)+' '+(x.report_date||'').slice(5).replace('-','/')))];
