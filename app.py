@@ -302,6 +302,18 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #todayPlan .stamp-target-btn{font-size:12px!important;min-height:30px!important;padding:3px 9px!important;border-radius:999px!important;align-self:center;flex:0 0 auto}
 #planSummary{margin:0 0 6px}
 
+/* 親と学習しようリスト */
+#parentStudySection .card{padding:6px 14px!important}
+.ps-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--line,#e9e4da)}.ps-item:last-child{border-bottom:0}
+.ps-item.done{opacity:.55}
+.ps-body small{display:block;font-size:11px;color:var(--muted)}
+.ps-body h3{font-size:14px;margin:1px 0;line-height:1.4}
+.ps-gap{display:inline-block;font-size:11px;font-weight:700;color:#8a4b12;background:#fff1dc;border-radius:999px;padding:1px 8px;margin:2px 0}
+.ps-q{font-size:12px;margin:3px 0;line-height:1.5}.ps-q b{color:#b4472f}.ps-q em{font-style:normal;color:#247968;font-weight:700}
+.ps-how{font-size:12px;margin:4px 0 0;padding:6px 8px;background:var(--mint,#e9f3ee);border-radius:8px;line-height:1.55}
+.ps-actions{display:flex;flex-direction:column;gap:5px;align-items:stretch}
+.ps-actions a,.ps-actions button{font-size:12px!important;min-height:30px!important;padding:4px 10px!important;border-radius:999px!important;text-align:center;white-space:nowrap}
+.ps-actions .ps-soon{font-size:10px;color:var(--muted);text-align:center;line-height:1.3;max-width:96px;white-space:normal}
 /* むずかしいボタンのリスト：1件ずつをコンパクトに */
 #difficultSection .card{padding:6px 14px!important}
 #difficultList .difficult-item{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:8px!important;padding:8px 0!important;align-items:start!important}
@@ -339,7 +351,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div id="app" hidden>
 <section id="homePage"><div class="hero card"><div><span class="eyebrow">TODAY’S LEARNING</span><h2><span id="learner"></span> のきょうの学習</h2><p id="lastActivity">学習記録を確認しています。</p></div><div class="hero-symbol" aria-hidden="true">❧<span>小さな一歩を、大きな喜びに。</span></div></div><div class="stats"><article class="card"><span>単元完了</span><b id="completed">—<small>回</small></b></article><article class="card"><span>学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>むずかしい</span><b id="difficultyPresses">—<small>回</small></b></button></div><section id="showRequestsSection" class="card" aria-labelledby="showRequestsTitle">
 <h3 id="showRequestsTitle">「これ、みて！」</h3><p id="showStatus" class="fine" role="status"></p>
-<div id="showRequests"></div></section><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">むずかしいボタンのリスト <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section><div class="section-head"><h2>学習のあしあと</h2><div><span id="syncTime" class="fine"></span><button id="refresh" class="text">更新 ↻</button></div></div><div id="timeline" class="card timeline"></div></section>
+<div id="showRequests"></div></section><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">むずかしいボタンのリスト <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section><section id="parentStudySection" aria-labelledby="parentStudyTitle"><div class="section-head"><h2 id="parentStudyTitle">親と学習しようリスト <small id="parentStudyCount">—</small></h2></div><div class="card"><p id="parentStudyStatus" class="fine">過去のレポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」を押してください。</p><div id="parentStudyList"></div><div class="inline difficult-pagination"><button id="parentStudyShowDone" class="text" type="button">終わったものも表示</button><span id="parentStudySource" class="fine"></span></div></div></section><div class="section-head"><h2>学習のあしあと</h2><div><span id="syncTime" class="fine"></span><button id="refresh" class="text">更新 ↻</button></div></div><div id="timeline" class="card timeline"></div></section>
 <section id="statsPage" hidden aria-label="分析・管理">
   <div id="analysisResults" hidden>
     <details id="analysisReview" class="card" aria-label="要確認"></details>
@@ -560,6 +572,69 @@ $('#openDifficult').onclick = () => {
   title.scrollIntoView({ block: 'start' });
 };
 $('#difficultRefresh').onclick=()=>refreshDifficult();
+// 親と学習しようリスト（試作UI）：過去のレポート（Dropbox「chokomana-report」）で分かった、
+// 子どもの頭の中の流れで知識が足りない段階を、1問ずつ・教え方つきで並べる。
+// いまはレポートから拾った内容をここに置いている。「一緒にやった」はこの端末だけに保存する。
+// 「この問題を開く」は、問題IDで各アプリの確認モードを開けるようになったら preview_url を入れて有効にする。
+const PARENT_STUDY_ITEMS=[
+ {id:'kotoba-opposite-fugoukaku',app:'kotoba',unit:'反対語',report:'国語 12/17',gap:'元の言葉の意味を知らない',
+  q:'「不合格」の反対は？',wrong:'満点',right:'どれでもない',
+  how:'先に「不合格＝テストなどに受からないこと」を例文で教える。そのあと「受かる」は何て言う？と聞き、反対が「合格」だと一緒に確かめる。'},
+ {id:'kotoba-opposite-shitsumon',app:'kotoba',unit:'反対語',report:'国語 12/17',gap:'元の言葉の意味を知らない',
+  q:'「質問」の反対は？',wrong:'説明',right:'どれでもない',
+  how:'「質問＝分からないことをたずねること」を、親が実際に質問してみせて教える。たずねられたら返すのは何？と聞き、「答え（回答）」につなげる。'},
+ {id:'kotoba-kotowaza-kikuha',app:'kotoba',unit:'ことわざ',report:'国語 12/17',gap:'文字で読むところで止まる',
+  q:'場面に合うことわざは？（聞くは一時の恥…）',wrong:'案ずるより産むが易し',right:'聞くは一時の恥、聞かぬは一生の恥',
+  how:'読み上げありなら正解できる問題。ふりがなを指でなぞりながら声に出して読ませてから、もう一度答えさせる。'},
+ {id:'kotoba-kanyouku-kuchigakatai',app:'kotoba',unit:'慣用句',report:'国語 12/17',gap:'一度覚えた意味が抜けかけている',
+  q:'「口が堅い」の意味は？',wrong:'がっかりして元気をなくす',right:'秘密をむやみに話さない',
+  how:'前は正解できていた言葉。今日すぐ繰り返さず、数日あけてもう一度聞く。ふだんの会話で親が「〇〇さんは口が堅いね」と使ってみせる。'},
+ {id:'kotoba-kanyouku-mewotoosu',app:'kotoba',unit:'慣用句',report:'国語 12/17',gap:'一度覚えた意味が抜けかけている',
+  q:'「目を通す」の意味は？',wrong:'とても驚く',right:'全体をざっと読む',
+  how:'手紙やプリントを親が「ちょっと目を通すね」と言いながらざっと読んでみせる。数日あけて意味を聞き直す。'},
+ {id:'kotoba-wago-itawaru',app:'kotoba',unit:'和語',report:'国語 12/17',gap:'意味がまだ入っていない',
+  q:'「いたわる」の意味は？',wrong:'いたい ところを さがして さわる',right:'あいてを きづかって やさしく する',
+  how:'「いたい」と音が似ていて選んだ可能性。疲れた家族に「いたわる」ことを実際にやってみせ、その日のうちに例文を親子で1回言う。'},
+ {id:'kotoba-wago-koraeru',app:'kotoba',unit:'和語',report:'国語 12/17',gap:'意味がまだ入っていない',
+  q:'「こらえる」の意味は？',wrong:'がまんせずに こえを だす',right:'あふれそうな きもちや うごきを おさえる',
+  how:'泣きたいのをぐっとがまんする体の動き（口をきゅっと結ぶ）と一緒に教える。その日のうちに使った例文を1回言う。'},
+ {id:'soroban-add6-insert',app:'soroban',unit:'初級・足し算6｜2桁の数を4つ足す',report:'そろばん 12/11',gap:'数の入れ方（同じ位を2回入れる）',
+  q:'40＋37＋62＋12＝？',wrong:'161',right:'151',
+  how:'12の「10」を2回入れた可能性。1つ入れたら、えんぴつで次の数をおさえてから入れる。数を「じゅうに」と声に出してから珠を動かす。'},
+ {id:'soroban-sub-insert',app:'soroban',unit:'初級・引き算',report:'そろばん 12/11',gap:'数の入れ方（一の位の入れ忘れ）',
+  q:'54－8－12＝？',wrong:'30',right:'34',
+  how:'最初の54の「4」が入っていない可能性。最初の数を置いたら、そろばんの珠を指さして「ごじゅうよん」と読み、合っているか確かめてから引く。'},
+];
+const PARENT_STUDY_STORE='cm_parent_study_done_v1';
+let parentStudyShowDone=false;
+function parentStudyDone(){try{return new Set(JSON.parse(localStorage.getItem(PARENT_STUDY_STORE)||'[]'))}catch(e){return new Set()}}
+function parentStudySave(set){try{localStorage.setItem(PARENT_STUDY_STORE,JSON.stringify([...set]))}catch(e){}}
+function renderParentStudy(){
+ const host=$('#parentStudyList');if(!host)return;host.replaceChildren();
+ const names={kotoba:'国語・ことば',geometry:'算数・図形',soroban:'そろばん',english:'英語'};
+ const done=parentStudyDone(),left=PARENT_STUDY_ITEMS.filter(x=>!done.has(x.id));
+ $('#parentStudyCount').textContent=left.length+'件';
+ const items=parentStudyShowDone?PARENT_STUDY_ITEMS:left;
+ if(!items.length)host.append(textNode('p','いま、一緒に学習する問題はありません。','empty'));
+ for(const it of items){
+  const isDone=done.has(it.id),card=textNode('article','','ps-item'+(isDone?' done':'')),body=textNode('div','','ps-body');
+  const q=document.createElement('p');q.className='ps-q';
+  q.append(document.createTextNode(it.q+'　選んだ答え：'));const w=textNode('b',it.wrong);const r=textNode('em',it.right);
+  q.append(w,document.createTextNode(' → 正しくは '),r);
+  body.append(textNode('small',(names[it.app]||it.app)+' · '+it.unit+' · '+it.report+'のレポート'),textNode('span',it.gap,'ps-gap'),q,textNode('p','教え方：'+it.how,'ps-how'));
+  const actions=textNode('div','','ps-actions');
+  if(it.preview_url){const open=textNode('a','この問題を開く','primary');open.href=it.preview_url;open.target='_blank';open.rel='noopener';open.title='記録されない確認モードで、この1問を解けます';actions.append(open)}
+  else{const open=textNode('button','この問題を開く','secondary');open.type='button';open.disabled=true;actions.append(open,textNode('span','問題へのリンクは準備中','ps-soon'))}
+  const b=textNode('button',isDone?'戻す':'一緒にやった',isDone?'text':'secondary');b.type='button';
+  b.onclick=()=>{const s=parentStudyDone();if(s.has(it.id))s.delete(it.id);else{s.add(it.id);toast('「一緒にやった」にしました。')}parentStudySave(s);renderParentStudy()};
+  actions.append(b);card.append(body,actions);host.append(card);
+ }
+ $('#parentStudyShowDone').textContent=parentStudyShowDone?'終わったものを隠す':'終わったものも表示';
+ $('#parentStudySource').textContent='もとにしたレポート：国語 12/17・そろばん 12/11';
+}
+$('#parentStudyShowDone').onclick=()=>{parentStudyShowDone=!parentStudyShowDone;renderParentStudy()};
+renderParentStudy();
+
 $('#difficultPrev').onclick=()=>{difficultOffset=Math.max(0,difficultOffset-20);refreshDifficult()};
 $('#difficultNext').onclick=()=>{difficultOffset+=20;refreshDifficult()};
 
