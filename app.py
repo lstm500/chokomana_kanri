@@ -129,6 +129,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #showRequestsSection{margin-top:1rem}#planSummary{margin:.25rem 0 .75rem}
 .stats button.card { text-align: left; font-weight: 400; }
 .stats button.card:hover { border-color: var(--green); }
+.stats { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+@media (max-width: 520px) { .stats { gap: 6px !important; } .stats .card { padding: 12px 8px !important; } .stats span { font-size: 11px !important; white-space: nowrap; } .stats b { font-size: 28px !important; white-space: nowrap; } .stats small { margin-left: 3px !important; } }
 #statsPage .card { min-width: 0; padding: 16px; }
 #statsPage h2 { margin: 0 0 4px; font-size: 18px; }
 #statsPage .analysis-filters {
@@ -351,7 +353,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div id="alert" role="alert" hidden></div>
 <section id="loginPage" class="login-layout"><div class="welcome"><div class="welcome-art"><span class="orbit one">✦</span><span class="orbit two">♡</span><div class="bigmark">ち<span>❧</span></div><span class="art-badge">ひとつずつ、できた！</span></div><h2>がんばる毎日に、<br>応援を。</h2><p>学習をやりとげた記録を。<br>ちょこまなの学習を、ここから見守れます。</p><div class="feature-pills"><span>学習のお知らせ</span><span>応援スタンプ</span></div></div><div class="card login-card"><span class="eyebrow">WELCOME</span><h2>ちょこまなと連携</h2><p class="muted">お子さまが使っているIDとパスワードを入力してください。</p><form id="loginForm"><label>ID<input name="username" autocomplete="username" required maxlength="32" autocapitalize="none" spellcheck="false" placeholder="ちょこまなのID"></label><label>パスワード<input name="password" autocomplete="current-password" type="password" required maxlength="128" placeholder="パスワードを入力"></label><button class="primary full" type="submit">連携してはじめる <span>→</span></button></form><p class="fine">新規のID作成は、ちょこまな本体で行ってください。</p></div></section>
 <div id="app" hidden>
-<section id="homePage"><div class="hero card"><div><span class="eyebrow">TODAY’S LEARNING</span><h2><span id="learner"></span> のきょうの学習</h2><p id="lastActivity">学習記録を確認しています。</p></div><div class="hero-symbol" aria-hidden="true">❧<span>小さな一歩を、大きな喜びに。</span></div></div><div class="stats"><article class="card"><span>単元完了</span><b id="completed">—<small>回</small></b></article><article class="card"><span>学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>むずかしい</span><b id="difficultyPresses">—<small>回</small></b></button></div><section id="showRequestsSection" class="card" aria-labelledby="showRequestsTitle">
+<section id="homePage"><div class="hero card"><div><span class="eyebrow">TODAY’S LEARNING</span><h2><span id="learner"></span> のきょうの学習</h2><p id="lastActivity">学習記録を確認しています。</p></div><div class="hero-symbol" aria-hidden="true">❧<span>小さな一歩を、大きな喜びに。</span></div></div><div class="stats"><article class="card"><span>単元完了</span><b id="completed">—<small>回</small></b></article><article class="card"><span>学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>むずかしい</span><b id="difficultyPresses">—<small>回</small></b></button><button type="button" id="openParentStudy" class="card" aria-controls="parentStudySection"><span>親と学習</span><b id="parentStudyLeft">—<small>件</small></b></button></div><section id="showRequestsSection" class="card" aria-labelledby="showRequestsTitle">
 <h3 id="showRequestsTitle">「これ、みて！」</h3><p id="showStatus" class="fine" role="status"></p>
 <div id="showRequests"></div></section><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">むずかしいボタンのリスト <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section><section id="parentStudySection" aria-labelledby="parentStudyTitle"><div class="section-head"><h2 id="parentStudyTitle">親と学習しようリスト <small id="parentStudyCount">—</small></h2><button id="parentStudyRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="parentStudyStatus" class="fine" role="status">一緒に学習する問題を確認しています。</p><div id="parentStudyList"></div><div class="inline difficult-pagination"><button id="parentStudyShowDone" class="text" type="button">終わったものも表示</button><span id="parentStudySource" class="fine"></span></div></div></section><div class="section-head"><h2>学習のあしあと</h2><div><span id="syncTime" class="fine"></span><button id="refresh" class="text">更新 ↻</button></div></div><div id="timeline" class="card timeline"></div></section>
 <section id="statsPage" hidden aria-label="分析・管理">
@@ -589,7 +591,7 @@ function renderParentStudy(){
  const host=$('#parentStudyList');if(!host)return;host.replaceChildren();
  const names={kotoba:'国語・ことば',geometry:'算数・図形',soroban:'そろばん',english:'英語'};
  const open=parentStudyData.open,done=parentStudyData.done;
- $('#parentStudyCount').textContent=open.length+'件';$('#parentStudyCount').setAttribute('aria-label','未完了 '+open.length+'件');
+ $('#parentStudyCount').textContent=open.length+'件';$('#parentStudyLeft').replaceChildren(document.createTextNode(open.length),textNode('small','件'));$('#parentStudyCount').setAttribute('aria-label','未完了 '+open.length+'件');
  const items=parentStudyShowDone?[...open,...done]:open;
  if(!items.length)host.append(textNode('p',open.length||!done.length?'いま、一緒に学習する問題はありません。':'いまの問題は全部やりました。','empty'));
  for(const it of items){
@@ -621,6 +623,7 @@ function renderParentStudy(){
  $('#parentStudySource').textContent=reports.length?'もとにしたレポート：'+reports.join('・'):'';
  $('#parentStudyStatus').textContent='週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」を押してください。';
 }
+$('#openParentStudy').onclick=()=>{const t=$('#parentStudyTitle');t.setAttribute('tabindex','-1');t.focus({preventScroll:true});t.scrollIntoView({block:'start'})};
 $('#parentStudyShowDone').onclick=()=>{parentStudyShowDone=!parentStudyShowDone;renderParentStudy()};
 $('#parentStudyRefresh').onclick=()=>refreshParentStudy();
 
