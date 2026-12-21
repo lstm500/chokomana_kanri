@@ -474,8 +474,16 @@ def chosen_line(group, family):
 
 
 # ------------------------------------------------------------------ 集計
+# 2026-12-21：学年別チャレンジ（小3〜小6の単元・まとめテスト）。report.json の grade_labels で表示名にする。
+GRADE_LABELS = {}
+
+
+def is_grade(d):
+    return d in GRADE_LABELS
+
+
 def level_name(d):
-    return LEVEL_NAMES.get(d, d)
+    return LEVEL_NAMES.get(d) or GRADE_LABELS.get(d) or d
 
 
 def suken_table(skills):
@@ -526,6 +534,10 @@ def build(data, analysis, out):
     summ = data.get("summary") or {}
     this, prev = summ.get("this") or {}, summ.get("prev") or {}
     levels = {l["diff"]: l for l in data.get("levels") or []}
+    GRADE_LABELS.clear()
+    GRADE_LABELS.update(data.get("grade_labels") or {})
+    grade_rows = sorted((levels[d] for d in levels if is_grade(d) and (levels[d].get("this_n") or levels[d].get("prev_n"))),
+                        key=lambda L: level_name(L["diff"]))
     ps, pe = data["period_start"], data["period_end"]
     items = pick_tsumazuki(data, analysis)
     nums = "①②③④"
@@ -555,12 +567,23 @@ def build(data, analysis, out):
         tl.append((pct(L["this_ok"], L["this_n"]),
                    f"{level_name(top)}の正答率<br/>（前週 {pct(L.get('prev_ok', 0), L.get('prev_n', 0))}）"))
     br = "・".join(f"{level_name(d)}{levels[d]['this_n']}" for d in order if (levels.get(d) or {}).get("this_n"))
+    g_n = sum(L.get("this_n") or 0 for L in grade_rows)
+    if g_n:
+        br = (br + "・" if br else "") + f"学年別チャレンジ{g_n}"
     tl.append((f"{this.get('answers', 0)}問", f"解いた問題<br/>（{br}）" if br else "解いた問題"))
     story.append(tiles(tl))
     ex = data.get("excluded_night") or {}
     if ex.get("sessions"):
         story += [GAP(6), Paragraph(f"※お休みモードの時間帯（20時〜翌6時）に始めた{ex['sessions']}回（{ex.get('answers', 0)}問）は、"
                                     "保護者の確認とみなして除外しています。", SMALL)]
+    # 学年別チャレンジ（図形チャレンジと同じく、単元ごとの今週・前週の正答率）
+    if grade_rows:
+        tbl = [["単元", "今週", "正答率", "前週の正答率"]]
+        for L in grade_rows:
+            tbl.append([level_name(L["diff"]), f"{L.get('this_n') or 0}問", pct(L.get("this_ok") or 0, L.get("this_n") or 0),
+                        pct(L.get("prev_ok") or 0, L.get("prev_n") or 0)])
+        story += [GAP(18), KeepTogether([Paragraph("学年別チャレンジ", H2), GAP(4),
+                                         grid(tbl, [80 * mm, 28 * mm, 34 * mm, 34 * mm])])]
     if items:
         story += [GAP(20), Paragraph("今週のつまずき", H2)]
         story.append(two_col([(f"{nums[i]} {it['title']}",
@@ -588,6 +611,17 @@ def build(data, analysis, out):
                     blk += [GAP(4), NOTE()] if j == len(shown) - 1 else [GAP(10)]
                     story.append(KeepTogether(head + blk) if j == 0 else KeepTogether(blk))
                 head = []
+        elif fam.startswith("geometry.grade."):
+            # 学年別チャレンジ：図は出さず、問題文と答え（書いた答え・選んだ答え）を並べる。
+            g = groups[0]
+            q = g[0]
+            blk = head + [box([Paragraph(f"<b>問題</b>　{esc(q.get('prompt'))}", BODY)], QBG, LINE), GAP(6),
+                          Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY)]
+            for g2 in groups[1:3]:
+                blk += [GAP(4), Paragraph(f"ほかの問題：{esc(g2[0].get('prompt'))}<br/>"
+                                          f"<font color='#c2571a'>{chosen_line(g2, fam)}</font>", BODY)]
+            story += [KeepTogether(blk), GAP(10)]
+            head = []
         else:
             g = groups[0]
             q = g[0]
@@ -726,6 +760,10 @@ def slack_text(data, items, here, top):
     if top:
         L = levels[top]
         lines.append(f"{level_name(top)}の正答率 {pct(L['this_ok'], L['this_n'])}（前週 {pct(L.get('prev_ok', 0), L.get('prev_n', 0))}）")
+    g_rows = [L for d, L in levels.items() if d in (data.get("grade_labels") or {}) and L.get("this_n")]
+    if g_rows:
+        n_, ok_ = sum(L["this_n"] for L in g_rows), sum(L.get("this_ok") or 0 for L in g_rows)
+        lines.append(f"学年別チャレンジ {n_}問・正答率 {pct(ok_, n_)}")
     if items:
         lines.append("つまずき：" + "、".join(f"{i['title']}（{len(i['errors'])}回）" for i in items))
     if here:
