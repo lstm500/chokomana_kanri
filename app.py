@@ -851,6 +851,15 @@ function labelGeographyUnits(units) {
     return { ...unit, label: name + '・' + level[1], sort_label: '都道府県たんけん ' + region + '-' + level[0] };
   });
 }
+// 2026-12-22：アプリでまだ鍵がかかっている単元（算数の次の学年・まとめテスト・数検・上の級、社会・地理の上の級、英語の4たくなど）は出さない。
+// 重点・必須の設定が残っている単元は、設定を外せるように出す。「次の級へ」で開けた単元は、本体が鍵を開ける前でも出す。
+const LOCKS_API = API.replace('/chokomana-watch', '/chokomana-watch-locks');
+function hideLockedUnits(units, source, locked) {
+  const menus = new Set(locked?.[source] || []);
+  if (!menus.size) return units;
+  const opened = new Set(units.filter(unit => unit.advanced).flatMap(unit => unit.next_menu_ids || []));
+  return units.filter(unit => !menus.has(unit.menu_id) || unit.focused || unit.required || unit.graduated || opened.has(unit.menu_id));
+}
 const unitSortLabel = unit => unit.sort_label ?? unit.label;
 
 async function loadStatistics(force = false) {
@@ -870,6 +879,10 @@ async function loadStatistics(force = false) {
   current.request = new Promise(resolve => { finish = resolve; });
   syncAnalysisButtons();
   let phase = '取得';
+  let lockError = '';
+  // 鍵の状態は全アプリ分を1回で読む。読めないときは、単元を隠さずに出して知らせる。
+  const lockRequest = api('locked_menus', {}, LOCKS_API).then(result => result.locked)
+    .catch(e => { lockError = '鍵の状態を確認できないため、鍵のかかった単元も表示しています（' + e.message + '）'; return null; });
   try {
     const failed = [];
     let loaded = 0;
@@ -877,7 +890,7 @@ async function loadStatistics(force = false) {
       let result;
       try {
         result = await api('analysis_management',{source_app:source});
-        if (Array.isArray(result.units)) result.units = hideRetiredGeography(showSorobanMainMenus(hideHeldGeometryLevels(labelGeographyUnits(await hideLockedSorobanExams(result.units)))));
+        if (Array.isArray(result.units)) result.units = hideLockedUnits(hideRetiredGeography(showSorobanMainMenus(hideHeldGeometryLevels(labelGeographyUnits(await hideLockedSorobanExams(result.units))))), source, await lockRequest);
       } catch (e) {
         if (analysis !== current || owner !== token) return;
         failed.push(name+'（'+e.message+'）');
@@ -900,7 +913,7 @@ async function loadStatistics(force = false) {
     }
     if (analysis !== current || owner !== token) return;
     current.loadedAt = loaded && !failed.length ? Date.now() : 0;
-    status.textContent = failed.length ? '学習記録の取得に失敗：'+failed.join('、') : '';
+    status.textContent = [failed.length ? '学習記録の取得に失敗：'+failed.join('、') : '', lockError].filter(Boolean).join(' ／ ');
   } catch (e) {
     if (analysis !== current || owner !== token) return;
     current.loadedAt = 0;
