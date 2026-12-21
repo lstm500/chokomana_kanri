@@ -827,6 +827,11 @@ async function hideLockedSorobanExams(units) {
 const GEOMETRY_HELD_MENUS = new Set(['geometry.level.intermediate', 'geometry.calc.intermediate']);
 const hideHeldGeometryLevels = units => units.filter(unit => !(unit.source_app === 'geometry' && GEOMETRY_HELD_MENUS.has(unit.menu_id)));
 
+// 2026-12-22：そろばんは、アプリのホームにある5つ（そろばん検定・チャレンジモード・九九名人・ざっくり名人・暗算モード）の単元だけを出す。
+// 「珠の動きで学ぶ」（soroban:tutorial:*）・補数名人（soroban:hosu:*）・九九一覧表の読み上げ（soroban:kuku:read:*）は出さない。
+const SOROBAN_SHOWN_MENU = /^soroban:(exam:[^:]+|calculation:[^:]+|kuku:\d+|estimate:\d+:\d+|anzan:\d+)$/;
+const showSorobanMainMenus = units => units.filter(unit => unit.source_app !== 'soroban' || SOROBAN_SHOWN_MENU.test(unit.menu_id));
+
 // 社会・地理の都道府県たんけんは、地方ごとに 初級・中級・上級 を別の単元として管理する。
 // 名前を「地方・級」にそろえ、一覧では地方の順・級の順に並べる。
 const GEOGRAPHY_UNIT_REGIONS = [['north', '北海道・東北'], ['kanto', '関東'], ['chubu', '中部'], ['kinki', '近畿'],
@@ -868,7 +873,7 @@ async function loadStatistics(force = false) {
       let result;
       try {
         result = await api('analysis_management',{source_app:source});
-        if (Array.isArray(result.units)) result.units = hideHeldGeometryLevels(labelGeographyUnits(await hideLockedSorobanExams(result.units)));
+        if (Array.isArray(result.units)) result.units = showSorobanMainMenus(hideHeldGeometryLevels(labelGeographyUnits(await hideLockedSorobanExams(result.units))));
       } catch (e) {
         if (analysis !== current || owner !== token) return;
         failed.push(name+'（'+e.message+'）');
