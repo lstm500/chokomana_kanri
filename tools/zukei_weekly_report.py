@@ -1,4 +1,4 @@
-"""図形のアトリエ 週次レポート（水曜〜火曜、A4・5ページ前後）。
+"""算数 週次レポート（水曜〜火曜、A4・5ページ前後）。
 
 使い方:
     python3 tools/zukei_weekly_report.py report.json analysis.json out.pdf
@@ -549,7 +549,7 @@ def build(data, analysis, out):
         cand = sorted((d for d in levels if levels[d]["this_n"]), key=lambda d: -levels[d]["this_n"])[:1]
     top = cand[-1] if cand else None
 
-    story = [Paragraph("図形のアトリエ 週次レポート", H1), GAP(2),
+    story = [Paragraph("算数 週次レポート", H1), GAP(2),
              Paragraph(f"今週：{md(ps, True)}〜{md(pe, True)}　／　前週：{md(data['prev_start'])}〜{md(data['prev_end'])}", SUB),
              GAP(16)]
     hit = analysis.get("hitokoto") or []
@@ -701,7 +701,7 @@ def build(data, analysis, out):
         "数検の位置は図形アプリの記録からの目安で、検定の合否を予想するものではありません。", SMALL)]
 
     doc = FillDoc(out, pagesize=A4, leftMargin=17 * mm, rightMargin=17 * mm, topMargin=18 * mm,
-                  bottomMargin=15 * mm, title="図形のアトリエ 週次レポート")
+                  bottomMargin=15 * mm, title="算数 週次レポート")
     doc.build(story)
     return items, here, top, doc.fills()
 
@@ -755,7 +755,7 @@ def slack_text(data, items, here, top):
     summ = data.get("summary") or {}
     this, prev = summ.get("this") or {}, summ.get("prev") or {}
     levels = {l["diff"]: l for l in data.get("levels") or []}
-    lines = [f"図形のアトリエ 週次レポート（{md(data['period_start'])}〜{md(data['period_end'])}）",
+    lines = [f"算数 週次レポート（{md(data['period_start'])}〜{md(data['period_end'])}）",
              f"学習 {this.get('days', 0)}日・{this.get('answers', 0)}問（前週 {prev.get('days', 0)}日・{prev.get('answers', 0)}問）"]
     if top:
         L = levels[top]
