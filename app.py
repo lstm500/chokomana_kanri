@@ -860,6 +860,11 @@ function hideLockedUnits(units, source, locked) {
   const opened = new Set(units.filter(unit => unit.advanced).flatMap(unit => unit.next_menu_ids || []));
   return units.filter(unit => !menus.has(unit.menu_id) || unit.focused || unit.required || unit.graduated || opened.has(unit.menu_id));
 }
+// 2026-12-23：算数「検定を学ぶ」（geometry.study.<級>.<番号>、表示名「10級 - 足し算・引き算」）は、11級→6級・アプリの項目の順に並べる。
+const orderStudyUnits = units => units.map(unit => {
+  const match = unit.source_app === 'geometry' && /^geometry\.study\.(\d+)\.(\d+)$/.exec(unit.menu_id || '');
+  return match ? { ...unit, sort_label: '検定を学ぶ ' + String(20 - match[1]).padStart(2, '0') + '-' + match[2].padStart(2, '0') } : unit;
+});
 const unitSortLabel = unit => unit.sort_label ?? unit.label;
 
 async function loadStatistics(force = false) {
@@ -890,7 +895,7 @@ async function loadStatistics(force = false) {
       let result;
       try {
         result = await api('analysis_management',{source_app:source});
-        if (Array.isArray(result.units)) result.units = hideLockedUnits(hideRetiredGeography(showSorobanMainMenus(hideHeldGeometryLevels(labelGeographyUnits(await hideLockedSorobanExams(result.units))))), source, await lockRequest);
+        if (Array.isArray(result.units)) result.units = hideLockedUnits(hideRetiredGeography(showSorobanMainMenus(hideHeldGeometryLevels(labelGeographyUnits(orderStudyUnits(await hideLockedSorobanExams(result.units)))))), source, await lockRequest);
       } catch (e) {
         if (analysis !== current || owner !== token) return;
         failed.push(name+'（'+e.message+'）');
