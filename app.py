@@ -1192,7 +1192,14 @@ function renderAnalysisPriorities() {
   }
 }
 
+// 推移の〇×は、最後に学習してから14日以内の単元だけに付ける（2026-12-24）。同じ単元に戻る間隔の97%が14日以内だったため。
+const TREND_RECENT_DAYS = 14;
+function unitRecent(unit) {
+  const day = value => Date.parse(ANALYSIS_DATE.format(value) + 'T00:00:00Z') / 86400000;
+  return Boolean(unit.last) && day(new Date()) - day(new Date(unit.last)) <= TREND_RECENT_DAYS;
+}
 function unitTrend(unit) {
+  if (!unitRecent(unit)) return '—';
   if (unit.rate != null && unit.rate <= 0.5) return '×';
   const [short,long]=unit.moving;
   return short != null && long != null && short > long ? '〇' : '—';
@@ -1268,7 +1275,7 @@ function renderAnalysisTable() {
       const values = [
         ['直近5回の正答率', averageLabel(short, count, 5)],
         ['直近15回の正答率', averageLabel(long, count, 15)],
-        ['推移', trendMark],
+        ['推移', unit.last && !unitRecent(unit) ? '—（' + TREND_RECENT_DAYS + '日以内の学習なし）' : trendMark],
         ['正解数／採点数', (unit.total ? unit.correct : '—') + ' / ' + unit.total],
         ['総試行回数', unit.attempts],
         ['最終学習日', unit.last ? ANALYSIS_DATE.format(new Date(unit.last)) : '—'],
