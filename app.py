@@ -1132,7 +1132,7 @@ function renderPriority(host, units, kind) {
   host.replaceChildren(
     // タップで開く。中を描き直しても details の開閉状態はそのまま残る。
     textNode('summary', (review ? '要確認' : '修了推奨') + '（' + units.length + '単元）'),
-    textNode('p', review ? '直近5回の平均正答率が70％未満の未認定単元' : '直近5回の平均正答率が90％以上の未認定単元', 'fine'),
+    textNode('p', review ? '直近5回の平均正答率が70％未満の未認定単元（' + RECENT_DAYS + '日以内に学習したもの）' : '直近5回の平均正答率が90％以上の未認定単元', 'fine'),
   );
   if (!units.length) host.append(textNode('p', '該当する単元はありません。', 'fine'));
   const rows = document.createDocumentFragment();
@@ -1178,7 +1178,7 @@ function renderAnalysisPriorities() {
   if (!units) return;
   const active = document.activeElement;
   const tie = (a, b) => compare(a.source_app, b.source_app) || compare(unitSortLabel(a), unitSortLabel(b)) || compare(a.menu_id, b.menu_id);
-  const review = units.filter(unit => unit.moving[2] >= 5 && unit.moving[0] < 0.70 && !unit.graduated)
+  const review = units.filter(unit => unit.moving[2] >= 5 && unit.moving[0] < 0.70 && !unit.graduated && unitRecent(unit))
     .sort((a, b) => a.moving[0] - b.moving[0] || tie(a, b));
   const recommended = units.filter(unit => unit.moving[2] >= 5 && unit.moving[0] >= 0.90 && !unit.graduated)
     .sort((a, b) => b.moving[0] - a.moving[0] || tie(a, b));
@@ -1192,11 +1192,11 @@ function renderAnalysisPriorities() {
   }
 }
 
-// 推移の〇×は、最後に学習してから14日以内の単元だけに付ける（2026-12-24）。同じ単元に戻る間隔の97%が14日以内だったため。
-const TREND_RECENT_DAYS = 14;
+// 推移の〇×と要確認は、最後に学習してから14日以内の単元だけを対象にする（2026-12-24）。同じ単元に戻る間隔の97%が14日以内だったため。
+const RECENT_DAYS = 14;
 function unitRecent(unit) {
   const day = value => Date.parse(ANALYSIS_DATE.format(value) + 'T00:00:00Z') / 86400000;
-  return Boolean(unit.last) && day(new Date()) - day(new Date(unit.last)) <= TREND_RECENT_DAYS;
+  return Boolean(unit.last) && day(new Date()) - day(new Date(unit.last)) <= RECENT_DAYS;
 }
 function unitTrend(unit) {
   if (!unitRecent(unit)) return '—';
@@ -1275,7 +1275,7 @@ function renderAnalysisTable() {
       const values = [
         ['直近5回の正答率', averageLabel(short, count, 5)],
         ['直近15回の正答率', averageLabel(long, count, 15)],
-        ['推移', unit.last && !unitRecent(unit) ? '—（' + TREND_RECENT_DAYS + '日以内の学習なし）' : trendMark],
+        ['推移', unit.last && !unitRecent(unit) ? '—（' + RECENT_DAYS + '日以内の学習なし）' : trendMark],
         ['正解数／採点数', (unit.total ? unit.correct : '—') + ' / ' + unit.total],
         ['総試行回数', unit.attempts],
         ['最終学習日', unit.last ? ANALYSIS_DATE.format(new Date(unit.last)) : '—'],
