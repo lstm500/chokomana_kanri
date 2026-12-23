@@ -1132,7 +1132,7 @@ function renderPriority(host, units, kind) {
   host.replaceChildren(
     // タップで開く。中を描き直しても details の開閉状態はそのまま残る。
     textNode('summary', (review ? '要確認' : '修了推奨') + '（' + units.length + '単元）'),
-    textNode('p', review ? '直近5回の平均正答率が70％未満' : '直近5回の平均正答率が90％以上の未認定単元', 'fine'),
+    textNode('p', review ? '直近5回の平均正答率が70％未満の未認定単元' : '直近5回の平均正答率が90％以上の未認定単元', 'fine'),
   );
   if (!units.length) host.append(textNode('p', '該当する単元はありません。', 'fine'));
   const rows = document.createDocumentFragment();
@@ -1178,7 +1178,7 @@ function renderAnalysisPriorities() {
   if (!units) return;
   const active = document.activeElement;
   const tie = (a, b) => compare(a.source_app, b.source_app) || compare(unitSortLabel(a), unitSortLabel(b)) || compare(a.menu_id, b.menu_id);
-  const review = units.filter(unit => unit.moving[2] >= 5 && unit.moving[0] < 0.70)
+  const review = units.filter(unit => unit.moving[2] >= 5 && unit.moving[0] < 0.70 && !unit.graduated)
     .sort((a, b) => a.moving[0] - b.moving[0] || tie(a, b));
   const recommended = units.filter(unit => unit.moving[2] >= 5 && unit.moving[0] >= 0.90 && !unit.graduated)
     .sort((a, b) => b.moving[0] - a.moving[0] || tie(a, b));
