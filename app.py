@@ -854,6 +854,30 @@ function labelGeographyUnits(units) {
 // 2026-12-22：アプリでまだ鍵がかかっている単元（算数の次の学年・まとめテスト・数検・上の級、社会・地理の上の級、英語の4たくなど）は出さない。
 // 重点・必須の設定が残っている単元は、設定を外せるように出す。「次の級へ」で開けた単元は、本体が鍵を開ける前でも出す。
 const LOCKS_API = API.replace('/chokomana-watch', '/chokomana-watch-locks');
+// 2026-12-24：「時期尚早」。まだ早い単元を2週間「きょうやること」に出さない。期限は保存先が決め、その日になると自動で外れる。
+// later_until は「この日からまた出る日」。画面には、出さない最後の日（前の日）を書く。
+const LATER_API = API.replace('/chokomana-watch', '/chokomana-watch-later');
+function laterLastDay(unit) {
+  if (unit.graduated || !unit.later_until || unit.later_until <= ANALYSIS_DATE.format(new Date())) return '';
+  const day = new Date(Date.parse(unit.later_until + 'T00:00:00Z') - 86400000);
+  return (day.getUTCMonth() + 1) + '/' + day.getUTCDate();
+}
+function laterNote(unit) {
+  const last = laterLastDay(unit);
+  return last ? '時期尚早：' + last + 'まで、きょうやることに出しません' + (unit.required || unit.focused || unit.advanced ? '（必須・重点・次の級への設定も、その間はお休み）' : '') : '';
+}
+function analysisLaterButton(unit) {
+  const last = laterLastDay(unit);
+  const button = textNode('button', last ? '時期尚早（' + last + 'まで）' : '時期尚早', last ? 'primary' : 'secondary');
+  button.type = 'button';
+  button.dataset.analysisAction = 'later';
+  button.dataset.unit = analysisKey(unit);
+  button.dataset.blocked = String(Boolean(unit.graduated));
+  button.title = last ? '押すと解除します' : '2週間、きょうやることに出しません';
+  button.setAttribute('aria-label', unit.label + (last ? 'の時期尚早を解除' : 'を時期尚早にする（2週間、きょうやることに出さない）'));
+  button.onclick = () => changeAnalysisUnit(unit, 'later', Boolean(last), button);
+  return button;
+}
 function hideLockedUnits(units, source, locked) {
   const menus = new Set(locked?.[source] || []);
   if (!menus.size) return units;
@@ -888,6 +912,8 @@ async function loadStatistics(force = false) {
   // 鍵の状態は全アプリ分を1回で読む。読めないときは、単元を隠さずに出して知らせる。
   const lockRequest = api('locked_menus', {}, LOCKS_API).then(result => result.locked)
     .catch(e => { lockError = '鍵の状態を確認できないため、鍵のかかった単元も表示しています（' + e.message + '）'; return null; });
+  const laterRequest = api('later_list', {}, LATER_API).then(result => result.later || {})
+    .catch(e => { lockError += (lockError ? ' ／ ' : '') + '時期尚早の状態を確認できません（' + e.message + '）'; return {}; });
   try {
     const failed = [];
     let loaded = 0;
@@ -896,6 +922,8 @@ async function loadStatistics(force = false) {
       try {
         result = await api('analysis_management',{source_app:source});
         if (Array.isArray(result.units)) result.units = hideLockedUnits(hideRetiredGeography(showSorobanMainMenus(hideHeldGeometryLevels(labelGeographyUnits(orderStudyUnits(await hideLockedSorobanExams(result.units)))))), source, await lockRequest);
+        const later = (await laterRequest)[source] || {};
+        if (Array.isArray(result.units)) result.units = result.units.map(unit => ({ ...unit, later_until: later[unit.menu_id] ?? null }));
       } catch (e) {
         if (analysis !== current || owner !== token) return;
         failed.push(name+'（'+e.message+'）');
@@ -1000,7 +1028,8 @@ async function changeAnalysisUnit(unit, kind, active, button) {
   if (button) button.textContent = '保存中…';
   let refreshNeeded = false;
   try {
-    const result = await api('analysis_set', {
+    const result = kind === 'later' ? await api('later_set', { source_app: unit.source_app, menu_id: unit.menu_id, enabled: !active }, LATER_API)
+      .then(saved => ({ preference: { graduated: Boolean(unit.graduated), later_until: saved.until ?? null } })) : await api('analysis_set', {
       source_app: unit.source_app, menu_id: unit.menu_id, kind, enabled: !active,
       base_version: (kind === 'next' ? unit.next_version : kind === 'required' ? unit.required_version : focus ? unit.focus_version : unit.graduation_version) ?? null,
     });
@@ -1011,7 +1040,7 @@ async function changeAnalysisUnit(unit, kind, active, button) {
     } else {
       refreshNeeded = true;
     }
-    const message = kind === 'next' ? (active ? '次の級への挑戦を解除しました。' : '次の級へ進めました。きょうやることは次の更新で反映されます。') : kind === 'required' ? (active ? '必須を解除しました。' : '必須単元に設定しました。') : focus ? (active ? '重点を解除しました。' : '重点単元に設定しました。')
+    const message = kind === 'later' ? (active ? '時期尚早を解除しました。きょうやることは次の更新で反映されます。' : '時期尚早にしました。2週間、きょうやることに出しません（次の更新で反映されます）。') : kind === 'next' ? (active ? '次の級への挑戦を解除しました。' : '次の級へ進めました。きょうやることは次の更新で反映されます。') : kind === 'required' ? (active ? '必須を解除しました。' : '必須単元に設定しました。') : focus ? (active ? '重点を解除しました。' : '重点単元に設定しました。')
       : (active ? '修了認定を取り消しました。' : '修了認定しました。');
     toast(unit.label + (active ? 'の' : 'を') + message);
   } catch (e) {
@@ -1145,14 +1174,16 @@ function renderPriority(host, units, kind) {
         // 修了推奨は、修了認定の判断材料として累計の試行回数と正答率も出す。
         + (review ? '' : ' · 累計 ' + unit.attempts + '回 · 累計正答率 ' + (unit.rate == null ? '—' : analysisPercent(unit.rate, 1))), 'fine'));
     actions.append(analysisButton(unit, kind, true));
+    if (laterNote(unit)) body.append(textNode('p', laterNote(unit), 'fine'));
     if (!review && (unit.next_menu_ids || []).length) {
       actions.append(analysisNextButton(unit));
       if (unit.advanced) body.append(textNode('p', nextTrialText(unit), 'fine'));
     }
     row.append(body, actions);
     rows.append(row);
+    if (review) actions.append(analysisButton(unit, 'required'));
+    actions.append(analysisLaterButton(unit));
     if (!review) continue;
-    actions.append(analysisButton(unit, 'required'));
     const key = analysisKey(unit);
     const open = analysis.openKey === key;
     const toggle = textNode('button', open ? '詳細を閉じる' : '詳細を確認', 'secondary');
@@ -1262,6 +1293,7 @@ function renderAnalysisTable() {
       if (unit.focused) chip('重点', 'state');
       if (unit.required) chip('必須', 'state');
       if (unit.advanced) chip('次の級へ', 'state');
+      if (laterLastDay(unit)) chip('時期尚早 ' + laterLastDay(unit) + 'まで', 'state');
       summary.append(title, meta, textNode('span', '▼', 'unit-summary-arrow'));
 
       const detail = textNode('div', '', 'unit-detail');
@@ -1270,7 +1302,9 @@ function renderAnalysisTable() {
       const actions = textNode('div', '', 'unit-record-actions');
       actions.append(analysisButton(unit, 'unit'), analysisButton(unit, 'focus'), analysisButton(unit,'required'));
       if ((unit.next_menu_ids || []).length) actions.append(analysisNextButton(unit));
+      actions.append(analysisLaterButton(unit));
       if (unit.advanced) actions.append(textNode('p', nextTrialText(unit), 'fine'));
+      if (laterNote(unit)) actions.append(textNode('p', laterNote(unit), 'fine'));
       const metrics = textNode('dl', '', 'unit-record-metrics');
       const values = [
         ['直近5回の正答率', averageLabel(short, count, 5)],
@@ -2034,7 +2068,7 @@ async function loadTargets(more=false){const serial=++targetRequestSerial;const 
 function renderTargets(){const host=$('#targets');host.replaceChildren();if(!targets.length)host.append(textNode('div','対象の項目がありません。','empty'));
  for(const t of targets){const item=targetState[t.target_key],done=!!item?.record,row=textNode('div','','target'+(done?' done':'')),label=textNode('div',t.label,'grow');label.append(textNode('small',done?'修了認定済み':'未認定'));const b=textNode('button',done?'認定を解除':'修了にする',done?'text':'secondary');b.disabled=false;b.onclick=()=>{if(!unlocked()){pendingGraduation={source:t.source_app,key:t.target_key};$('#pinForm').scrollIntoView({block:'center',behavior:'smooth'});$('#pinForm input').focus();toast('修了認定には管理用PINを入力してください。');return}return perform(b,async()=>{try{await api('graduate',{source_app:t.source_app,target_key:t.target_key,base_version:item?.version??null,enabled:!done});analysis.loadedAt=0;toast(done?'修了認定を解除しました。':'修了として認定しました。');}finally{await loadTargets()}})};row.append(label,b);host.append(row)}}
 $('#subject').onchange=()=>loadTargets().catch(error);$('#targetType').onchange=()=>loadTargets().catch(error);let searchTimer;$('#targetSearch').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadTargets().catch(error),350)};$('#loadMore').onclick=()=>perform($('#loadMore'),()=>loadTargets(true));
-$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳'+(a.detail.minutes_per_year?' × '+cmFmt1(a.detail.minutes_per_year)+'分':''):a.action==='golden_time'?'ゴールデンタイム：朝 '+loginClock(a.detail.morning[0])+'〜'+loginClock(a.detail.morning[1])+'・夕方 '+loginClock(a.detail.evening[0])+'〜'+loginClock(a.detail.evening[1]):a.action==='next'?(a.detail.enabled?'次の級へ：':'次の級へを解除：')+a.detail.target_key:a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
+$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳'+(a.detail.minutes_per_year?' × '+cmFmt1(a.detail.minutes_per_year)+'分':''):a.action==='golden_time'?'ゴールデンタイム：朝 '+loginClock(a.detail.morning[0])+'〜'+loginClock(a.detail.morning[1])+'・夕方 '+loginClock(a.detail.evening[0])+'〜'+loginClock(a.detail.evening[1]):a.action==='next'?(a.detail.enabled?'次の級へ：':'次の級へを解除：')+a.detail.target_key:a.action==='later'?(a.detail.enabled?'時期尚早に設定（'+a.detail.until+'から再開）：':'時期尚早を解除：')+a.detail.target_key:a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token)refresh().catch(error)});window.addEventListener('online',()=>{if(token)refresh().catch(error)});setInterval(() => {
   if (token && !document.hidden && (page === 'home' || page === 'talk')) {
     refresh(false).catch(() => { $('#syncTime').textContent = '接続を再確認中'; });
