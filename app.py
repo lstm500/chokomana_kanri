@@ -276,9 +276,13 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #homePage .section-head h2{font-size:18px;margin:0}
 #homePage .section-head .text{white-space:nowrap}
 #settingsPage #supporterManagement,#settingsPage .notice{margin-top:0}
-.post-styles,.post-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.post-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 #postText{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:inherit;font:inherit;font-size:16px;line-height:1.8;resize:vertical}
 #postCount.over{color:#a0402a;font-weight:700}
+#postHistory .post-day{display:block;width:100%;padding:12px 4px;border-radius:0;border-bottom:1px solid var(--line);text-align:left;font-weight:400}
+#postHistory .post-day:last-child{border-bottom:0}
+#postHistory .post-day[aria-pressed=true]{background:var(--mint)}
+#postHistory .post-day strong{display:block}#postHistory .post-day span{white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* きょうやることに応援：1件ずつをコンパクトに */
 #todayPlan.card{padding:6px 14px!important}
@@ -443,14 +447,14 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
   </section>
 </section>
 <section id="talkPage" hidden><div class="section-head"><div><span class="eyebrow">A LITTLE ENCOURAGEMENT</span><h2>気持ちを、ひとつ届けよう。</h2></div></div><div class="card"><h3>スタンプで応援</h3><p class="muted">学習中の画面にお届けします。</p><div id="stamps" class="stamps"></div></div><div class="section-head"><h2>スタンプの履歴</h2></div><div id="messages" class="messages"></div></section>
-<section id="postPage" hidden><div class="card"><h3>きょうの投稿文を考える</h3>
-<p class="muted">きょう完了した学習から、Xなどに載せる文の案を作ります。ここから投稿はされません。</p>
-<div id="postStyles" class="post-styles" role="group" aria-label="文の案"></div>
-<label for="postText">投稿文（自由に直せます）</label>
-<textarea id="postText" rows="8"></textarea>
-<p id="postCount" class="fine" role="status"></p>
-<div class="post-actions"><button type="button" id="postCopy" class="primary">コピーする</button><button type="button" id="postReset" class="secondary">きょうの記録から作り直す</button></div>
-<p class="fine">お子さんの名前・学習した時刻は、案に入れていません。</p></div></section>
+<section id="postPage" hidden><div class="card"><h3 id="postTitle">きょうの投稿文</h3>
+<p class="muted">その日に完了した学習から、AIがXなどに載せる文の案を考えます。ここから投稿はされません。</p>
+<label for="postText">投稿文（直すと自動で保存します）</label>
+<textarea id="postText" rows="7"></textarea>
+<p id="postCount" class="fine" role="status"></p><p id="postStatus" class="fine" role="status"></p>
+<div class="post-actions"><button type="button" id="postCopy" class="primary">コピーする</button><button type="button" id="postAgain" class="secondary">別の案を考える</button></div>
+<p class="fine">AI（OpenAI）に渡すのは、教科・単元名・金メダルの枚数・やり切ったかどうかと、最近の投稿文です。登録した名前や学習した時刻は渡しません。直した文に名前などを書くと、次の案を考えるときに渡ります。</p></div>
+<div class="section-head"><h2>これまでの投稿文</h2></div><div id="postHistory" class="card"></div></section>
 <section id="settingsPage" hidden>
 <div class="card"><h3>スマホの管理アプリ</h3><p id="installNote" class="muted">他の学習アプリと同じ構成で起動する、独立した管理用Streamlitアプリです。</p><button type="button" id="installApp" class="secondary">ホーム画面に追加・インストール</button><p class="fine">このStreamlit版だけでは、閉じている間の自動通知はできません。</p></div><section id="supporterManagement" class="card" aria-labelledby="supporterManagementTitle"><h3 id="supporterManagementTitle">管理する人</h3><label>この端末でスタンプを押す人<select id="activeSupporter"></select></label><div id="supporterList"></div><form id="supporterAddForm" class="person-row"><input id="supporterAddName" maxlength="24" required placeholder="新しい人の名前" aria-label="追加する人の名前"><select id="supporterAddColor" aria-label="追加する人の枠色"><option value="blue">青</option><option value="rose">ピンク</option><option value="green">緑</option><option value="purple">紫</option><option value="orange">オレンジ</option><option value="teal">青緑</option></select><button id="supporterAddSave" type="submit" class="secondary">追加</button></form></section><div class="notice card"><div class="notice-symbol">♧</div><div><h3 id="pushTitle">スマホにお知らせを届ける</h3><p id="pushStatus">通知を有効にすると、画面を閉じていても学習の開始・完了が届きます。</p><p id="installHelp" class="fine" hidden></p></div><button id="enablePush" class="primary">通知を有効に</button></div><div class="card pin-card"><div><span class="eyebrow">PARENT CONTROL</span><h2>保護者の設定</h2><p class="muted" id="pinState"></p></div><form id="pinForm"><label id="pinLabel">管理用PIN（数字6桁）<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label><label id="pinConfirm" hidden>確認用PIN<input name="confirmation" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label><button class="primary" type="submit" id="pinSubmit">PINで解除</button></form></div><div class="card"><h3>学習者の年齢と学習時間</h3><p class="muted">「今日やること」の1日の目安時間（年齢×掛け目）に使います。</p><form id="ageForm" class="inline"><label>年齢<select name="age" id="age"></select></label><label>掛け目（1歳あたり）<select name="minutes_per_year" id="minutesPerYear"></select></label><button class="secondary" type="submit">変更を保存</button></form><p id="planMinutes" class="fine"></p></div><div class="card"><h3>修了認定</h3><p class="muted">単元・問題ごとに認定、解除できます。子ども側は次の同期時に反映します。</p><div class="filters"><label>教科<select id="subject"></select></label><label>表示<select id="targetType"><option value="unit:">単元</option><option value="question:">個別の問題</option></select></label><label class="grow">検索<input id="targetSearch" type="search" placeholder="単元・問題の名前"></label></div><div id="targets"></div><button id="loadMore" class="text" hidden>さらに読み込む</button><p class="fine">現在、修了認定を備えている国語・そろばん・算数に対応しています。</p></div><div class="card"><h3>通知</h3><p class="muted">この管理端末への通知を設定します。</p><div class="inline"><button id="testPush" class="secondary">テスト通知を送る</button><button id="disablePush" class="text">この端末の通知を停止</button></div><p id="pushFailures" class="fine"></p><p class="fine">通知を継続するため、30日ごと、またはパスワード変更後に再ログインしてください。</p></div><div class="card"><div class="section-head"><h3>設定の変更履歴</h3><button id="auditBtn" class="text">確認する</button></div><div id="audit" class="fine">変更した日時と内容を記録します。</div></div></section>
 </div><footer>ちょこまな みまもり <span></span></footer></main></div><dialog id="stampDialog" aria-labelledby="stampDialogTitle"><div class="section-head"><h2 id="stampDialogTitle">スタンプで応援</h2><button type="button" id="stampClose" class="text">閉じる</button></div><p id="stampDestination"></p><label for="stampMessage">ひとことメッセージ（任意・160文字まで）</label><textarea id="stampMessage" maxlength="160" rows="2" style="width:100%;padding:10px;font:inherit;font-size:16px" placeholder="金メダル、がんばったね！"></textarea><label style="display:flex;gap:.5em;align-items:center"><input id="stampGold" type="checkbox" style="width:auto;margin:0">🥇 金メダルを1枚つける</label><div id="stampChoices"></div><button type="button" id="sendTargetStamp" class="primary full">このスタンプを送る</button></dialog>
@@ -495,7 +499,7 @@ function switchPage(next) {
   document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === next));
   $('#pageTitle').textContent = ({home:'きょうの学習',stats:'分析・管理',talk:'スタンプ',settings:'保護者の設定',post:'投稿'})[next];
   if (!state) return;
-  if (next === 'post') renderPost();
+  if (next === 'post') void renderPost();
   if (next === 'stats') {
     void loadStatistics();
     if ($('#analysisBalance').open) void loadPlanSettings();
@@ -1866,107 +1870,125 @@ async function loadShowRequests() {
   }
 }
 
-// 2026-12-24：「投稿」。きょう完了した学習から、Xなどに載せる文の案を作る（投稿はしない。直してコピーするだけ）。
-// 150字まで。Xの無料アカウントは「半角1・全角2で280」（全角だけなら140字）なので、案は両方に収める。
+// 2026-12-24：「投稿」。その日に完了した学習からAIが投稿文の案を考え、日別に保存する（投稿はしない）。
+// 開かなかった日も、毎晩23:50に保存先で自動で作る。保護者が直した文は、自動では上書きしない。
+// 150字まで。Xの無料アカウントは「半角1・全角2で280」（全角だけなら140字）なので、超えたら知らせる。
+const POST_API = API.replace('/chokomana-watch', '/chokomana-watch-post');
 const POST_LIMIT = 150, POST_X_LIMIT = 280;
-const POST_STYLES = [['subjects', '科目ごと'], ['sentence', '文章で'], ['praise', 'がんばりを一言']];
-const POST_SUBJECTS = { kotoba: '国語', reading: '国語', moji: '国語', geometry: '算数', soroban: 'そろばん', english: '英語', geography: '社会' };
-const POST_REGIONS = { かんとう: '関東', 'きゅうしゅう・おきなわ': '九州・沖縄', きんき: '近畿', しこく: '四国', ちゅうごく: '中国地方', ちゅうぶ: '中部', 'ほっかいどう・とうほく': '北海道・東北', 全国: '全国' };
-let postStyle = 'subjects', postEdited = false, postOwner = '', postDay = '';
+let post = { owner: '', today: '', date: '', rows: null, made: null, busy: false, timer: 0, dirty: false, note: '' };
 const postLength = text => [...text].length;
 const postWeight = text => [...text].reduce((sum, c) => {
   const n = c.codePointAt(0);
   return sum + (n <= 4351 || (n >= 8192 && n <= 8205) || (n >= 8208 && n <= 8223) || (n >= 8242 && n <= 8247) ? 1 : 2);
 }, 0);
-const postFits = text => postLength(text) <= POST_LIMIT && postWeight(text) <= POST_X_LIMIT;
-// 単元名を、知らない人にも伝わる短い言葉にする。名前にできないものは空にして、教科名だけを使う。
-function postLabel(source, raw) {
-  let label = plain(raw).trim();
-  if (source === 'geography') {
-    if (/emblems/.test(label)) return '都道府県のマーク';
-    if (/regions/.test(label)) return '日本の地方';
-    const region = /^(.+?)の都道府県/.exec(label);
-    return region ? (POST_REGIONS[region[1]] || region[1]) + 'の都道府県' : '';
-  }
-  const exam = /^(?:検定を学ぶ-|数検)(\d+級)/.exec(label);
-  if (exam) return '数検' + exam[1];
-  if (source === 'soroban') {
-    if (/^そろばん検定/.test(label)) return label.replace('そろばん検定・', '検定');
-    const kind = /(足し算|引き算|掛け算|割り算)/.exec(label);
-    if (kind) return (/^ざっくり名人/.test(label) ? '概算の' : '') + kind[1];
-    return /ランダム/.test(label) ? '九九' : '';
-  }
-  if (source === 'geometry' && /^計算チャレンジ/.test(label)) return '計算';
-  if (source === 'english') label = label.replace(/^ランダム たんご.*$/, '英単語').replace(/\s*\d+もん$/, '');
-  label = label.replace(/・(基礎級|初級|準中級|中級|上級|特級|名人)$/, '');
-  if (/^(基礎級|初級|準中級|中級|上級|特級|名人)$/.test(label)) return source === 'geometry' ? '図形' : '';
-  return /^[\x00-\x7f]*$/.test(label) || label === '学習' ? '' : label;
-}
-function postFacts() {
-  const today = day(new Date()), groups = new Map(), medals = medalsByAttempt(state.medals || []);
-  let gold = 0, allDone = false;
-  for (const event of [...state.events].reverse()) {
-    if (!isLearningDone(event) || day(event.created_at) !== today) continue;
-    if (event.source_app === 'hub') { allDone = allDone || /ぜんぶ/.test(event.body || ''); continue; }
-    const subject = POST_SUBJECTS[event.source_app];
-    if (!subject) continue;
-    const earned = medals.get(JSON.stringify([event.source_app, event.entity_id])) || [];
-    gold += earned.filter(medal => medal.grade === 'gold').length;
-    if (!groups.has(subject)) groups.set(subject, []);
-    const label = postLabel(event.source_app, estimateUnit(earned[0])?.label || event.body || '');
-    if (label && !groups.get(subject).includes(label)) groups.get(subject).push(label);
-  }
-  const order = ['国語', '算数', 'そろばん', '英語', '社会'];
-  return { gold, allDone, groups: order.filter(name => groups.has(name)).map(name => [name, groups.get(name)]) };
-}
-function postDraft(style) {
-  const { gold, allDone, groups } = postFacts();
-  if (!groups.length) return '';
-  const medal = gold ? '金メダル' + gold + '枚！' : '';
-  const clear = allDone ? 'きょうやることも全部クリア！' : '';
-  const make = (perSubject, extras) => {
-    const items = groups.map(([name, labels]) => [name, labels.slice(0, perSubject), labels.length > perSubject]);
-    const tail = extras ? medal + clear : medal || clear;
-    if (style === 'praise') return '今日の家庭学習は、' + groups.map(([name]) => name).join('・') + 'に取り組みました。\n' + (tail ? tail + '\n' : '') + '最後までよくがんばりました。#家庭学習';
-    if (style === 'sentence') return '今日は、' + items.map(([name, labels]) => name + (labels.length ? '（' + labels.join('・') + '）' : '')).join('、') +
-      'に取り組みました。' + tail + '小さな積み重ねを大切に。#家庭学習';
-    return ['今日の家庭学習', ...items.map(([name, labels, more]) => '・' + name + (labels.length ? '：' + labels.join('、') + (more ? 'など' : '') : '')), tail, '#家庭学習'].filter(Boolean).join('\n');
-  };
-  for (const [count, extras] of [[3, true], [2, true], [2, false], [1, true], [1, false], [0, true], [0, false]]) {
-    const text = make(count, extras);
-    if (postFits(text)) return text;
-  }
-  return make(0, false);
+const postRow = date => (post.rows || []).find(row => row.post_date === date);
+const postDate = date => new Intl.DateTimeFormat('ja-JP', { timeZone: 'UTC', month: 'numeric', day: 'numeric', weekday: 'short' }).format(new Date(date + 'T00:00:00Z'));
+// きょう完了した学習の数。増えたときだけ、案を考え直してもらう。
+const postDoneCount = () => (state?.events || []).filter(event => isLearningDone(event) && event.source_app !== 'hub' && day(event.created_at) === day(new Date())).length;
+function putPostRow(row) {
+  if (!row) return;
+  post.rows = [row, ...(post.rows || []).filter(old => old.post_date !== row.post_date)].sort((a, b) => a.post_date < b.post_date ? 1 : -1);
 }
 function updatePostCount() {
-  const text = $('#postText').value, length = postLength(text), weight = postWeight(text), over = length > POST_LIMIT;
-  const note = $('#postCount');
-  note.classList.toggle('over', over || weight > POST_X_LIMIT);
-  note.textContent = length + ' / ' + POST_LIMIT + '字' + (over ? '：' + (length - POST_LIMIT) + '字多いので、短くしてください。'
-    : weight > POST_X_LIMIT ? '：150字以内ですが、Xの無料アカウントの上限（全角140字）を超えています。' : '');
+  const text = $('#postText').value, length = postLength(text), over = length > POST_LIMIT, wide = postWeight(text) > POST_X_LIMIT;
+  $('#postCount').classList.toggle('over', over || wide);
+  $('#postCount').textContent = length + ' / ' + POST_LIMIT + '字' + (over ? '：' + (length - POST_LIMIT) + '字多いので、短くしてください（保存されていません）。'
+    : wide ? '：150字以内ですが、Xの無料アカウントの上限（全角140字）を超えています。' : '');
   $('#postCopy').disabled = !text.trim() || over;
 }
-function renderPost(force = false) {
-  const today = day(new Date());
-  // 自分で直した文は、記録が更新されても上書きしない。日付や利用者が変わったら作り直す。
-  if (force || postOwner !== token || postDay !== today || !postEdited) {
-    postOwner = token; postDay = today; postEdited = false;
-    const draft = postDraft(postStyle), field = $('#postText');
-    if (field.value !== draft) field.value = draft;
-    field.placeholder = 'きょう完了した学習は、まだありません。';
-  }
-  $('#postStyles').replaceChildren(...POST_STYLES.map(([key, name]) => {
-    const button = textNode('button', name, key === postStyle ? 'primary' : 'secondary');
+function drawPost() {
+  const isToday = post.date === post.today, row = postRow(post.date);
+  $('#postTitle').textContent = isToday ? 'きょうの投稿文' : postDate(post.date) + 'の投稿文';
+  const field = $('#postText');
+  if (!post.dirty) field.value = row?.body || '';
+  field.placeholder = post.busy ? 'AIが考えています…' : isToday ? 'きょうの学習が終わると、ここに案を作ります。' : '';
+  field.readOnly = post.busy;
+  $('#postAgain').disabled = post.busy || (isToday && !row && !postDoneCount());
+  $('#postStatus').textContent = post.busy ? 'AIが考えています…' : post.note;
+  const host = $('#postHistory');
+  host.replaceChildren(...(post.rows || []).map(item => {
+    const button = textNode('button', '', 'post-day');
     button.type = 'button';
-    button.setAttribute('aria-pressed', String(key === postStyle));
-    button.onclick = () => { if (!confirmPostReplace()) return; postStyle = key; renderPost(true); };
+    button.disabled = post.busy;
+    button.setAttribute('aria-pressed', String(item.post_date === post.date));
+    button.append(textNode('strong', postDate(item.post_date) + (item.source === 'edited' ? '（直した文）' : '')), textNode('span', item.body));
+    button.onclick = async () => { if (await flushPost()) { post.date = item.post_date; post.note = ''; drawPost(); $('#managerScroll').scrollTop = 0; } };
     return button;
   }));
+  if (!post.rows?.length) host.append(textNode('p', post.rows ? '保存した投稿文は、まだありません。' : '読み込んでいます…', 'fine'));
   updatePostCount();
 }
-const confirmPostReplace = () => !postEdited || !$('#postText').value.trim() || window.confirm('直した文を消して、案を作り直しますか？');
-$('#postText').oninput = () => { postEdited = true; updatePostCount(); };
-$('#postReset').onclick = () => { if (confirmPostReplace()) renderPost(true); };
+async function renderPost() {
+  const today = day(new Date());
+  if (post.owner !== token || post.today !== today) {
+    clearTimeout(post.timer);
+    post = { owner: token, today, date: today, rows: null, made: null, busy: false, timer: 0, dirty: false, note: '' };
+  }
+  const current = post;
+  if (current.busy) return;
+  if (!current.rows) {
+    current.busy = true; drawPost();
+    try {
+      const rows = (await api('post_list', {}, POST_API)).rows;
+      if (post !== current) return;
+      current.rows = rows;
+    } catch (e) { if (post === current) current.note = e.message; }
+    if (post !== current) return;
+    current.busy = false;
+    if (!current.rows) { drawPost(); return; }
+  }
+  const count = postDoneCount();
+  if (count && current.made !== count && current.date === today && !current.dirty && postRow(today)?.source !== 'edited') {
+    current.made = count;
+    await makePost(false);
+  } else drawPost();
+}
+async function makePost(force) {
+  const current = post, date = current.date;
+  current.busy = true; current.note = ''; drawPost();
+  try {
+    const row = (await api('post_make', { date, force }, POST_API)).post;
+    if (post !== current) return;
+    current.dirty = false;
+    putPostRow(row);
+    current.note = !row ? 'この日に完了した学習がないため、案を作れません。' : row.ai_failed ? 'AIが使えなかったため、決まった形の案です。「別の案を考える」でもう一度試せます。' : '保存しました。';
+  } catch (e) { if (post === current) current.note = e.message; }
+  if (post !== current) return;
+  current.busy = false; drawPost();
+}
+// 直した文を、その日の分として保存する。書いている途中は少し待ってからまとめて送る。
+async function flushPost() {
+  const current = post;
+  clearTimeout(current.timer);
+  if (!current.dirty) return true;
+  const body = $('#postText').value.trim(), date = current.date;
+  if (!body || postLength(body) > POST_LIMIT) {
+    if (!window.confirm('この文は保存されていません（1〜150字だけ保存できます）。直す前の文に戻しますか？')) return false;
+    current.dirty = false; return true;
+  }
+  $('#postStatus').textContent = '保存中…';
+  try {
+    const row = (await api('post_save', { date, body }, POST_API)).post;
+    if (post !== current) return false;
+    if ($('#postText').value.trim() === body) current.dirty = false;
+    putPostRow(row); current.note = '保存しました。'; drawPost();
+    return true;
+  } catch (e) {
+    if (post === current) { current.note = '保存できませんでした：' + e.message; $('#postStatus').textContent = current.note; }
+    return false;
+  }
+}
+$('#postText').oninput = () => {
+  post.dirty = true; updatePostCount(); clearTimeout(post.timer);
+  const length = postLength($('#postText').value.trim());
+  $('#postStatus').textContent = '';
+  if (length && length <= POST_LIMIT) post.timer = setTimeout(flushPost, 1200);
+};
+$('#postAgain').onclick = () => {
+  if (post.busy || ((post.dirty || postRow(post.date)?.source === 'edited') && !window.confirm('直した文を消して、別の案を考えますか？'))) return;
+  clearTimeout(post.timer); post.dirty = false;
+  void makePost(true);
+};
 $('#postCopy').onclick = async () => {
   const field = $('#postText');
   let copied = false;
@@ -2001,7 +2023,7 @@ async function refresh(manual = true) {
       : '通知の送信エラーは記録されていません。';
     if (!$('#ageForm').contains(document.activeElement)) { $('#age').value = state.age || 5; renderPlanMinutes(); void loadTimeSettings(); }
     if (first) await renderPush();
-    if (page === 'post') renderPost();
+    if (page === 'post') void renderPost();
     if (page === 'home') {
       renderHome();
       renderTodayPlan();
