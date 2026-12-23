@@ -281,8 +281,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .post-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 #postText{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:inherit;font:inherit;font-size:16px;line-height:1.8;resize:vertical}
 #postCount.over{color:#a0402a;font-weight:700}
-#postHistory .post-day{display:block;width:100%;padding:12px 4px;border-radius:0;border-bottom:1px solid var(--line);text-align:left;font-weight:400}
-#postHistory .post-day:last-child{border-bottom:0}
+#postHistory .post-item{display:flex;align-items:flex-start;gap:8px;border-bottom:1px solid var(--line)}#postHistory .post-item:last-child{border-bottom:0}#postHistory .post-item>.secondary{flex:none;margin-top:12px;padding:6px 12px}
+#postHistory .post-day{display:block;flex:1;min-width:0;padding:12px 4px;border-radius:0;text-align:left;font-weight:400}
 #postHistory .post-day[aria-pressed=true]{background:var(--mint)}
 #postHistory .post-day strong{display:block}#postHistory .post-day span{white-space:pre-wrap;overflow-wrap:anywhere}
 
@@ -461,7 +461,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <p id="postCount" class="fine" role="status"></p><p id="postStatus" class="fine" role="status"></p>
 <div class="post-actions"><button type="button" id="postCopy" class="primary">コピーする</button><button type="button" id="postAgain" class="secondary">別の案を考える</button></div>
 <p class="fine">AI（OpenAI）に渡すのは、教科・単元名・正答数・やり切ったかどうかと、最近の投稿文です。登録した名前や学習した時刻は渡しません。直した文に名前などを書くと、次の案を考えるときに渡ります。</p></div>
-<div class="section-head"><h2>これまでの投稿文</h2></div><div id="postHistory" class="card"></div></section>
+<div class="section-head"><h2>これまでの投稿文</h2></div><p class="fine">過去7日の文は、記録が後から届くと自動で書き換わります。自分で直した文は、「書き換える」を押したときだけ変わります。</p><div id="postHistory" class="card"></div></section>
 <section id="settingsPage" hidden>
 <div class="card"><h3>スマホの管理アプリ</h3><p id="installNote" class="muted">他の学習アプリと同じ構成で起動する、独立した管理用Streamlitアプリです。</p><button type="button" id="installApp" class="secondary">ホーム画面に追加・インストール</button><p class="fine">このStreamlit版だけでは、閉じている間の自動通知はできません。</p></div><section id="supporterManagement" class="card" aria-labelledby="supporterManagementTitle"><h3 id="supporterManagementTitle">管理する人</h3><label>この端末でスタンプを押す人<select id="activeSupporter"></select></label><div id="supporterList"></div><form id="supporterAddForm" class="person-row"><input id="supporterAddName" maxlength="24" required placeholder="新しい人の名前" aria-label="追加する人の名前"><select id="supporterAddColor" aria-label="追加する人の枠色"><option value="blue">青</option><option value="rose">ピンク</option><option value="green">緑</option><option value="purple">紫</option><option value="orange">オレンジ</option><option value="teal">青緑</option></select><button id="supporterAddSave" type="submit" class="secondary">追加</button></form></section><div class="notice card"><div class="notice-symbol">♧</div><div><h3 id="pushTitle">スマホにお知らせを届ける</h3><p id="pushStatus">通知を有効にすると、画面を閉じていても学習の開始・完了が届きます。</p><p id="installHelp" class="fine" hidden></p></div><button id="enablePush" class="primary">通知を有効に</button></div><div class="card pin-card"><div><span class="eyebrow">PARENT CONTROL</span><h2>保護者の設定</h2><p class="muted" id="pinState"></p></div><form id="pinForm"><label id="pinLabel">管理用PIN（数字6桁）<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label><label id="pinConfirm" hidden>確認用PIN<input name="confirmation" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label><button class="primary" type="submit" id="pinSubmit">PINで解除</button></form></div><div class="card"><h3>学習者の年齢と学習時間</h3><p class="muted">「今日やること」の1日の目安時間（年齢×掛け目）に使います。</p><form id="ageForm" class="inline"><label>年齢<select name="age" id="age"></select></label><label>掛け目（1歳あたり）<select name="minutes_per_year" id="minutesPerYear"></select></label><button class="secondary" type="submit">変更を保存</button></form><p id="planMinutes" class="fine"></p></div><div class="card"><h3>修了認定</h3><p class="muted">単元・問題ごとに認定、解除できます。子ども側は次の同期時に反映します。</p><div class="filters"><label>教科<select id="subject"></select></label><label>表示<select id="targetType"><option value="unit:">単元</option><option value="question:">個別の問題</option></select></label><label class="grow">検索<input id="targetSearch" type="search" placeholder="単元・問題の名前"></label></div><div id="targets"></div><button id="loadMore" class="text" hidden>さらに読み込む</button><p class="fine">現在、修了認定を備えている国語・そろばん・算数に対応しています。</p></div><div class="card"><h3>通知</h3><p class="muted">この管理端末への通知を設定します。</p><div class="inline"><button id="testPush" class="secondary">テスト通知を送る</button><button id="disablePush" class="text">この端末の通知を停止</button></div><p id="pushFailures" class="fine"></p><p class="fine">通知を継続するため、30日ごと、またはパスワード変更後に再ログインしてください。</p></div><div class="card"><div class="section-head"><h3>設定の変更履歴</h3><button id="auditBtn" class="text">確認する</button></div><div id="audit" class="fine">変更した日時と内容を記録します。</div></div></section>
 </div><footer>ちょこまな みまもり <span></span></footer></main></div><dialog id="stampDialog" aria-labelledby="stampDialogTitle"><div class="section-head"><h2 id="stampDialogTitle">スタンプで応援</h2><button type="button" id="stampClose" class="text">閉じる</button></div><p id="stampDestination"></p><label for="stampMessage">ひとことメッセージ（任意・160文字まで）</label><textarea id="stampMessage" maxlength="160" rows="2" style="width:100%;padding:10px;font:inherit;font-size:16px" placeholder="金メダル、がんばったね！"></textarea><label style="display:flex;gap:.5em;align-items:center"><input id="stampGold" type="checkbox" style="width:auto;margin:0">🥇 金メダルを1枚つける</label><div id="stampChoices"></div><button type="button" id="sendTargetStamp" class="primary full">このスタンプを送る</button></dialog>
@@ -1920,7 +1920,20 @@ function drawPost() {
     button.setAttribute('aria-pressed', String(item.post_date === post.date));
     button.append(textNode('strong', postDate(item.post_date) + (item.source === 'edited' ? '（直した文）' : '')), textNode('span', item.body));
     button.onclick = async () => { if (await flushPost()) { post.date = item.post_date; post.note = ''; drawPost(); $('#managerScroll').scrollTop = 0; } };
-    return button;
+    // その日の文を、記録とAIで新しく書き換える。
+    const rewrite = textNode('button', '書き換える', 'secondary');
+    rewrite.type = 'button';
+    rewrite.disabled = post.busy;
+    rewrite.setAttribute('aria-label', postDate(item.post_date) + 'の投稿文を書き換える');
+    rewrite.onclick = async () => {
+      if (post.busy || (item.source === 'edited' && !window.confirm('直した文を消して、書き換えますか？')) || !(await flushPost())) return;
+      post.date = item.post_date;
+      $('#managerScroll').scrollTop = 0;
+      await makePost(true);
+    };
+    const line = textNode('div', '', 'post-item');
+    line.append(button, rewrite);
+    return line;
   }));
   if (!post.rows?.length) host.append(textNode('p', post.rows ? '保存した投稿文は、まだありません。' : '読み込んでいます…', 'fine'));
   updatePostCount();
@@ -1949,6 +1962,21 @@ async function renderPost() {
     current.made = count;
     await makePost(false);
   } else drawPost();
+  if (post === current && !current.refreshed) { current.refreshed = true; void refreshPastPosts(current); }
+}
+// 過去7日の文を保存先で見直してもらい、書き換わった分だけ画面に入れる。書いている途中の文は触らない。
+async function refreshPastPosts(current) {
+  try {
+    const { rows } = await api('post_refresh', {}, POST_API);
+    if (post !== current) return;
+    let changed = false;
+    for (const row of rows || []) {
+      const old = postRow(row.post_date);
+      if (old && (old.source === 'edited' || old.body === row.body)) continue;
+      putPostRow(row); changed = true;
+    }
+    if (changed && !current.busy) drawPost();
+  } catch {}
 }
 async function makePost(force) {
   const current = post, date = current.date;
