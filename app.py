@@ -212,6 +212,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #analysisBalance > summary, #analysisReview > summary, #analysisRecommended > summary, #analysisTable > summary, #sorobanErrorsCard > summary { cursor: pointer; font-weight: 700; }
 #analysisBalance .section-head { margin-top: 10px; }
 #analysisBalance h3 { margin: 0; }
+#analysisBalance #dailyLimitForm { margin-bottom: 0; }
+#planTimeNote + h3 { margin-top: 18px !important; }
 .analysis-priority-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -372,6 +374,11 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
     <summary>きょう やること</summary>
     <h3>1日の学習時間（年齢×掛け目）</h3>
     <form id="planTimeForm" class="inline"><label>年齢<select id="planAge"></select></label><label>掛け目（1歳あたり）<select id="planFactor"></select></label><button class="secondary" type="submit">保存</button></form><p id="planTimeNote" class="fine"></p>
+    <h3>1日のチャレンジ回数の上限</h3>
+    <form id="dailyLimitForm" class="inline"><label>1日の上限<select id="dailyLimit" disabled></select></label><label>PINで追加する回数<select id="dailyAdd" disabled></select></label><button class="secondary" type="submit">保存</button></form>
+    <p id="dailyLimitNote" class="fine" role="status"></p>
+    <button type="button" id="dailyUnlock" class="secondary" hidden></button>
+    <p class="fine">上限に達すると、集約アプリの学習アプリへ移る部分に「今日の制限に達しました」と出ます。途中でやめた回も1回と数えます。追加は、集約アプリの画面でもPINでできます。</p>
     <div class="section-head">
       <h3>教科配分</h3>
       <button type="button" id="reloadPlanSettings" class="text">更新 ↻</button>
@@ -502,7 +509,7 @@ function switchPage(next) {
   if (next === 'post') void renderPost();
   if (next === 'stats') {
     void loadStatistics();
-    if ($('#analysisBalance').open) void loadPlanSettings();
+    if ($('#analysisBalance').open) { void loadPlanSettings(); void loadDailyLimit(); }
     if (loginLog && !loginLog.loaded) loadLoginLog().catch(error);
   }
   if (next === 'settings') {
@@ -1769,7 +1776,7 @@ async function loadPlanSettings(force = false) {
 }
 
 $('#analysisBalance').ontoggle = () => {
-  if (token && state && $('#analysisBalance').open) void loadPlanSettings();
+  if (token && state && $('#analysisBalance').open) { void loadPlanSettings(); void loadDailyLimit(); }
 };
 $('#reloadPlanSettings').onclick = () => loadPlanSettings(true);
 $('#planBalanceForm').onsubmit = event => {
@@ -2153,13 +2160,14 @@ function renderPin() {
 
 // 分析・管理の「年齢×掛け目」と「ゴールデンタイム」は、PINが解除されていないと選べない。
 // 保存ボタンの代わりに「🔒 PINを入力して変更」を出し、押すとPIN入力へ移る（解除後は元の位置へ戻る）。
-const PIN_LOCK_FORMS = ['#planTimeForm', '#goldenForm'];
+const PIN_LOCK_FORMS = ['#planTimeForm', '#goldenForm', '#dailyLimitForm'];
 function syncPinLocks() {
   const open = !!unlocked();
   for (const id of PIN_LOCK_FORMS) {
     const form = $(id);
     if (!form) continue;
-    for (const select of form.querySelectorAll('select')) select.disabled = !open;
+    // 上限は、今の設定を読めるまで選べない（読む前の値で上書きしないように）。
+    for (const select of form.querySelectorAll('select')) select.disabled = !open || (id === '#dailyLimitForm' && !dailyLimit);
     const button = form.querySelector('button[type="submit"]');
     button.textContent = open ? '保存' : '🔒 PINを入力して変更';
     button.classList.toggle('pin-lock', !open);
@@ -2170,6 +2178,72 @@ for (const id of PIN_LOCK_FORMS) $(id).querySelector('button[type="submit"]').ad
   e.preventDefault();
   redirectToPin();
 });
+// 2026-12-24：1日のチャレンジ回数の上限。設定と「今日だけ追加」。止めるのは集約アプリ。
+const LIMIT_API = API.replace('/chokomana-watch', '/chokomana-daily-limit');
+let dailyLimit = null, dailyLimitFor = '', dailyLimitBusy = false;
+function fillDailyLimit(select, max, value, none) {
+  const options = none ? [new Option('上限なし', '')] : [];
+  for (let n = 1; n <= max; n++) options.push(new Option(n + '回', String(n)));
+  if (value > max) options.push(new Option(value + '回', String(value)));
+  select.replaceChildren(...options);
+  select.value = value == null ? '' : String(value);
+}
+function renderDailyLimit(note = '') {
+  const form = $('#dailyLimitForm'), status = dailyLimit, button = $('#dailyUnlock');
+  if (!status) { $('#dailyLimitNote').textContent = note; button.hidden = true; syncPinLocks(); return; }
+  if (!form.contains(document.activeElement)) {
+    fillDailyLimit($('#dailyLimit'), 60, status.limit, true);
+    fillDailyLimit($('#dailyAdd'), 20, status.add, false);
+  }
+  $('#dailyLimitNote').textContent = note || (status.limit == null ? '今日は' + status.used + '回チャレンジ（上限なし）'
+    : '今日は' + status.used + '回チャレンジ・あと最大' + status.remaining + '回（上限' + status.limit + '回' + (status.extra ? '＋追加' + status.extra + '回' : '') + '）');
+  button.hidden = status.limit == null;
+  button.textContent = '今日だけ' + status.add + '回 追加する';
+  syncPinLocks();
+}
+async function loadDailyLimit() {
+  if (!token || dailyLimitBusy) return;
+  const who = token;
+  if (dailyLimitFor !== who) { dailyLimit = null; dailyLimitFor = who; }
+  if (!dailyLimit) renderDailyLimit('読み込んでいます…');
+  dailyLimitBusy = true;
+  try {
+    const status = await api('limit_status', {}, LIMIT_API);
+    if (token === who) { dailyLimit = status; renderDailyLimit(); }
+  } catch (e) {
+    if (token === who) renderDailyLimit('回数の上限を読み込めませんでした（' + e.message + '）');
+  } finally { dailyLimitBusy = false; }
+}
+$('#dailyLimitForm').onsubmit = event => {
+  event.preventDefault();
+  if (!unlocked()) return redirectToPin();
+  if (!dailyLimit) return;
+  const who = token, limit = $('#dailyLimit').value ? Number($('#dailyLimit').value) : null, add = Number($('#dailyAdd').value);
+  return perform(event.currentTarget.querySelector('button'), async () => {
+    const status = await api('limit_set', { limit, add }, LIMIT_API);
+    if (token !== who) return;
+    dailyLimit = status;
+    document.activeElement?.blur?.();
+    renderDailyLimit();
+    toast(limit == null ? '上限なしにしました。' : '1日の上限を' + limit + '回にしました。');
+  });
+};
+let dailyUnlockRequest = null;
+$('#dailyUnlock').onclick = () => {
+  if (!unlocked()) return redirectToPin();
+  const who = token;
+  return perform($('#dailyUnlock'), async () => {
+    // 通信が切れて押し直しても、二重に追加しない。
+    dailyUnlockRequest ??= crypto.randomUUID();
+    const add = dailyLimit.add, status = await api('limit_unlock', { request_id: dailyUnlockRequest }, LIMIT_API);
+    dailyUnlockRequest = null;
+    if (token !== who) return;
+    dailyLimit = status;
+    renderDailyLimit();
+    toast('今日だけ' + add + '回 追加しました。あと最大' + status.remaining + '回です。');
+  });
+};
+
 // 解除から10分で自動的に鍵をかけ直す。
 setInterval(syncPinLocks, 15000);
 
@@ -2213,7 +2287,7 @@ async function loadTargets(more=false){const serial=++targetRequestSerial;const 
 function renderTargets(){const host=$('#targets');host.replaceChildren();if(!targets.length)host.append(textNode('div','対象の項目がありません。','empty'));
  for(const t of targets){const item=targetState[t.target_key],done=!!item?.record,row=textNode('div','','target'+(done?' done':'')),label=textNode('div',t.label,'grow');label.append(textNode('small',done?'修了認定済み':'未認定'));const b=textNode('button',done?'認定を解除':'修了にする',done?'text':'secondary');b.disabled=false;b.onclick=()=>{if(!unlocked()){pendingGraduation={source:t.source_app,key:t.target_key};$('#pinForm').scrollIntoView({block:'center',behavior:'smooth'});$('#pinForm input').focus();toast('修了認定には管理用PINを入力してください。');return}return perform(b,async()=>{try{await api('graduate',{source_app:t.source_app,target_key:t.target_key,base_version:item?.version??null,enabled:!done});analysis.loadedAt=0;toast(done?'修了認定を解除しました。':'修了として認定しました。');}finally{await loadTargets()}})};row.append(label,b);host.append(row)}}
 $('#subject').onchange=()=>loadTargets().catch(error);$('#targetType').onchange=()=>loadTargets().catch(error);let searchTimer;$('#targetSearch').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadTargets().catch(error),350)};$('#loadMore').onclick=()=>perform($('#loadMore'),()=>loadTargets(true));
-$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳'+(a.detail.minutes_per_year?' × '+cmFmt1(a.detail.minutes_per_year)+'分':''):a.action==='golden_time'?'ゴールデンタイム：朝 '+loginClock(a.detail.morning[0])+'〜'+loginClock(a.detail.morning[1])+'・夕方 '+loginClock(a.detail.evening[0])+'〜'+loginClock(a.detail.evening[1]):a.action==='next'?(a.detail.enabled?'次の級へ：':'次の級へを解除：')+a.detail.target_key:a.action==='later'?(a.detail.enabled?'時期尚早に設定（'+a.detail.until+'から再開）：':'時期尚早を解除：')+a.detail.target_key:a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
+$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳'+(a.detail.minutes_per_year?' × '+cmFmt1(a.detail.minutes_per_year)+'分':''):a.action==='golden_time'?'ゴールデンタイム：朝 '+loginClock(a.detail.morning[0])+'〜'+loginClock(a.detail.morning[1])+'・夕方 '+loginClock(a.detail.evening[0])+'〜'+loginClock(a.detail.evening[1]):a.action==='next'?(a.detail.enabled?'次の級へ：':'次の級へを解除：')+a.detail.target_key:a.action==='daily_limit'?'1日の上限：'+(a.detail.limit==null?'なし':a.detail.limit+'回')+'・追加'+a.detail.add+'回ずつ':a.action==='daily_limit_unlock'?'今日だけ追加：'+a.detail.add+'回':a.action==='later'?(a.detail.enabled?'時期尚早に設定（'+a.detail.until+'から再開）：':'時期尚早を解除：')+a.detail.target_key:a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token)refresh().catch(error)});window.addEventListener('online',()=>{if(token)refresh().catch(error)});setInterval(() => {
   if (token && !document.hidden && (page === 'home' || page === 'talk')) {
     refresh(false).catch(() => { $('#syncTime').textContent = '接続を再確認中'; });
