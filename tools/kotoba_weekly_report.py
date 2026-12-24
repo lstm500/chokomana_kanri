@@ -22,6 +22,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 from reportlab.lib import colors  # noqa: E402
 from reportlab.lib.pagesizes import A4  # noqa: E402
 from reportlab.lib.styles import ParagraphStyle  # noqa: E402
@@ -265,7 +266,7 @@ def stage_chart(u, path, width_in, highlight=None):
     if not items:
         return None
     items = items[::-1]
-    h = max(0.27 * len(items) + 0.5, 1.15)
+    h = max(0.27 * len(items) + 0.65, 1.3)
     fig, ax = plt.subplots(figsize=(width_in, h), dpi=200)
     y = range(len(items))
     cols = ["#c2571a" if highlight and k == highlight else "#247968" for _, _, _, k in items]
@@ -273,13 +274,17 @@ def stage_chart(u, path, width_in, highlight=None):
     ax.barh([i - 0.2 for i in y], [n7 for _, _, n7, _ in items], height=0.38, color="#d3ddd9", label="今週")
     for i, (_, n, n7, _) in enumerate(items):
         ax.text(n + 0.2, i + 0.2, str(n), va="center", fontsize=7.5, color="#333333")
+        ax.text(n7 + 0.2, i - 0.2, str(n7), va="center", fontsize=6.5, color="#6b7a75")
+    fig.legend(handles=[Patch(color="#247968", label="直近4週の誤答"), Patch(color="#d3ddd9", label="今週の誤答")],
+               loc="upper center", ncol=2, fontsize=6.5, frameon=False, handlelength=1.2, borderaxespad=0.2)
+    ax.set_xlim(0, max(max(n, n7) for _, n, n7, _ in items) * 1.12 + 1)
     ax.set_yticks(list(y))
     ax.set_yticklabels([lab for lab, _, _, _ in items], fontsize=6.5)
     ax.tick_params(axis="x", labelsize=7)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
     ax.tick_params(axis="x", labelsize=6)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.2 / h))
     fig.savefig(path)
     plt.close(fig)
     return Image(path, width=width_in * 25.4 * mm, height=h * 25.4 * mm)
