@@ -263,6 +263,14 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
   #nav button { flex: 1; min-width: 0; padding-inline: 2px; text-align: center; }
   #nav button span { overflow-wrap: anywhere; }
   #managerScroll { flex: 1 1 0; padding-bottom: 96px; }
+  /* 2026-12-24：スマホではメニューを画面の上（ロゴの下）に置く。下に固定すると、右下に出るStreamlitのマークに「投稿」が隠れて押せなかった。 */
+  .layout > aside { padding: 12px 12px 8px; }
+  #nav { position: static; margin-top: 10px; padding: 4px; gap: 2px; border: 1px solid var(--line); border-radius: 16px; }
+  #nav button { position: relative; align-items: center; justify-content: center; min-height: 48px; padding: 4px 2px !important; line-height: 1.5; white-space: nowrap; }
+  #nav button span { overflow-wrap: normal; }
+  #nav i { top: 5px; left: 50%; margin-left: 12px; }
+  #managerScroll { padding-bottom: 72px; }
+  #toast { bottom: 24px; }
 }
 
 /* きょうの学習：毎日見る情報を上に、コンパクトに */
