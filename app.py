@@ -326,6 +326,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .ps-actions a,.ps-actions button{font-size:12px!important;min-height:30px!important;padding:4px 10px!important;border-radius:999px!important;text-align:center;white-space:nowrap}
 .ps-item{grid-template-columns:minmax(0,1fr)!important;padding:14px 0 18px!important}.ps-foot{display:flex;justify-content:space-between;align-items:center;gap:24px;margin-top:10px}.ps-foot a{font-size:12px;min-height:32px;padding:6px 14px;border-radius:999px;text-decoration:none;display:inline-flex;align-items:center}
 .ps-foot button{font-size:12px!important;min-height:32px!important;padding:4px 14px!important;border-radius:999px!important}
+.ps-foot a,.ps-foot button{white-space:nowrap}
+@media(max-width:600px){.ps-foot{gap:10px}.ps-foot a{padding:6px 11px}.ps-foot button{padding:4px 11px!important}}
 .ps-actions .ps-soon{font-size:10px;color:var(--muted);text-align:center;line-height:1.3;max-width:96px;white-space:normal}
 /* むずかしいボタンのリスト：1件ずつをコンパクトに */
 #difficultSection .card{padding:6px 14px!important}
@@ -603,22 +605,22 @@ $('#difficultRefresh').onclick=()=>refreshDifficult();
 // 知識が足りない段階の問題を、1問ずつ・教え方つきで並べる。レポートの定期実行が public.cm_parent_study に取り込む。
 // 「この問題を開く」は、むずかしいボタンのリストと同じ確認モード（記録しない）でその1問を開く。
 const STUDY_API=API.replace('/chokomana-watch','/chokomana-watch-study');
-let parentStudyShowDone=false,parentStudyData={open:[],done:[]},parentStudySerial=0,parentStudyBusy=false;
+let parentStudyShowDone=false,parentStudyData={open:[],done:[],later:[]},parentStudySerial=0,parentStudyBusy=false;
 async function loadParentStudy(){
  const serial=++parentStudySerial,who=token;if(!who)return;
  const r=await api('parent_study_list',{},STUDY_API);if(token!==who||serial!==parentStudySerial)return;
- parentStudyData={open:Array.isArray(r.open)?r.open:[],done:Array.isArray(r.done)?r.done:[]};renderParentStudy();
+ parentStudyData={open:Array.isArray(r.open)?r.open:[],done:Array.isArray(r.done)?r.done:[],later:Array.isArray(r.later)?r.later:[]};renderParentStudy();
 }
 async function refreshParentStudy(){if(!token||parentStudyBusy)return;try{await loadParentStudy()}catch(e){$('#parentStudyStatus').textContent='一覧を取得できませんでした。更新して再試行してください。'}}
 function renderParentStudy(){
  const host=$('#parentStudyList');if(!host)return;host.replaceChildren();
  const names={kotoba:'国語・ことば',geometry:'算数',soroban:'そろばん',english:'英語'};
- const open=parentStudyData.open,done=parentStudyData.done;
+ const open=parentStudyData.open,done=parentStudyData.done,later=parentStudyData.later||[];
  $('#parentStudyCount').textContent=open.length+'件';$('#parentStudyLeft').replaceChildren(document.createTextNode(open.length),textNode('small','件'));$('#parentStudyCount').setAttribute('aria-label','未完了 '+open.length+'件');
- const items=parentStudyShowDone?[...open,...done]:open;
- if(!items.length)host.append(textNode('p',open.length||!done.length?'いま、一緒に学習する問題はありません。':'いまの問題は全部やりました。','empty'));
+ const items=parentStudyShowDone?[...open,...later,...done]:open;
+ if(!items.length)host.append(textNode('p',open.length||later.length||!done.length?'いま、一緒に学習する問題はありません。':'いまの問題は全部やりました。','empty'));
  for(const it of items){
-  const isDone=!!it.done_at,card=textNode('article','','ps-item'+(isDone?' done':'')),body=textNode('div','','ps-body');
+  const isDone=!!it.done_at,card=textNode('article','','ps-item'+(isDone||it.later_until?' done':'')),body=textNode('div','','ps-body');
   const when=it.report_date?it.report_date.slice(5).replace('-','/').replace(/^0/,'').replace('/0','/'):'';
   const q=document.createElement('p');q.className='ps-q';
   q.append(document.createTextNode((it.question_label||'')+'　選んだ答え：'),textNode('b',it.wrong_answer||'－'),
@@ -639,12 +641,26 @@ function renderParentStudy(){
   // 「一緒にやった」は「この問題を開く」から離し、カードのいちばん下（教え方の下）の右に置く（誤タップ防止）。
   // 2つのボタンはカードの下にまとめ、「この問題を開く」は左、「一緒にやった」は右に離して置く。
   // カードの上側にはボタンを置かないので、次のカードの「この問題を開く」とも近くならない。
-  const foot=textNode('div','','ps-foot');foot.append(...actions.childNodes,b);card.append(body,foot);host.append(card);
+  const foot=textNode('div','','ps-foot');foot.append(...actions.childNodes);if(!isDone&&it.category_label)foot.append(parentStudyLaterButton(it));if(!it.later_until)foot.append(b);card.append(body,foot);host.append(card);
  }
- $('#parentStudyShowDone').textContent=parentStudyShowDone?'終わったものを隠す':'終わったものも表示（'+done.length+'件）';
+ $('#parentStudyShowDone').textContent=later.length?(parentStudyShowDone?'終わったもの・時期尚早を隠す':'終わったもの・時期尚早も表示（'+(done.length+later.length)+'件）'):parentStudyShowDone?'終わったものを隠す':'終わったものも表示（'+done.length+'件）';
  const reports=[...new Set(open.map(x=>(names[x.source_app]||x.source_app)+' '+(x.report_date||'').slice(5).replace('-','/')))];
  $('#parentStudySource').textContent=reports.length?'もとにしたレポート：'+reports.join('・'):'';
- $('#parentStudyStatus').textContent='週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」を押してください。';
+ $('#parentStudyStatus').textContent='週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」、まだ早い内容は「時期尚早」を押してください。';
+}
+// 時期尚早：同じ内容（三角形の面積 など）の問題をまとめて2週間この一覧に出さない。期限は保存先が決め、その日になると自動で戻る。
+function parentStudyLaterButton(it){
+ const last=laterLastDay(it),b=textNode('button',last?'時期尚早（'+last+'まで）':'時期尚早',last?'primary':'secondary');b.type='button';
+ b.title=last?'押すと解除します':'2週間、この一覧に出しません';
+ b.setAttribute('aria-label',it.category_label+(last?'の時期尚早を解除':'を時期尚早にする（2週間、この一覧に出さない）'));
+ b.onclick=()=>perform(b,async()=>{
+  const owner=token;parentStudyBusy=true;
+  try{const r=await api('parent_study_later',{id:it.id,enabled:!last},STUDY_API);if(token!==owner)return;
+   toast(last?it.category_label+'の時期尚早を解除しました。':it.category_label+'を時期尚早にしました。同じ内容の問題は'+laterLastDay({later_until:r.until})+'まで、この一覧に出しません。');
+   ++parentStudySerial;await loadParentStudy().catch(()=>{if(token===owner)$('#parentStudyStatus').textContent='最新の一覧を取得できませんでした。'})}
+  finally{parentStudyBusy=false}
+ });
+ return b;
 }
 $('#openParentStudy').onclick=()=>{const t=$('#parentStudyTitle');t.setAttribute('tabindex','-1');t.focus({preventScroll:true});t.scrollIntoView({block:'start'})};
 $('#parentStudyShowDone').onclick=()=>{parentStudyShowDone=!parentStudyShowDone;renderParentStudy()};
