@@ -7,7 +7,7 @@
 
 選び方はレポートと同じ：
   国語　：ボトルネックを判定できた単元ごとに、その段階の実例（最大3問）
-  そろばん：いまのボトルネック（数の入れ方など）の誤答例（最大3問）
+  そろばん：いまのボトルネックの細かい原因にあたる誤答例（最大3問）。教え方は問題ごと（どこを見るか）
   図形　：「今週のつまずき」（analysis.json の tsumazuki）の問題の種類ごとに、いちばん新しい誤答1問
 """
 import json
@@ -83,32 +83,28 @@ def from_kotoba(report, report_key, unit_names, sub_names, bottleneck, factor_in
 
 
 # ── そろばん ──
-def from_soroban(report, report_key, groups_info, formula):
-    groups = {g["group"]: g for g in report.get("groups") or [] if isinstance(g, dict) and g.get("group")}
-    known = [k for k in ("input", "carry", "bead", "focus") if groups.get(k, {}).get("this")]
+def from_soroban(period_end, report_key, examples):
+    """examples：soroban_weekly_report.py の study_examples()（ボトルネックの誤答例。教え方は問題ごと）。"""
     items = []
-    if known:
-        top = max(known, key=lambda k: (groups[k]["this"], -groups[k]["prev"]))
-        info = groups_info[top]
-        for e in (report.get("examples") or {}).get(top, [])[:3]:
-            terms, ops = e.get("terms") or [], e.get("ops") or []
-            if len(terms) < 2 or len(ops) != len(terms) - 1:
-                continue
-            key = json.dumps({"terms": terms, "operators": ops}, ensure_ascii=False, separators=(",", ":"))
-            qid = "soroban:problem:v1:" + key
-            items.append({
-                "item_key": qid, "question_id": qid, "menu_id": "soroban:report",
-                "snapshot": {"question": {"a": terms[0], "b": terms[1], "op": ops[0], "terms": terms,
-                                          "operators": ops, "answer": e.get("answer")}},
-                "unit": "そろばん・" + str(e.get("unit") or ""),
-                "gap": info["name"],
-                "prompt": formula(e).rsplit("＝", 1)[0] + "＝？",
-                "wrong": str(e.get("given")),
-                "right": str(e.get("answer")),
-                "how": "。".join(t.rstrip("。") for t in info.get("tips") or []) + "。",
-                "at": jst_iso(e.get("at"), report.get("period_end")),
-            })
-    return doc("soroban", report_key, report.get("period_end"), items)
+    for e in examples:
+        terms, ops = e.get("terms") or [], e.get("ops") or []
+        if len(terms) < 2 or len(ops) != len(terms) - 1:
+            continue
+        key = json.dumps({"terms": terms, "operators": ops}, ensure_ascii=False, separators=(",", ":"))
+        qid = "soroban:problem:v1:" + key
+        items.append({
+            "item_key": qid, "question_id": qid, "menu_id": "soroban:report",
+            "snapshot": {"question": {"a": terms[0], "b": terms[1], "op": ops[0], "terms": terms,
+                                      "operators": ops, "answer": e.get("answer")}},
+            "unit": "そろばん・" + str(e.get("unit") or ""),
+            "gap": e.get("gap"),
+            "prompt": e.get("prompt"),
+            "wrong": str(e.get("given")),
+            "right": str(e.get("answer")),
+            "how": e.get("how") or "",
+            "at": jst_iso(e.get("at"), period_end),
+        })
+    return doc("soroban", report_key, period_end, items)
 
 
 # ── 図形 ──

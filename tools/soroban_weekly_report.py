@@ -4,8 +4,14 @@
     python3 tools/soroban_weekly_report.py report.json out.pdf
 
 report.json は Supabase の
-    select public.cm_soroban_weekly_report_v2('<profile_id>');
-の結果（jsonb）をそのまま保存したもの。
+    select public.cm_soroban_weekly_report_v3('<profile_id>')::text j;
+の結果（JSON）をそのまま保存したもの（tools/save_sql_json.py で取り出せる）。
+原因の推定は tools/soroban_cause.py（ルール soroban-cause-v3）。
+
+書き出すもの：
+    out.pdf                    レポート（今週の誤答が0問のときは作らない）
+    out.pdf.slack.txt          Slack に投稿する本文
+    out.pdf.parent_study.json  親と学習しようリスト用
 """
 import json
 import os
@@ -13,6 +19,10 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 import matplotlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import parent_study  # noqa: E402
+import soroban_cause as sc  # noqa: E402
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
@@ -47,121 +57,185 @@ GRAY = colors.HexColor("#6b7a75")
 LINE = colors.HexColor("#d5e0dc")
 WIDTH = 170 * mm
 
-# ミスを「どの力のつまずきか」でまとめた分類（DB側の group と対応）
+# つまずきの分類（4つ＋特定しにくい）と、その中の細かい原因（対策はこの細かい原因ごとに決める）
 GROUPS = {
-    "input": {
-        "name": "数の入れ方（数の飛ばし・入れ忘れ・2回入れ）",
-        "short": "数の入れ方",
-        "what": "計算そのものより、「いまどの数を入れているか」を保つところでつまずいています。"
-                "問題の数を読み取ってそろばんに置く途中で、数や位が抜けたり重なったりしています。",
-        "tips": ["1つ入れたら、指やえんぴつで次の数をおさえてから入れる",
-                 "数を声に出して読んでから入れる（例：「はちじゅうよん」）"],
-    },
-    "carry": {
-        "name": "くり上がり・くり下がり",
-        "short": "くり上がり・下がり",
-        "what": "答えがちょうど10（100）ずれています。となりの位に1を入れる・取るのを忘れている（または入れすぎている）可能性があります。",
-        "tips": ["＋9・＋8・＋7など、くり上がる足し算だけを短く練習する",
-                 "くり上がったら「ひとつ上がる」と小さく声に出す"],
-    },
-    "bead": {
-        "name": "珠の動かし方（5の珠・1の珠）",
-        "short": "珠の動かし方",
-        "what": "答えが1や5ずれています。5の珠の入れ方・はらい方や、1の珠の数を取り違えている可能性があります。",
-        "tips": ["1けたで5のあわせ・わけ（＋4＝＋5−1 など）を練習する",
-                 "入れたあとに珠の形を目で確かめてから次へ進む"],
-    },
-    "focus": {
-        "name": "答えの書き方・集中",
-        "short": "答えの書き方・集中",
-        "what": "計算以外のところ（答えの書き間違い、途中の答えを書いた、極端な答え）でミスしています。",
-        "tips": ["答えを入れる前に、声に出して読んで確かめる",
-                 "疲れていないか見て、1回の問題数を減らす"],
-    },
-    "unknown": {
-        "name": "特定しにくいずれ（位の数字が違う など）",
-        "short": "特定しにくい",
-        "what": "答えのずれ方だけでは原因を絞りきれないミスです。",
-        "tips": [],
-    },
+    "input": {"name": "数の入れ方（数の飛ばし・入れ忘れ・2回入れ）", "short": "数の入れ方"},
+    "carry": {"name": "くり上がり・くり下がり（10をつくる・くずす）", "short": "くり上がり・下がり"},
+    "bead": {"name": "珠の動かし方（5の珠・1の珠）", "short": "珠の動かし方"},
+    "focus": {"name": "答えの書き方・集中", "short": "答えの書き方・集中"},
+    "unknown": {"name": "特定しにくいずれ", "short": "特定しにくい"},
 }
-
-PLACE = ["一の位", "十の位", "百の位", "千の位", "万の位"]
-NAMES = {
-    "term_skipped": "数を1つまるごと飛ばした",
-    "term_doubled": "同じ数を2回入れた",
-    "sign_reversed": "足すと引くを逆にした",
-    "one_bead": "1の珠を1つ多く・少なく入れた",
-    "digits_swapped": "答えの数字の順番が入れかわった",
-    "digit_extra": "答えを書くとき数字が1つ多く入った",
-    "partial_sum": "途中までの答えを書いた",
-    "answer_is_term": "問題の数をそのまま答えた",
-    "input_noise": "答えの入力ミス（数字が多すぎる）",
-    "far_off": "答えが大きく外れた",
-    "other": "分類できない",
+SUBS = {
+    "skip": {"name": "数や位を入れ忘れる",
+             "what": "計算の手順よりも、「いまどの数のどの位を入れているか」を保つところで抜けています。",
+             "tips": ["1つ入れたら、指（えんぴつ）で次の数をおさえてから入れる", "数を位ごとに区切って声に出してから入れる（59なら「ごじゅう・きゅう」）"],
+             "goal": "同じ単元を12問、数を声に出しながらやって、入れ忘れが1問以下"},
+    "double": {"name": "同じ数や位を2回入れる",
+               "what": "入れ終わった数をもう一度入れています。どこまで入れたかの目じるしがない可能性があります。",
+               "tips": ["入れ終わった数に指をずらしていく（入れた数は指の左側）", "1つ入れるごとに「1つ目」「2つ目」と数える"],
+               "goal": "12問やって、2回入れが1問以下"},
+    "sign": {"name": "足すと引くを逆にする",
+             "what": "記号（＋・−）を見ずに、前の数と同じ動きを続けている可能性があります。",
+             "tips": ["数を入れる前に「たす」「ひく」を声に出す", "引き算の記号に、問題を始める前に指でしるしをつける"],
+             "goal": "足し算・引き算がまざる問題を12問やって、逆にするのが0問"},
+    "read": {"name": "数字を逆に読む（59を95など）",
+             "what": "2けたの数の十の位と一の位を入れかえて読んでいる可能性があります。",
+             "tips": ["数を「ごじゅう・きゅう」と十の位から区切って読む", "十の位を入れるときは十の位の数字を指さす"],
+             "goal": "12問やって、読みちがいが0問"},
+    "comp": {"name": "10をつくるときの「のこりの数」を1つ数えちがえる",
+             "what": "くり上がり（くり下がり）そのものは忘れていません。はらう数・入れる数（10の補数）が1つずれて、答えがその位で1ずれている可能性があります。",
+             "tips": ["{pairs}を、1けたのそろばんで1日3回ずつ。{say}と、動かす数を先に声に出す",
+                      "アプリの「補数名人」で、10の補数（1と9、2と8、3と7、4と6）をすぐ言えるようにする"],
+             "goal": "{pairs}を3回続けて、止まらずに正しく動かせる"},
+    "carry1": {"name": "上の位の1を入れ忘れる・2回入れる",
+               "what": "一の位（十の位）の珠は正しく動かしていますが、となりの位に1を入れる・取るところが抜けている可能性があります。",
+               "tips": ["{pairs}を1日3回ずつ。珠をはらったら、すぐ「ひとつ上がる」と声に出して上の位に1を入れる",
+                        "アプリの「初級・足し算2｜1桁・繰り上がりあり」を12問、声に出しながらやる"],
+               "goal": "くり上がりのある1けたの足し算を12問やって、10ずれが0問"},
+    "five": {"name": "5の珠の合わせ・分け（5を入れて、のこりをはらう）",
+             "what": "5の珠を使う動き（例：4を足す＝5を入れて1をはらう）で、5の珠か1の珠のどちらかが抜けている可能性があります。",
+             "tips": ["{pairs}を、1けたのそろばんで1日3回ずつ。{say}と声に出す",
+                      "アプリの「補数名人」で、5の補数（1と4、2と3）をすぐ言えるようにする"],
+             "goal": "{pairs}を3回続けて、止まらずに正しく動かせる"},
+    "one": {"name": "1の珠の数ちがい（そのまま入れる数が1つずれる）",
+            "what": "補数を使わない、そのまま入れる・はらう動きで、1の珠が1つ多い（少ない）可能性があります。急いで珠をはじいていないか見てください。",
+            "tips": ["入れたあとに、その位の珠の形を見て数を言ってから次へ進む", "はやさより正しさ：1問ごとに、親指と人さし指を止めてから次の数を見る"],
+            "goal": "12問やって、1ずれ・10ずれが1問以下"},
+    "write": {"name": "答えの書きまちがい（数字の抜け・入れかわり）",
+              "what": "計算は合っていても、答えを入力するところで数字が抜けたり入れかわったりしている可能性があります。",
+              "tips": ["答えを入れる前に、そろばんの数を声に出して読む", "入れた数字を指でなぞって見直してから決定をおす"],
+              "goal": "12問やって、書きまちがいが0問"},
+    "lost": {"name": "途中でわからなくなる（大きく外れた答え・途中の答え）",
+             "what": "計算の途中でどこまで入れたかを見失い、大きく外れた答えになっている可能性があります。",
+             "tips": ["「全部入れた？」と聞いて、うなずいてから答えを入れる", "わからなくなったら、ご破算（はじめから）にしてよいと決めておく"],
+             "goal": "12問やって、大きく外れた答えが1問以下"},
+    "rush": {"name": "急いで答える・時間切れ",
+             "what": "ふだんの4分の1より短い時間で答えた誤答（または時間切れ）です。計算せずに答えている可能性があります。",
+             "tips": ["疲れていないか見て、1回の問題数を減らす", "「はやさは見ないよ、正しければ金メダル」と始める前に伝える"],
+             "goal": "12問やって、急いで答えた誤答が0問"},
+    "unknown": {"name": "原因をしぼれない", "what": "答えのずれ方だけでは原因をしぼれないミスです。", "tips": [], "goal": ""},
 }
+SURE = [(0.7, "高"), (0.4, "中"), (0.0, "低")]
 
 
-def place(p):
-    p = int(p)
-    return PLACE[p] if 0 <= p < len(PLACE) else f"{10 ** p:,}の位"
+def rows_of(report):
+    keys = ("at", "wk", "unit", "terms", "ops", "answer", "given", "ok", "latency_ms", "status")
+    return [dict(zip(keys, r)) for r in report.get("rows") or []]
 
 
-def label(key):
-    t, _, p = key.partition(":")
-    if t == "place_missed":
-        return f"{place(p)}を入れ忘れた"
-    if t == "place_doubled":
-        return f"{place(p)}を2回入れた"
-    if t == "place_only":
-        return f"{place(p)}の数字だけ違う"
-    if t == "digit_dropped":
-        return "答えを書くとき数字が1つ抜けた"
-    if t == "carry":
-        return f"くり上がり・くり下がり（{10 ** int(p):,}ずれ）"
-    if t == "five_bead":
-        return f"5の珠のミス（{5 * 10 ** int(p):,}ずれ）"
-    return NAMES.get(t, t)
+def summarize(report):
+    """原因を推定して、レポートに使う数字をまとめる。"""
+    use, theta, total = sc.analyze(rows_of(report))
+    out = {"use": use, "weeks": {}, "units": {}}
+    for wk in ("this", "prev"):
+        rs = [r for r in use if r["wk"] == wk]
+        es = [r for r in rs if not r["ok"]]
+        g, s = {}, {}
+        for r in es:
+            for k, v in r["groups"].items():
+                g[k] = g.get(k, 0) + v
+            for k, v in r["subs"].items():
+                s[k] = s.get(k, 0) + v
+        out["weeks"][wk] = {"n": len(rs), "e": len(es), "groups": g, "subs": s, "errors": es}
+    for r in use:
+        if r["wk"] not in ("this", "prev"):
+            continue
+        u = out["units"].setdefault(r["unit"], {"unit": r["unit"], "n_this": 0, "e_this": 0, "n_prev": 0, "e_prev": 0,
+                                                "subs": {}, "groups": {}, "other": False})
+        u["n_" + r["wk"]] += 1
+        if not r["ok"]:
+            u["e_" + r["wk"]] += 1
+            if r["wk"] == "this":
+                for k, v in r["subs"].items():
+                    u["subs"][k] = u["subs"].get(k, 0) + v
+                for k, v in r["groups"].items():
+                    u["groups"][k] = u["groups"].get(k, 0) + v
+    for o in report.get("other_units") or []:
+        out["units"][o["unit"]] = dict(o, subs={}, groups={}, other=True)
+    # いまのボトルネック：今週の重みが最大の分類と、その中でいちばん多い細かい原因
+    tw = out["weeks"]["this"]
+    known = {k: v for k, v in tw["groups"].items() if k != "unknown" and v > 0}
+    out["top"] = out["sub"] = None
+    if known:
+        top = max(known, key=lambda k: (known[k], -out["weeks"]["prev"]["groups"].get(k, 0)))
+        subs = {k: v for k, v in tw["subs"].items() if sc.SUB_GROUP[k] == top}
+        sub = max(subs, key=subs.get)
+        clear = sum(r["groups"].get(top, 0) for r in tw["errors"] if r["groups"].get(top, 0) >= 0.8)
+        out.update(top=top, sub=sub, sure=next(lab for th, lab in SURE if clear / known[top] >= th))
+        out["pairs"] = pairs(use, sub)
+        out["evidence"] = evidence(use, total, sub)
+        ex = sorted((r for r in tw["errors"] if r["subs"].get(sub, 0) >= 0.3),
+                    key=lambda r: (round(r["subs"][sub], 1), r["at"]), reverse=True)
+        out["examples"] = ex[:3]
+    return out
 
 
-def reason(r):
-    t = r.get("type")
-    if t == "combo":
-        parts = [reason(x).removesuffix("可能性").removesuffix("の") for x in r.get("parts", [])]
-        return "2つ重なった可能性：" + "＋".join(parts)
-    if t == "place_missed":
-        return f"{r['term']}の{int(r['value']):,}（{place(r['place'])}）が抜けた可能性"
-    if t == "place_doubled":
-        return f"{r['term']}の{int(r['value']):,}（{place(r['place'])}）を2回入れた可能性"
-    if t == "term_skipped":
-        return f"{r['index']}つ目の{r['term']}を飛ばした可能性"
-    if t == "term_doubled":
-        return f"{r['index']}つ目の{r['term']}を2回入れた可能性"
-    if t == "sign_reversed":
-        return f"{r['term']}を足すと引くを逆にした可能性"
-    if t == "carry":
-        return f"{place(r['place'])}へのくり上がり・くり下がりの可能性"
-    if t == "five_bead":
-        return f"{place(r['place'])}の5の珠の可能性"
-    if t == "one_bead":
-        return "一の位の1の珠の数ちがいの可能性"
-    if t == "digits_swapped":
-        return "答えの数字の順番が入れかわった可能性"
-    if t == "place_only":
-        return f"{place(r['place'])}の数字だけが違う"
-    if t == "digit_dropped":
-        return f"答えの{place(r['place'])}の数字が抜けた可能性"
-    if t == "digit_extra":
-        return "答えに余分な数字が1つ入った可能性"
-    if t == "partial_sum":
-        return f"{r['index']}つ目までの途中の答えを書いた可能性"
-    if t == "answer_is_term":
-        return f"{r['index']}つ目の数（{r['term']}）をそのまま答えた可能性"
-    if t == "input_noise":
-        return "数字を入れすぎた可能性"
-    if t == "far_off":
-        return "答えが大きく外れている"
-    return "分類できない"
+def pairs(use, sub):
+    """その原因が出た運珠（今週を2倍の重み）。[(今の数, 足す・引く数, 足し算か, 技)]"""
+    score = {}
+    for r in use:
+        if r["ok"] or r["wk"] == "base" and sub in ("skip", "double"):
+            continue
+        for c in r["cause"]:
+            for k, d in zip(c["kinds"], c["details"]):
+                if sc.KIND_SUB[k] == sub and d.get("tech") in ("ten", "ten_five", "five") and "on" in d:
+                    key = (d["on"], d["a"], d["add"], d["tech"])
+                    score[key] = score.get(key, 0) + c["w"] * (2 if r["wk"] == "this" else 1)
+    best = sorted(score, key=lambda k: -score[k])[:3]
+    default = {"comp": [(8, 7, True, "ten"), (6, 8, True, "ten_five"), (7, 6, True, "ten_five")],
+               "carry1": [(9, 9, True, "ten"), (8, 7, True, "ten"), (7, 8, True, "ten")],
+               "five": [(3, 4, True, "five"), (4, 3, True, "five"), (2, 4, True, "five")]}
+    return best or default.get(sub, [])
+
+
+def pair_text(ps):
+    return "「" + "」「".join(f"{on}{'＋' if add else '−'}{a}" for on, a, add, _ in ps) + "」"
+
+
+def say_text(ps):
+    on, a, add, tech = ps[0]
+    if tech == "five":
+        return f"「{a}を足す＝5を入れて{5 - a}をはらう」" if add else f"「{a}を引く＝5をはらって{5 - a}を入れる」"
+    return f"「{a}を足す＝{10 - a}をはらって10を入れる」" if add else f"「{a}を引く＝10をはらって{10 - a}を入れる」"
+
+
+def tips_of(sub, ps, example_term=None):
+    info = SUBS[sub]
+    read = "ごじゅう・きゅう"
+    fill = {"pairs": pair_text(ps) if ps else "", "say": say_text(ps) if ps else "", "read": read}
+    return [t.format(**fill) for t in info["tips"]], info["goal"].format(**fill)
+
+
+def evidence(use, total, sub):
+    """根拠の1文：直近4週間の「その動きが出た回数あたりのミス率」を、そのまま入れる動きとくらべる。"""
+    def rate(kinds, opp):
+        w = sum(r["kinds"].get(k, 0) for r in use if not r["ok"] for k in kinds)
+        n = total.get(opp, 0)
+        return (w / n * 100, n) if n else (None, 0)
+    base, _ = rate(["mc_direct"], "mc_direct")
+    if sub == "comp":
+        v, n = rate(["mc_ten", "mc_ten_five", "ten_comp"], "carry_forgot")
+        name = "くり上がり・くり下がりの動き"
+    elif sub == "carry1":
+        v, n = rate(["carry_forgot", "carry_double", "cascade"], "carry_forgot")
+        name = "くり上がり・くり下がりの動き"
+    elif sub == "five":
+        v, n = rate(["five", "mc_five"], "five")
+        name = "5の珠を合わせる・分ける動き"
+    elif sub in ("skip", "double"):
+        v, n = rate([sub], sub)
+        return (f"直近4週間では、数字1つを入れるごとに約{v:.1f}%の割合で起きています"
+                f"（数字を8つ入れる問題なら、およそ{min(99, v * 8):.0f}%の問題で起きる計算）。") if v else ""
+    else:
+        return ""
+    if v is None or n < 30 or not base:
+        return ""
+    return (f"直近4週間では、{name}1回あたり約{v:.1f}%でこのミスが起きています"
+            f"（そのまま入れる動きの数えちがいは約{base:.1f}%）。")
+
+
+def approx(v):
+    return f"約{v:.0f}問" if v >= 0.95 else "1問未満"
 
 
 def formula(e):
@@ -266,12 +340,11 @@ def hbar(items, path, width_in, highlight=None):
     return Image(path, width=width_in * 25.4 * mm * k, height=h * 25.4 * mm * k)
 
 
-def build_once(report, out):
-    rt, rp = report["responses_this"], report["responses_prev"]
-    et, ep = report["errors_this"], report["errors_prev"]
+def build_once(report, sm, out):
+    tw, pw = sm["weeks"]["this"], sm["weeks"]["prev"]
+    rt, rp, et, ep = tw["n"], pw["n"], tw["e"], pw["e"]
     start, end = md(report["period_start"]), md(report["period_end"])
-    types = report["types"]
-    groups = {g["group"]: g for g in report.get("groups", [])}
+    top, sub = sm["top"], sm["sub"]
     temp = []
     story = [
         Paragraph("そろばん ミスの傾向レポート", S["title"]),
@@ -281,19 +354,21 @@ def build_once(report, out):
     ]
 
     # 今週のポイント
-    by_err = sorted(report["units"], key=lambda u: -u["errors_this"])
+    units = sorted(sm["units"].values(), key=lambda u: (-u["n_this"], -u["n_prev"]))
+    by_err = sorted((u for u in units if not u["other"]), key=lambda u: -u["e_this"])
     points = []
     if rt and rp:
         diff = et / rt * 100 - ep / rp * 100
         points.append(f"誤答率は {pct(ep, rp)} → <b>{pct(et, rt)}</b>（{abs(diff):.1f}ポイント"
                       f"{'下がりました' if diff < 0 else '上がりました'}）")
-    if types and types[0]["this"]:
-        points.append(f"一番多いミス：<b>{label(types[0]['key'])}</b>（{types[0]['this']}件）")
-    if by_err and by_err[0]["errors_this"]:
-        points.append(f"誤答が一番多い単元：<b>{by_err[0]['unit']}</b>（{by_err[0]['errors_this']}問）")
+    elif rt:
+        points.append(f"誤答率は <b>{pct(et, rt)}</b>（前週は解答なし）")
+    if top:
+        points.append(f"一番多い原因：<b>{SUBS[sub]['name']}</b>（{approx(tw['subs'][sub])}）")
+    if by_err and by_err[0]["e_this"]:
+        points.append(f"誤答が一番多い単元：<b>{by_err[0]['unit']}</b>（{by_err[0]['e_this']}問）")
     story += [KeepTogether([Paragraph("今週のポイント", S["h1"]),
-              boxed(Paragraph("<br/>".join("・" + p for p in points) or "今週は集計対象の誤答はありませんでした",
-                              S["body"]))])]
+              boxed(Paragraph("<br/>".join("・" + p for p in points), S["body"]))])]
 
     story += [KeepTogether([Paragraph("今週と前週", S["h1"]),
               table([["項目", "今週", "前週"], ["解答数（足し算・引き算）", f"{rt}問", f"{rp}問"],
@@ -301,74 +376,82 @@ def build_once(report, out):
                     [70 * mm, 50 * mm, 50 * mm], number_cols=(1, 2))])]
 
     # いまのボトルネック
-    known = [k for k in ("input", "carry", "bead", "focus") if groups.get(k, {}).get("this")]
-    top = None
     story.append(Paragraph("いまのボトルネック", S["h1"]))
-    if known:
-        top = max(known, key=lambda k: (groups[k]["this"], -groups[k]["prev"]))
-        g, info = groups[top], GROUPS[top]
-        inner = [Paragraph(f"<b>{info['name']}</b>", S["big"]),
-                 Paragraph(f"今週の誤答の <b>{share(g['this'], et)}%</b>（{g['this']}問）に当てはまります"
-                           f"（前週 {share(g['prev'], ep)}%）。", S["body"]),
-                 GAP(2), Paragraph(info["what"], S["body"])]
-        if info["tips"]:
+    if top:
+        g, gp = tw["groups"][top], pw["groups"].get(top, 0)
+        info = SUBS[sub]
+        tips, goal = tips_of(sub, sm["pairs"])
+        inner = [Paragraph(f"<b>{GROUPS[top]['name']}</b>", S["big"]),
+                 Paragraph(f"今週の誤答{et}問のうち <b>{share(g, et)}%</b>（{approx(g)}）がこの分類と推定されます"
+                           f"（前週 {share(gp, ep)}%）。推定の確かさ：<b>{sm['sure']}</b>", S["body"]),
+                 GAP(2),
+                 Paragraph(f"中でも多いのは：<b>{info['name']}</b>（{approx(tw['subs'][sub])}）", S["body"]),
+                 Paragraph(info["what"] + sm["evidence"], S["body"])]
+        rest = sorted((k for k in tw["groups"] if k not in (top, "unknown")), key=lambda k: -tw["groups"][k])
+        if rest and tw["groups"][rest[0]] >= 0.75 * g:
+            inner.insert(2, Paragraph(f"次に多い「{GROUPS[rest[0]]['short']}」（{approx(tw['groups'][rest[0]])}）との差は小さく、"
+                                      "来週入れかわることがあります。", S["body"]))
+        if tips:
             inner += [GAP(2), Paragraph("<b>おうちでできること</b>", S["body"])]
-            inner += [Paragraph("・" + t, S["body"]) for t in info["tips"]]
+            inner += [Paragraph("・" + t, S["body"]) for t in tips]
+            inner += [Paragraph(f"<b>できたかの目安</b>：{goal}", S["body"])]
         story += [boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=11), GAP(3)]
         order = ["input", "carry", "bead", "focus", "unknown"]
-        items = [(GROUPS[k]["short"], groups.get(k, {}).get("this", 0), groups.get(k, {}).get("prev", 0))
-                 for k in order if groups.get(k, {}).get("this") or groups.get(k, {}).get("prev")]
+        items = [(GROUPS[k]["short"], round(tw["groups"].get(k, 0), 1), round(pw["groups"].get(k, 0), 1))
+                 for k in order if tw["groups"].get(k) or pw["groups"].get(k)]
         p = out + ".groups.png"
         temp.append(p)
-        story.append(KeepTogether([Paragraph("つまずきの分類別の誤答数（1問が2つに当てはまることがあります）", S["note"]),
+        story.append(KeepTogether([Paragraph("つまずきの分類別の誤答数（候補が複数ある誤答は、確からしさで分けて数えます）", S["note"]),
                                    hbar(items, p, 6.6, highlight=GROUPS[top]["short"])]))
     else:
-        story.append(Paragraph("今週は集計対象の誤答がないか、原因を特定できる誤答がありませんでした。", S["body"]))
+        story.append(Paragraph("今週は、原因を推定できる誤答がありませんでした。", S["body"]))
 
     # ここからはページで区切らず続けて流す（ページの埋まりは文字と余白の倍率で調整する）
     story.append(GAP(4))
-    top_types = [t for t in types if t["this"] or t["prev"]][:8]
-    if top_types:
+    keys = sorted(set(tw["subs"]) | set(pw["subs"]), key=lambda k: (-tw["subs"].get(k, 0), -pw["subs"].get(k, 0)))[:8]
+    if keys:
         p = out + ".types.png"
         temp.append(p)
-        story.append(KeepTogether([Paragraph("ミスの種類（全体）", S["h1"]),
-                                   hbar([(label(t["key"]), t["this"], t["prev"]) for t in top_types], p, 6.6)]))
+        lab = {k: SUBS[k]["name"].split("（")[0] for k in keys}
+        story.append(KeepTogether([Paragraph("原因の内わけ（全体）", S["h1"]),
+                                   hbar([(lab[k], round(tw["subs"].get(k, 0), 1), round(pw["subs"].get(k, 0), 1))
+                                         for k in keys], p, 6.6, highlight=lab.get(sub))]))
 
     unit_head = [Paragraph("練習量の多い単元（上位2つ）", S["h1"])]
-    for u in report["units"][:2]:
-        ug = {g["group"]: g for g in u.get("groups", [])}
-        uk = [k for k in ("input", "carry", "bead", "focus") if ug.get(k, {}).get("this")]
-        head = (f"<b>{u['unit']}</b>　解答 {u['responses_this']}問・誤答率 "
-                f"<b>{pct(u['errors_this'], u['responses_this'])}</b>"
-                f"（前週 {pct(u['errors_prev'], u['responses_prev'])}）")
+    for u in [u for u in units if u["n_this"]][:2]:
+        head = (f"<b>{u['unit']}</b>　解答 {u['n_this']}問・誤答率 <b>{pct(u['e_this'], u['n_this'])}</b>"
+                f"（前週 {pct(u['e_prev'], u['n_prev'])}）")
         flow = [Paragraph(head, S["h2"])]
-        if uk:
-            k = max(uk, key=lambda k: ug[k]["this"])
-            flow.append(Paragraph(f"この単元のボトルネック：<b>{GROUPS[k]['short']}</b>"
-                                  f"（誤答の{share(ug[k]['this'], u['errors_this'])}%）", S["body"]))
-        rows = [["ミスの種類（多い順）", "今週", "前週"]] + [
-            [label(t["key"]), str(t["this"]), str(t["prev"])] for t in u["types"] if t["this"]][:3]
-        if len(rows) > 1:
-            flow += [GAP(1.5), table(rows, [120 * mm, 25 * mm, 25 * mm], number_cols=(1, 2))]
+        if u["other"]:
+            flow.append(Paragraph("掛け算・割り算は誤答率だけを出しています（原因の推定は足し算・引き算が対象）。", S["body"]))
+        elif 0 < u["e_this"] < 5:
+            flow.append(Paragraph(f"誤答が{u['e_this']}問と少ないため、原因の内わけは出しません。", S["body"]))
+        elif u["subs"]:
+            ks = sorted((k for k in u["subs"] if k != "unknown"), key=lambda k: -u["subs"][k])[:3]
+            if ks:
+                flow.append(Paragraph(f"この単元で多い原因：<b>{SUBS[ks[0]]['name']}</b>"
+                                      f"（誤答の{share(u['subs'][ks[0]], u['e_this'])}%）", S["body"]))
+                rows = [["原因（多い順）", "今週"]] + [[SUBS[k]["name"], approx(u["subs"][k])] for k in ks]
+                flow += [GAP(1.5), table(rows, [135 * mm, 35 * mm], number_cols=(1,))]
         else:
             flow.append(Paragraph("今週の誤答はありません。", S["body"]))
         story += [KeepTogether(unit_head + flow), GAP(3)]
         unit_head = []
 
-    exs = report.get("examples", {}).get(top, [])[:3] if top else []
-    if exs:
+    if top and sm["examples"]:
         rows = [["日時", "式", "答え（ずれ）", "推定"]]
-        for e in exs:
-            d = int(e["given"]) - int(e["answer"])
-            rows.append([e["at"], formula(e), f"{int(e['given'])}（{'+' if d > 0 else ''}{d}）",
-                         " ／ ".join(reason(r) for r in e["reasons"])])
-        story.append(KeepTogether([Paragraph(f"「{GROUPS[top]['short']}」の誤答例", S["h1"]),
-                                   table(rows, [25 * mm, 40 * mm, 27 * mm, 78 * mm])]))
+        for e in sm["examples"]:
+            d = int(e["given"]) - int(e["answer"]) if e["given"] is not None else None
+            rows.append([e["at"], formula(e), "（答えなし）" if d is None else f"{int(e['given'])}（{'+' if d > 0 else ''}{d}）",
+                         sc.cause_text(e, sub)])
+        story.append(KeepTogether([Paragraph(f"「{SUBS[sub]['name'].split('（')[0]}」の誤答例", S["h1"]),
+                                   table(rows, [22 * mm, 36 * mm, 24 * mm, 88 * mm])]))
 
     story += [GAP(3), Paragraph(
-        "※答えのずれ方からの推定です（珠の動きは記録していません）。1問が複数の種類に当てはまるときはそれぞれ数えます。"
-        "解答数・誤答率は、ミスを分類できる足し算・引き算の問題だけで数えています。"
-        f"判定ルール：{report.get('rule_version', '')}", S["note"])]
+        "※答えのずれと、その問題で必要な珠の動き（5の珠の合わせ・分け、10のくり上がり・くり下がり）を照らし合わせた推定です"
+        "（実際の珠の動きは記録していません）。候補が複数ある誤答は、直近4週間の正解もふくめた起こりやすさで分けて数えます。"
+        "解答数・誤答率は足し算・引き算だけで数えています。"
+        f"判定ルール：{sc.RULE}", S["note"])]
 
     def footer(canvas, doc):
         canvas.setFont("JP", 8)
@@ -420,19 +503,73 @@ def build(report, out):
     return best[1], build_once(report, out)
 
 
+def build(report, sm, out):
+    """ページで区切らずに流し、文字と余白の倍率を変えて何回か作る。
+    2ページ以内に収まり、1ページ目が75%以上・最後のページが30%以上埋まるもののうち、文字がいちばん大きいものを選ぶ。
+    満たすものがなければ、2ページ以内で空きが最も少ないもの（それもなければ最も小さい倍率）。"""
+    best = None
+    for scale in (1.3, 1.25, 1.2, 1.15, 1.1, 1.05, 1.0, 0.95, 0.9, 0.85):
+        set_scale(scale)
+        fills = build_once(report, sm, out)
+        bad = sum(1 for f in fills[:-1] if f < 0.75) + (1 if fills[-1] < 0.30 else 0)
+        if len(fills) <= 2 and bad == 0:
+            return scale, fills
+        key = (len(fills) > 2, bad, -scale)
+        if best is None or key < best[0]:
+            best = (key, scale)
+    set_scale(best[1])
+    return best[1], build_once(report, sm, out)
+
+
+def slack_text(report, sm):
+    """Slack に投稿する本文（最後の「詳しくは添付のPDF…」の行は投稿する側で足す）。"""
+    tw, pw = sm["weeks"]["this"], sm["weeks"]["prev"]
+    lines = [f"そろばん ミスの傾向（{md(report['period_start'])}〜{md(report['period_end'])}）"]
+    if not tw["e"]:
+        return "\n".join(lines + ["今週は集計対象の誤答はありませんでした"])
+    lines.append(f"誤答率 {pct(tw['e'], tw['n'])}（前週 {pct(pw['e'], pw['n'])}）※足し算・引き算")
+    if sm["top"]:
+        tips, _ = tips_of(sm["sub"], sm["pairs"])
+        lines.append(f"いまのボトルネック：{GROUPS[sm['top']]['short']}｜{SUBS[sm['sub']]['name']}"
+                     f"（誤答の約{share(tw['groups'][sm['top']], tw['e'])}%・推定の確かさ：{sm['sure']}）")
+        if tips:
+            lines.append(f"おうちで：{tips[0]}")
+    else:
+        lines.append("いまのボトルネック：今週は原因をしぼれる誤答がありませんでした")
+    return "\n".join(lines)
+
+
+def study_examples(sm):
+    """親と学習しようリスト：ボトルネックの誤答例（最大3問）に、その問題で見るところと教え方を付ける。"""
+    if not sm["top"]:
+        return []
+    sub = sm["sub"]
+    tips, goal = tips_of(sub, sm["pairs"])
+    out = []
+    for e in sm["examples"]:
+        if e["given"] is None:
+            continue
+        how = "見るところ：" + sc.cause_text(e, sub) + "。" + "".join(t.rstrip("。") + "。" for t in tips)
+        out.append({"at": e["at"], "unit": e["unit"], "terms": e["terms"], "ops": e["ops"], "answer": e["answer"],
+                    "given": e["given"], "gap": f"{GROUPS[sm['top']]['short']}｜{SUBS[sub]['name']}",
+                    "prompt": formula(e).rsplit("＝", 1)[0] + "＝？", "how": how})
+    return out
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    with open(sys.argv[1], encoding="utf-8") as fh:
-        data = json.load(fh)
-    if isinstance(data, list):  # execute_sql の結果をそのまま保存した場合
-        data = data[0]
-        data = next(iter(data.values())) if isinstance(data, dict) and len(data) == 1 else data
-    if isinstance(data, str):
-        data = json.loads(data)
-    sc, fills = build(data, sys.argv[2])
-    print(sys.argv[2], "文字の倍率", sc, "ページの埋まり", [round(f, 2) for f in fills])
-    # 親と学習しようリスト用（みまもりに取り込む）
-    import parent_study
-    parent_study.write(sys.argv[2] + ".parent_study.json", parent_study.from_soroban(
-        data, os.path.basename(sys.argv[2]).removesuffix(".pdf"), GROUPS, formula))
+    data = parent_study.load_report(sys.argv[1])
+    if "rows" not in data:
+        sys.exit("report.json に rows がありません。cm_soroban_weekly_report_v3 の結果を保存してください。")
+    summary = summarize(data)
+    key = os.path.basename(sys.argv[2]).removesuffix(".pdf")
+    with open(sys.argv[2] + ".slack.txt", "w", encoding="utf-8") as fh:
+        fh.write(slack_text(data, summary))
+    parent_study.write(sys.argv[2] + ".parent_study.json",
+                       parent_study.from_soroban(data.get("period_end"), key, study_examples(summary)))
+    if not summary["weeks"]["this"]["e"]:
+        print("NO_ERRORS 今週は集計対象の誤答がないため、PDFは作りません")
+        sys.exit(0)
+    scale, fills = build(data, summary, sys.argv[2])
+    print(sys.argv[2], "文字の倍率", scale, "ページの埋まり", [round(f, 2) for f in fills])
