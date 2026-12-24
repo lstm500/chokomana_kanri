@@ -4,6 +4,10 @@
 -- お休みモードの時間帯（20:00〜翌6:00）に始まったチャレンジは保護者の確認とみなして除外し、excluded_night に件数を出す。
 -- skills：問題の種類（question_family）ごとの全期間・直近15回・今週・前週の解答数と正解数。
 -- errors：今週の誤答（問題文・選択肢・正解・選んだ答え・図のパラメータ）。
+--   retry_ok・retry_latency_ms：その場の解き直し（正解を見た直後）の結果。lesson_steps_seen／lesson_steps：説明を何枚目まで見たか。
+-- answers：今週1回でも間違えた種類（family）の、今週の最初の答えすべて（正解もふくむ）。原因を確かめるために使う
+--   （正解した問題と比べる・同じ問題の別の日の結果を見る）。
+-- retries：今週の解き直しの回数と正解数（正解を見た直後なので、理解の証拠にはしない）。
 create or replace function public.cm_zukei_weekly_report_v1(p_profile text, p_end date default null)
 returns jsonb
 language sql
@@ -33,7 +37,7 @@ ip as (
 ),
 r0 as (
   select r.attempt_id, r.occurrence_id, r.occurred_at, (r.payload->>'is_correct')::boolean ok,
-         r.payload->'response_value'->>'choice_id' ch, (r.payload->>'answer_latency_ms')::int lat,
+         r.payload->'response_value'->>'choice_id' ch, r.payload->'response_value'->'values' typed, (r.payload->>'answer_latency_ms')::int lat,
          coalesce(ip.question_id, r.question_id) qid, ip.fam, ss.diff, ss.mode,
          coalesce(ss.h >= 20 or ss.h < 6, false) night
   from public.chokomana_learning_events r
@@ -43,6 +47,24 @@ r0 as (
   where r.source_app = 'geometry' and r.profile_id = p_profile and r.event_type = 'response_submitted'
     and coalesce((r.payload->>'response_index')::int, 1) = 1
     and r.occurred_at < prm.t_end
+),
+rt as (
+  select distinct on (i.payload->>'parent_occurrence_id') i.payload->>'parent_occurrence_id' parent,
+         (x.payload->>'is_correct')::boolean rok, (x.payload->>'answer_latency_ms')::int rlat
+  from public.chokomana_learning_events i
+  join public.chokomana_learning_events x on x.occurrence_id = i.occurrence_id and x.source_app = 'geometry'
+       and x.profile_id = p_profile and x.event_type = 'response_submitted'
+       and coalesce((x.payload->>'response_index')::int, 1) = 1
+  where i.source_app = 'geometry' and i.profile_id = p_profile and i.event_type = 'item_presented'
+    and coalesce((i.payload->>'retry_index')::int, 0) > 0 and i.payload->>'parent_occurrence_id' is not null
+  order by i.payload->>'parent_occurrence_id', i.occurred_at
+),
+ls as (
+  select a.occurrence_id, max((a.payload->'result'->>'lesson_steps_seen')::int) seen, max((a.payload->'result'->>'lesson_steps')::int) steps
+  from public.chokomana_learning_events a
+  where a.source_app = 'geometry' and a.profile_id = p_profile and a.event_type = 'learning_activity'
+    and a.payload->'result' ? 'lesson_steps'
+  group by 1
 ),
 r as (
   select r0.*, case when occurred_at >= prm.t_this then 'this' when occurred_at >= prm.t_prev then 'prev' end wk,
@@ -79,9 +101,27 @@ sk as (
   from rk group by fam
 ),
 er as (
-  select r.occurred_at, r.fam, r.qid, r.diff, r.lat, r.ch, q.sn, q.cid
+  select r.occurred_at, r.fam, r.qid, r.diff, r.lat, r.ch, r.typed, q.sn, q.cid, rt.rok, rt.rlat, ls.seen, ls.steps
   from r left join q on q.entry_id = r.qid
+  left join rt on rt.parent = r.occurrence_id::text
+  left join ls on ls.occurrence_id = r.occurrence_id
   where r.wk = 'this' and not r.ok
+),
+an as (
+  select r.occurred_at, r.fam, r.qid, r.ok, r.lat, r.ch, r.typed, q.sn, q.cid, ls.seen, ls.steps
+  from r left join q on q.entry_id = r.qid
+  left join ls on ls.occurrence_id = r.occurrence_id
+  where r.wk = 'this' and r.fam in (select fam from r where wk = 'this' and not ok)
+),
+rs as (
+  select count(*) n, count(*) filter (where rt.rok) ok
+  from r join rt on rt.parent = r.occurrence_id::text where r.wk = 'this'
+),
+ml as (
+  select distinct on (entry_id) payload->>'difficulty_id' diff, payload->>'label' label
+  from public.chokomana_learning_catalog
+  where source_app = 'geometry' and entry_type = 'menu' and payload->>'category_id' in ('geometry_test', 'geometry_test_mix')
+  order by entry_id, published_at desc
 ),
 ex as (
   select count(distinct r0.attempt_id) sessions, count(*) answers
@@ -94,6 +134,8 @@ select jsonb_build_object(
   'excluded_night', (select jsonb_build_object('sessions', sessions, 'answers', answers) from ex),
   'summary', coalesce((select jsonb_object_agg(wk, jsonb_build_object('days', days, 'answers', n, 'ok', ok, 'sessions', sessions)) from summ), '{}'::jsonb),
   'levels', coalesce((select jsonb_agg(to_jsonb(lv) order by diff) from lv), '[]'::jsonb),
+  -- 2026-12-21：学年別チャレンジ（単元・まとめテスト）の表示名（levels の diff → 「小3-かけ算のきまり」など）。
+  'grade_labels', coalesce((select jsonb_object_agg(diff, label) from ml where diff is not null), '{}'::jsonb),
   'skills', coalesce((select jsonb_agg(jsonb_build_object('family', sk.fam, 'label', lab.label, 'difficulties', sk.diffs,
       'n_all', n_all, 'ok_all', ok_all, 'recent15_n', r15_n, 'recent15_ok', r15_ok,
       'this_n', this_n, 'this_ok', this_ok, 'prev_n', prev_n, 'prev_ok', prev_ok) order by sk.fam)
@@ -104,8 +146,20 @@ select jsonb_build_object(
       'prompt', er.sn->>'prompt', 'visual', er.sn->>'visual', 'params', er.sn->'params',
       'explanation', er.sn->>'explanation',
       'choices', (select jsonb_agg(jsonb_build_object('id', k, 'text', v)) from jsonb_each_text(er.sn->'choices') c(k, v)),
-      'correct_text', er.sn->'choices'->>er.cid, 'chosen_text', er.sn->'choices'->>er.ch) order by er.occurred_at)
-    from er left join lab on lab.entry_id = er.fam), '[]'::jsonb)
+      'correct_text', er.sn->'choices'->>er.cid,
+      'chosen_text', case when er.ch = 'answer' and er.typed is not null then (select string_agg(x, '・') from jsonb_array_elements_text(er.typed) x) else er.sn->'choices'->>er.ch end,
+      'retry_ok', er.rok, 'retry_latency_ms', er.rlat, 'lesson_steps_seen', er.seen, 'lesson_steps', er.steps) order by er.occurred_at)
+    from er left join lab on lab.entry_id = er.fam), '[]'::jsonb),
+  -- 2026-12-24：原因を確かめるための材料（解き直しの結果・間違えた種類の今週の最初の答えすべて）。
+  'retries', (select jsonb_build_object('n', n, 'ok', ok) from rs),
+  'answers', coalesce((select jsonb_agg(jsonb_build_object(
+      'at', to_char(an.occurred_at at time zone 'Asia/Tokyo', 'MM/DD HH24:MI'), 'family', an.fam, 'label', lab.label,
+      'question_id', an.qid, 'ok', an.ok, 'latency_ms', an.lat, 'prompt', an.sn->>'prompt',
+      'choices', (select jsonb_agg(v) from jsonb_each_text(an.sn->'choices') c(k, v)),
+      'correct_text', an.sn->'choices'->>an.cid,
+      'chosen_text', case when an.ch = 'answer' and an.typed is not null then (select string_agg(x, '・') from jsonb_array_elements_text(an.typed) x) else an.sn->'choices'->>an.ch end,
+      'lesson_steps_seen', an.seen, 'lesson_steps', an.steps) order by an.fam, an.occurred_at)
+    from an left join lab on lab.entry_id = an.fam), '[]'::jsonb)
 );
 $function$;
 revoke all on function public.cm_zukei_weekly_report_v1(text, date) from public, anon, authenticated;
