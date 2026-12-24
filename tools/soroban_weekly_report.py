@@ -561,7 +561,11 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     data = parent_study.load_report(sys.argv[1])
     if "rows" not in data:
-        sys.exit("report.json に rows がありません。cm_soroban_weekly_report_v3 の結果を保存してください。")
+        # 旧形式（cm_soroban_weekly_report_v2 の結果）は、これまでどおりのレポートを作る
+        import runpy
+        runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "soroban_weekly_report_v2.py"),
+                       run_name="__main__")
+        sys.exit(0)
     summary = summarize(data)
     key = os.path.basename(sys.argv[2]).removesuffix(".pdf")
     with open(sys.argv[2] + ".slack.txt", "w", encoding="utf-8") as fh:

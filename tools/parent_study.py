@@ -107,6 +107,35 @@ def from_soroban(period_end, report_key, examples):
     return doc("soroban", report_key, period_end, items)
 
 
+def from_soroban_v2(report, report_key, groups_info, formula):
+    """旧形式（cm_soroban_weekly_report_v2 の結果）用。soroban_weekly_report_v2.py から使う。"""
+    groups = {g["group"]: g for g in report.get("groups") or [] if isinstance(g, dict) and g.get("group")}
+    known = [k for k in ("input", "carry", "bead", "focus") if groups.get(k, {}).get("this")]
+    items = []
+    if known:
+        top = max(known, key=lambda k: (groups[k]["this"], -groups[k]["prev"]))
+        info = groups_info[top]
+        for e in (report.get("examples") or {}).get(top, [])[:3]:
+            terms, ops = e.get("terms") or [], e.get("ops") or []
+            if len(terms) < 2 or len(ops) != len(terms) - 1:
+                continue
+            key = json.dumps({"terms": terms, "operators": ops}, ensure_ascii=False, separators=(",", ":"))
+            qid = "soroban:problem:v1:" + key
+            items.append({
+                "item_key": qid, "question_id": qid, "menu_id": "soroban:report",
+                "snapshot": {"question": {"a": terms[0], "b": terms[1], "op": ops[0], "terms": terms,
+                                          "operators": ops, "answer": e.get("answer")}},
+                "unit": "そろばん・" + str(e.get("unit") or ""),
+                "gap": info["name"],
+                "prompt": formula(e).rsplit("＝", 1)[0] + "＝？",
+                "wrong": str(e.get("given")),
+                "right": str(e.get("answer")),
+                "how": "。".join(t.rstrip("。") for t in info.get("tips") or []) + "。",
+                "at": jst_iso(e.get("at"), report.get("period_end")),
+            })
+    return doc("soroban", report_key, report.get("period_end"), items)
+
+
 # ── 図形 ──
 def from_zukei(report, analysis, report_key):
     errors = report.get("errors") or []
