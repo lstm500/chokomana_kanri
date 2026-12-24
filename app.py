@@ -213,6 +213,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #analysisBalance .section-head { margin-top: 10px; }
 #analysisBalance h3 { margin: 0; }
 #analysisBalance #dailyLimitForm { margin-bottom: 0; }
+#limitRequest{border:2px solid #e0a94f;background:#fffaf0;margin-bottom:16px}#limitRequest h2{margin:0 0 4px;font-size:18px}#limitRequest .inline{gap:10px}
 #planTimeNote + h3 { margin-top: 18px !important; }
 .analysis-priority-row {
   display: grid;
@@ -364,7 +365,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div id="alert" role="alert" hidden></div>
 <section id="loginPage" class="login-layout"><div class="welcome"><div class="welcome-art"><span class="orbit one">✦</span><span class="orbit two">♡</span><div class="bigmark">ち<span>❧</span></div><span class="art-badge">ひとつずつ、できた！</span></div><h2>がんばる毎日に、<br>応援を。</h2><p>学習をやりとげた記録を。<br>ちょこまなの学習を、ここから見守れます。</p><div class="feature-pills"><span>学習のお知らせ</span><span>応援スタンプ</span></div></div><div class="card login-card"><span class="eyebrow">WELCOME</span><h2>ちょこまなと連携</h2><p class="muted">お子さまが使っているIDとパスワードを入力してください。</p><form id="loginForm"><label>ID<input name="username" autocomplete="username" required maxlength="32" autocapitalize="none" spellcheck="false" placeholder="ちょこまなのID"></label><label>パスワード<input name="password" autocomplete="current-password" type="password" required maxlength="128" placeholder="パスワードを入力"></label><button class="primary full" type="submit">連携してはじめる <span>→</span></button></form><p class="fine">新規のID作成は、ちょこまな本体で行ってください。</p></div></section>
 <div id="app" hidden>
-<section id="homePage"><div class="hero card"><div><span class="eyebrow">TODAY’S LEARNING</span><h2><span id="learner"></span> のきょうの学習</h2><p id="lastActivity">学習記録を確認しています。</p></div><div class="hero-symbol" aria-hidden="true">❧<span>小さな一歩を、大きな喜びに。</span></div></div><div class="stats"><article class="card"><span>単元完了</span><b id="completed">—<small>回</small></b></article><article class="card"><span>学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>むずかしい</span><b id="difficultyPresses">—<small>回</small></b></button><button type="button" id="openParentStudy" class="card" aria-controls="parentStudySection"><span>親と学習</span><b id="parentStudyLeft">—<small>件</small></b></button></div><section id="showRequestsSection" class="card" aria-labelledby="showRequestsTitle">
+<section id="homePage"><section id="limitRequest" class="card" aria-labelledby="limitRequestTitle" hidden><h2 id="limitRequestTitle">回数を増やす申請が届いています</h2><p id="limitRequestText"></p><div class="inline"><button type="button" id="limitApprove" class="primary">解除する</button><button type="button" id="limitReject" class="secondary">解除しない</button></div><p class="fine">解除すると、お子さんの金メダルを1枚使います。解除しなければ、金メダルはお子さんに戻ります。返事をしないまま日付が変わったときも戻ります。</p></section><div class="hero card"><div><span class="eyebrow">TODAY’S LEARNING</span><h2><span id="learner"></span> のきょうの学習</h2><p id="lastActivity">学習記録を確認しています。</p></div><div class="hero-symbol" aria-hidden="true">❧<span>小さな一歩を、大きな喜びに。</span></div></div><div class="stats"><article class="card"><span>単元完了</span><b id="completed">—<small>回</small></b></article><article class="card"><span>学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>むずかしい</span><b id="difficultyPresses">—<small>回</small></b></button><button type="button" id="openParentStudy" class="card" aria-controls="parentStudySection"><span>親と学習</span><b id="parentStudyLeft">—<small>件</small></b></button></div><section id="showRequestsSection" class="card" aria-labelledby="showRequestsTitle">
 <h3 id="showRequestsTitle">「これ、みて！」</h3><p id="showStatus" class="fine" role="status"></p>
 <div id="showRequests"></div></section><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">むずかしいボタンのリスト <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section><section id="parentStudySection" aria-labelledby="parentStudyTitle"><div class="section-head"><h2 id="parentStudyTitle">親と学習しようリスト <small id="parentStudyCount">—</small></h2><button id="parentStudyRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="parentStudyStatus" class="fine" role="status">一緒に学習する問題を確認しています。</p><div id="parentStudyList"></div><div class="inline difficult-pagination"><button id="parentStudyShowDone" class="text" type="button">終わったものも表示</button><span id="parentStudySource" class="fine"></span></div></div></section><div class="section-head"><h2>学習のあしあと</h2><div><span id="syncTime" class="fine"></span><button id="refresh" class="text">更新 ↻</button></div></div><div id="timeline" class="card timeline"></div></section>
 <section id="statsPage" hidden aria-label="分析・管理">
@@ -377,10 +378,9 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
     <h3>1日の学習時間（年齢×掛け目）</h3>
     <form id="planTimeForm" class="inline"><label>年齢<select id="planAge"></select></label><label>掛け目（1歳あたり）<select id="planFactor"></select></label><button class="secondary" type="submit">保存</button></form><p id="planTimeNote" class="fine"></p>
     <h3>1日のチャレンジ回数の上限</h3>
-    <form id="dailyLimitForm" class="inline"><label>1日の上限<select id="dailyLimit" disabled></select></label><label>PINで追加する回数<select id="dailyAdd" disabled></select></label><button class="secondary" type="submit">保存</button></form>
+    <form id="dailyLimitForm" class="inline"><label>1日の上限<select id="dailyLimit" disabled></select></label><label>申請で追加する回数<select id="dailyAdd" disabled></select></label><button class="secondary" type="submit">保存</button></form>
     <p id="dailyLimitNote" class="fine" role="status"></p>
-    <button type="button" id="dailyUnlock" class="secondary" hidden></button>
-    <p class="fine">上限に達すると、集約アプリの学習アプリへ移る部分に「今日の制限に達しました」と出ます。途中でやめた回も1回と数えます。追加できるのは上限に達したときだけで、1回につき、お子さんの使える金メダルを1枚払います。集約アプリの画面でもPINでできます。</p>
+    <p class="fine">上限に達すると、集約アプリの学習アプリへ移る部分に「今日の制限に達しました」と出ます。途中でやめた回も1回と数えます。お子さんがそこで「金メダル1枚で申請する」を押すと、このアプリのホームに申請が届き、「解除する」を押すと「申請で追加する回数」だけ増えます。申請中の金メダルは電車ルーレットに使えません。</p>
     <div class="section-head">
       <h3>教科配分</h3>
       <button type="button" id="reloadPlanSettings" class="text">更新 ↻</button>
@@ -502,6 +502,7 @@ function switchPage(next) {
   if (changed) {
     $('#managerScroll').scrollTop = 0;
     if (page === 'settings' && next !== 'stats') analysis.returnFromPin = false;
+    if (page === 'settings') limitPinReturn = false;
   }
   page = next;
   for (const name of ['home','stats','talk','settings','post']) $('#' + name + 'Page').hidden = name !== next;
@@ -2075,6 +2076,7 @@ async function refresh(manual = true) {
     if (!$('#ageForm').contains(document.activeElement)) { $('#age').value = state.age || 5; renderPlanMinutes(); void loadTimeSettings(); }
     if (first) await renderPush();
     if (page === 'post') void renderPost();
+    if (page === 'home' || page === 'talk') void loadDailyLimit();
     if (page === 'home') {
       renderHome();
       renderTodayPlan();
@@ -2233,19 +2235,15 @@ function fillDailyLimit(select, max, value, none) {
   select.value = value == null ? '' : String(value);
 }
 function renderDailyLimit(note = '') {
-  const form = $('#dailyLimitForm'), status = dailyLimit, button = $('#dailyUnlock');
-  if (!status) { $('#dailyLimitNote').textContent = note; button.hidden = true; syncPinLocks(); return; }
+  const form = $('#dailyLimitForm'), status = dailyLimit;
+  renderLimitRequest();
+  if (!status) { $('#dailyLimitNote').textContent = note; syncPinLocks(); return; }
   if (!form.contains(document.activeElement)) {
     fillDailyLimit($('#dailyLimit'), 60, status.limit, true);
     fillDailyLimit($('#dailyAdd'), 20, status.add, false);
   }
   $('#dailyLimitNote').textContent = note || (status.limit == null ? '今日は' + status.used + '回チャレンジ（上限なし）'
     : '今日は' + status.used + '回チャレンジ・あと最大' + status.remaining + '回（上限' + status.limit + '回' + (status.extra ? '＋追加' + status.extra + '回' : '') + '）');
-  // 追加できるのは上限に達したときだけ。お子さんの使える金メダルを1枚払う。
-  const reached = status.limit != null && status.remaining <= 0, gold = status.gold || 0;
-  button.hidden = !reached;
-  button.disabled = gold < 1;
-  button.textContent = gold < 1 ? '使える金メダルがないため追加できません' : '金メダル1枚で、今日だけ' + status.add + '回 追加する（残り' + gold + '枚）';
   syncPinLocks();
 }
 async function loadDailyLimit() {
@@ -2275,22 +2273,31 @@ $('#dailyLimitForm').onsubmit = event => {
     toast(limit == null ? '上限なしにしました。' : '1日の上限を' + limit + '回にしました。');
   });
 };
-let dailyUnlockRequest = null;
-$('#dailyUnlock').onclick = () => {
-  if (!unlocked()) return redirectToPin();
+// お子さんからの「回数を増やす申請」。返事にはPINがいる（PINを入れたらホームに戻る）。
+let limitPinReturn = false;
+function renderLimitRequest() {
+  const status = dailyLimit, request = status?.request, waiting = request?.status === 'pending';
+  $('#limitRequest').hidden = !waiting;
+  if (!waiting) return;
+  $('#limitRequestText').textContent = time(request.at) + ' 申請：金メダル1枚で、今日だけ' + request.add + '回 増やしたい。今日は' + status.used + '回チャレンジ'
+    + (status.quit ? '（うち途中でやめた回が' + status.quit + '回）' : '') + '・上限' + status.limit + '回' + (status.extra ? '＋追加' + status.extra + '回' : '') + '。';
+}
+function decideLimit(button, approve) {
+  const request = dailyLimit?.request;
+  if (request?.status !== 'pending') return;
+  if (!unlocked()) { redirectToPin(); limitPinReturn = true; return; }
   const who = token;
-  return perform($('#dailyUnlock'), async () => {
-    // 通信が切れて押し直しても、二重に追加しない。
-    dailyUnlockRequest ??= crypto.randomUUID();
-    const add = dailyLimit.add, status = await api('limit_unlock', { request_id: dailyUnlockRequest }, LIMIT_API);
-    dailyUnlockRequest = null;
+  return perform(button, async () => {
+    const status = await api('limit_decide', { request_id: request.id, approve }, LIMIT_API);
     if (token !== who) return;
     dailyLimit = status;
     renderDailyLimit();
-    if (status.unlock && status.unlock !== 'ok') return toast(status.unlock === 'no_gold' ? '使える金メダルがないため、追加できませんでした。' : 'まだ上限に達していないため、追加していません。');
-    toast('金メダルを1枚払って、今日だけ' + add + '回 追加しました。あと最大' + status.remaining + '回です。');
+    toast(({ approved: '解除しました。今日はあと最大' + status.remaining + '回です。', rejected: '解除しませんでした。金メダルはお子さんに戻りました。',
+      released: '追加は必要なくなっていたため、金メダルをお子さんに戻しました。' })[status.decide] || '申請が見つかりませんでした。');
   });
-};
+}
+$('#limitApprove').onclick = event => decideLimit(event.currentTarget, true);
+$('#limitReject').onclick = event => decideLimit(event.currentTarget, false);
 
 // 解除から10分で自動的に鍵をかけ直す。
 setInterval(syncPinLocks, 15000);
@@ -2310,7 +2317,10 @@ $('#pinForm').onsubmit = event => {
       state.pin_until = result.unlocked_until;
       form.reset();
       toast('10分間、設定を変更できます。');
-      if (analysis.returnFromPin && page === 'settings') {
+      if (limitPinReturn && page === 'settings') {
+        limitPinReturn = false;
+        switchPage('home');
+      } else if (analysis.returnFromPin && page === 'settings') {
         analysis.returnFromPin = false;
         switchPage('stats');
         $('#managerScroll').scrollTop = analysis.pinScroll;
@@ -2335,7 +2345,7 @@ async function loadTargets(more=false){const serial=++targetRequestSerial;const 
 function renderTargets(){const host=$('#targets');host.replaceChildren();if(!targets.length)host.append(textNode('div','対象の項目がありません。','empty'));
  for(const t of targets){const item=targetState[t.target_key],done=!!item?.record,row=textNode('div','','target'+(done?' done':'')),label=textNode('div',t.label,'grow');label.append(textNode('small',done?'修了認定済み':'未認定'));const b=textNode('button',done?'認定を解除':'修了にする',done?'text':'secondary');b.disabled=false;b.onclick=()=>{if(!unlocked()){pendingGraduation={source:t.source_app,key:t.target_key};$('#pinForm').scrollIntoView({block:'center',behavior:'smooth'});$('#pinForm input').focus();toast('修了認定には管理用PINを入力してください。');return}return perform(b,async()=>{try{await api('graduate',{source_app:t.source_app,target_key:t.target_key,base_version:item?.version??null,enabled:!done});analysis.loadedAt=0;toast(done?'修了認定を解除しました。':'修了として認定しました。');}finally{await loadTargets()}})};row.append(label,b);host.append(row)}}
 $('#subject').onchange=()=>loadTargets().catch(error);$('#targetType').onchange=()=>loadTargets().catch(error);let searchTimer;$('#targetSearch').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadTargets().catch(error),350)};$('#loadMore').onclick=()=>perform($('#loadMore'),()=>loadTargets(true));
-$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳'+(a.detail.minutes_per_year?' × '+cmFmt1(a.detail.minutes_per_year)+'分':''):a.action==='golden_time'?'ゴールデンタイム：朝 '+loginClock(a.detail.morning[0])+'〜'+loginClock(a.detail.morning[1])+'・夕方 '+loginClock(a.detail.evening[0])+'〜'+loginClock(a.detail.evening[1]):a.action==='next'?(a.detail.enabled?'次の級へ：':'次の級へを解除：')+a.detail.target_key:a.action==='daily_limit'?'1日の上限：'+(a.detail.limit==null?'なし':a.detail.limit+'回')+'・追加'+a.detail.add+'回ずつ':a.action==='daily_limit_unlock'?'今日だけ追加：'+a.detail.add+'回'+(a.detail.gold?'（金メダル'+a.detail.gold+'枚）':''):a.action==='later'?(a.detail.enabled?'時期尚早に設定（'+a.detail.until+'から再開）：':'時期尚早を解除：')+a.detail.target_key:a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
+$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳'+(a.detail.minutes_per_year?' × '+cmFmt1(a.detail.minutes_per_year)+'分':''):a.action==='golden_time'?'ゴールデンタイム：朝 '+loginClock(a.detail.morning[0])+'〜'+loginClock(a.detail.morning[1])+'・夕方 '+loginClock(a.detail.evening[0])+'〜'+loginClock(a.detail.evening[1]):a.action==='next'?(a.detail.enabled?'次の級へ：':'次の級へを解除：')+a.detail.target_key:a.action==='daily_limit'?'1日の上限：'+(a.detail.limit==null?'なし':a.detail.limit+'回')+'・追加'+a.detail.add+'回ずつ':a.action==='daily_limit_reject'?'回数の申請：解除しない（'+a.detail.add+'回）':a.action==='daily_limit_unlock'?'今日だけ追加：'+a.detail.add+'回'+(a.detail.gold?'（金メダル'+a.detail.gold+'枚）':''):a.action==='later'?(a.detail.enabled?'時期尚早に設定（'+a.detail.until+'から再開）：':'時期尚早を解除：')+a.detail.target_key:a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token)refresh().catch(error)});window.addEventListener('online',()=>{if(token)refresh().catch(error)});setInterval(() => {
   if (token && !document.hidden && (page === 'home' || page === 'talk')) {
     refresh(false).catch(() => { $('#syncTime').textContent = '接続を再確認中'; });
