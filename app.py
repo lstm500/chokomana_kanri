@@ -209,7 +209,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .timeline-medal strong, .timeline-medal small { display: block; overflow-wrap: anywhere; }
 .timeline-medal strong { font-size: 13px; }
 .timeline-medal small { font-size: 11px; }
-#analysisBalance > summary, #analysisReview > summary, #analysisRecommended > summary, #analysisTable > summary, #sorobanErrorsCard > summary { cursor: pointer; font-weight: 700; }
+#analysisBalance > summary, #analysisReview > summary, #analysisRecommended > summary, #analysisSettings > summary, #analysisTable > summary, #sorobanErrorsCard > summary { cursor: pointer; font-weight: 700; }
 #analysisBalance .section-head { margin-top: 10px; }
 #analysisBalance h3 { margin: 0; }
 #analysisBalance #dailyLimitForm { margin-bottom: 0; }
@@ -242,6 +242,9 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
   .analysis-priority-row { grid-template-columns: minmax(0, 1fr); }
   .unit-record-actions button { min-height: 44px; }
 }
+#analysisSettings h3 { margin: 18px 0 0; }
+#analysisSettings h3 + p { margin: 2px 0 0; }
+#analysisSettings .analysis-priority-row { grid-template-columns: minmax(0, 1fr) auto; }
 .layout {
   height: 100dvh;
   grid-template-rows: minmax(0, 1fr);
@@ -380,6 +383,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
   <div id="analysisResults" hidden>
     <details id="analysisReview" class="card" aria-label="要確認"></details>
     <details id="analysisRecommended" class="card" aria-label="修了推奨"></details>
+    <details id="analysisSettings" class="card" aria-label="重点・必須・次の級へ"></details>
   </div>
   <details class="card" id="analysisBalance">
     <summary>きょう やること</summary>
@@ -1016,7 +1020,7 @@ function syncAnalysisButtons() {
     if (disabled !== button.disabled) button.disabled = disabled;
   }
 }
-// 「次の級へ」：修了にはせず、次の級を開けて重点と同じ扱いで「きょうやること」に出す。
+// 「次の級へ」：修了にはせず、次の級を開けて、ときどき（3日に1回・1つ）「きょうやること」にまぜる。
 // 次の級の直近3回の平均が50%以上になったら、本体は今の級を「きょうやること」に出さない。
 const NEXT_TRIAL_ROUNDS = 3, NEXT_TRIAL_RATE = 0.5;
 function nextTrialText(unit) {
@@ -1252,6 +1256,38 @@ function renderPriority(host, units, kind) {
   host.append(rows);
 }
 
+// 重点・必須・次の級への設定がある単元の一覧（2026-12-25）。ここから解除もできる。
+const SETTING_GROUPS = [
+  ['focus', '重点', unit => unit.focused, '「きょうやること」に優先して出します。しばらく解いていない単元から順番に回します。'],
+  ['required', '必須', unit => unit.required, '「きょうやること」に毎日必ず1回出します。'],
+  ['next', '次の級へ', unit => unit.advanced, '次の級を、3日に1回1つだけ「きょうやること」にまぜます。'],
+];
+function renderAnalysisSettings(units) {
+  const host = $('#analysisSettings');
+  const groups = SETTING_GROUPS.map(([kind, name, has, note]) => [kind, name, note, units.filter(unit => !unit.graduated && has(unit))]);
+  host.replaceChildren(textNode('summary', groups.map(([, name, , rows]) => name + ' ' + rows.length).join('・') + '（単元）'));
+  for (const [kind, name, note, rows] of groups) {
+    host.append(textNode('h3', name + '（' + rows.length + '単元）'));
+    if (!rows.length) { host.append(textNode('p', '設定している単元はありません。', 'fine')); continue; }
+    host.append(textNode('p', note, 'fine'));
+    for (const unit of rows) {
+      const row = textNode('div', '', 'analysis-priority-row');
+      const body = document.createElement('div');
+      const actions = textNode('div', '', 'analysis-priority-actions');
+      body.append(textNode('strong', ANALYSIS_NAMES[unit.source_app] + ' · ' + unit.label),
+        textNode('p', kind === 'next' ? nextTrialText(unit) : '直近5回の平均 ' + averageLabel(unit.moving[0], unit.moving[2], 5)
+          + ' · 最終学習日 ' + (unit.last ? ANALYSIS_DATE.format(new Date(unit.last)) : '—'), 'fine'));
+      if (laterNote(unit)) body.append(textNode('p', laterNote(unit), 'fine'));
+      const button = kind === 'next' ? analysisNextButton(unit) : analysisButton(unit, kind);
+      button.textContent = '解除する';
+      button.className = 'secondary';
+      actions.append(button);
+      row.append(body, actions);
+      host.append(row);
+    }
+  }
+}
+
 function renderAnalysisPriorities() {
   const units = analysis.units;
   if (!units) return;
@@ -1264,6 +1300,8 @@ function renderAnalysisPriorities() {
   if (!review.some(unit => analysisKey(unit) === analysis.openKey)) analysis.openKey = null;
   renderPriority($('#analysisReview'), review, 'focus');
   renderPriority($('#analysisRecommended'), recommended, 'unit');
+  const subjects = Object.keys(ANALYSIS_NAMES);
+  renderAnalysisSettings([...units].sort((a, b) => subjects.indexOf(a.source_app) - subjects.indexOf(b.source_app) || tie(a, b)));
   syncAnalysisButtons();
   if (active?.dataset.analysisToggle) {
     [...$('#analysisReview').querySelectorAll('[data-analysis-toggle]')]
