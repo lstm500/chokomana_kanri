@@ -5,12 +5,14 @@
     （Slack投稿用の要約を out.pdf.slack.txt にも書き出す）
 
 report.json は Supabase の
-    select public.cm_kotoba_weekly_report_v1('<profile_id>');
-の結果（jsonb）をそのまま保存したもの。
+    select public.cm_kotoba_weekly_report_v2('<profile_id>');
+の結果（jsonb）をそのまま保存したもの（v1 の結果でも動く）。
 
 考え方：単元ごとに「問題を解くときに頭の中で通る段階」が違うので、
-単元ごとに、誤答が「どの段階で止まったか」を数える（判定はDB側 cm_kotoba_unit_facts_v1）。
+単元ごとに、誤答が「どの段階で止まったか」を数える（判定はDB側 cm_kotoba_unit_facts_v2。
+SQLの控えは chokomana_kokugo_kotoba/db/kotoba_unit_diagnosis_v2.sql）。
 誤答が5問以上ある単元（練習量の多い順に最大6単元）について、いちばん多く止まっている段階をボトルネックとして示す。
+「初めて出た言葉」での誤答と、根拠が足りない誤答（判断保留）は、ボトルネックの候補から外す。
 """
 import json
 import os
@@ -55,6 +57,8 @@ WIDTH = 170 * mm
 
 MIN_ERRORS = 5   # 単元の誤答がこれ未満なら判断保留
 MIN_FACTOR = 3   # いちばん多い段階がこれ未満なら判断保留
+MIN_SHARE = 0.3  # いちばん多い段階が、段階を判定できた誤答のこの割合未満なら判断保留
+NOT_STAGE = ("pending", "new_word")  # つまずきの段階として数えないもの
 
 UNIT_NAMES = {
     "opposite": "反対語", "synonym": "類義語", "usage": "使い方", "idiom": "慣用句", "proverb": "ことわざ",
@@ -66,20 +70,27 @@ SUB_NAMES = {"meaning": "意味", "scene": "場面", "cloze": "穴埋め", "main
 TEXT = {
     "name": "文字で読むところで止まる",
     "short": "文字で読む",
-    "what": "読み上げありなら正解できる言葉を、文字だけで読むと間違えています。言葉の力ではなく、文字を読み取る段階がつまずきです。",
+    "what": "同じ問題を読み上げありでは正解したのに、文字だけで読むと間違えています。言葉の力ではなく、文字を読み取る段階がつまずきです。",
     "tips": ["同じ問題を読み上げありで解き直し、正解できるか確かめる",
              "ふりがなを指でなぞりながら、声に出して読んでから答える"],
 }
+NEW_WORD = {"name": "初めて出た言葉", "short": "初めての言葉",
+            "what": "初めて出た言葉での誤答です。まだ出会っていなかっただけなので、つまずきの段階には数えていません。", "tips": []}
+CANT_REJECT = {"name": "正解を見れば選べるが、自分では思い出せない", "short": "自分で思い出せない",
+               "what": "正解が選択肢にあるときは選べた言葉なのに、正解を抜いた問題では、ちがう選択肢を選んでいます。"
+                       "見れば分かる段階で、自分から答えを思い出せるところまでは届いていません。",
+               "tips": ["選択肢を見る前に、答えを自分の言葉で言わせる", "「これかな」と思った選択肢を文に入れて、合うか確かめてから選ぶ"]}
+HOLD = {"name": "（判断保留：根拠になる記録が足りない）", "short": "判断保留", "what": "", "tips": []}
 SET_PHRASE = {
     "flow": "読む → 意味を知っている → 場面と結びつく → 言い方を正確に言える",
-    "order": ["text_barrier", "not_known", "fading", "scene_link", "form_vague"],
+    "order": ["text_barrier", "new_word", "not_known", "fading", "scene_link", "form_vague", "cant_reject", "pending"],
     "factors": {
-        "text_barrier": TEXT,
+        "text_barrier": TEXT, "new_word": NEW_WORD, "cant_reject": CANT_REJECT, "pending": HOLD,
         "not_known": {"name": "意味がまだ入っていない", "short": "意味が入っていない",
-                      "what": "意味を選ぶ問題で、一度も正解できていない言葉です。言葉そのものがまだ頭に入っていません。",
+                      "what": "2回以上出ても、意味を選ぶ問題で正解できていない言葉です。言葉そのものがまだ頭に入っていません。",
                       "tips": ["言葉の由来や、体の動き・絵と一緒に意味を教える", "その日のうちに1回、使った例文を親子で言ってみる"]},
-        "fading": {"name": "一度覚えた意味が抜けかけている", "short": "抜けかけ",
-                   "what": "前は意味を正解できたのに、今回は間違えた言葉です。覚えた直後は分かっていても、まだ定着していません。",
+        "fading": {"name": "一度できた問題が抜けかけている", "short": "抜けかけ",
+                   "what": "前は正解できた問題を、今回は間違えています。覚えた直後は分かっていても、まだ定着していません。",
                    "tips": ["数日あけて、同じ言葉をもう一度出す（すぐの反復より効果的）", "日常の会話でその言葉を親が使ってみせる"]},
         "scene_link": {"name": "意味は知っているが、場面と結びついていない", "short": "場面と結びつかない",
                        "what": "意味の問題は正解できるのに、場面の問題で間違えています。意味を「知識」として覚えていても、"
@@ -93,11 +104,11 @@ SET_PHRASE = {
     },
 }
 WORD_PAIR = {
-    "order": ["text_barrier", "not_known", "fading", "axis_swap", "shape"],
+    "order": ["text_barrier", "new_word", "not_known", "fading", "axis_swap", "shape", "cant_reject"],
     "factors": {
-        "text_barrier": TEXT,
+        "text_barrier": TEXT, "new_word": NEW_WORD, "cant_reject": CANT_REJECT,
         "not_known": {"name": "元の言葉の意味を知らない", "short": "元の言葉を知らない",
-                      "what": "その言葉で一度も正解できていません。反対・似た意味を考える前の、元の言葉の意味の段階で止まっています。",
+                      "what": "2回以上出ても、その言葉で正解できていません。反対・似た意味を考える前の、元の言葉の意味の段階で止まっています。",
                       "tips": ["まず元の言葉を例文で教えてから、反対・似た言葉を考える", "知らない言葉は親子でリストにして、使ってみる"]},
         "fading": {"name": "一度できた言葉が抜けかけている", "short": "抜けかけ",
                    "what": "前は正解できた言葉を今回は間違えています。まだ定着していません。",
@@ -110,7 +121,8 @@ WORD_PAIR = {
 OPPOSITE = {"flow": "読む → 元の言葉の意味を知る → 何と何が反対かの「軸」を見つける → 選ぶ", **WORD_PAIR,
             "factors": {**WORD_PAIR["factors"], "axis_swap": {
                 "name": "「反対」の問いで「似た意味」を選んだ", "short": "反対と似たを取りちがえ",
-                "what": "元の言葉と似た意味の言葉を選んでいます。言葉の意味はつかめていますが、「反対」を探すという問いの段階で取りちがえています。",
+                "what": "元の言葉と似た意味の言葉や、元の言葉の説明そのものを選んでいます。言葉の意味はつかめていますが、"
+                        "「反対」を探すという問いの段階で取りちがえています。",
                 "tips": ["答える前に「反対だよ、似ているのじゃないよ」と問いを言い直させる",
                          "「大きい↔小さい」のように、まず軸（大きさ・向き・気持ち）を言ってから選ぶ"]}}}
 SYNONYM = {"flow": "読む → 元の言葉の意味を知る → 意味の「軸」を見つける → 同じ意味を選ぶ", **WORD_PAIR,
@@ -133,9 +145,9 @@ USAGE = {
 }
 WORD_ONLY = {
     "flow": "読む → 意味を知っている → 定着している",
-    "order": ["text_barrier", "not_known", "fading"],
-    "factors": {"text_barrier": TEXT, "not_known": SET_PHRASE["factors"]["not_known"],
-                "fading": SET_PHRASE["factors"]["fading"]},
+    "order": ["text_barrier", "new_word", "not_known", "fading", "cant_reject"],
+    "factors": {"text_barrier": TEXT, "new_word": NEW_WORD, "cant_reject": CANT_REJECT,
+                "not_known": SET_PHRASE["factors"]["not_known"], "fading": SET_PHRASE["factors"]["fading"]},
 }
 READING = {
     "flow": "文章を読む → 書いてあることを探す → つなげる（理由・順番） → まとめる（要点）",
@@ -180,17 +192,37 @@ LOGIC = {
                         "what": "理由と結果、文のつながりを考える系統でつまずいています。", "tips": ["「なぜ？」「だから？」で言い直させる"]},
     },
 }
-PENDING = {"flow": "3つの言葉の共通点を見つける", "order": ["pending"],
-           "factors": {"pending": {"name": "（段階を分ける記録がまだありません）", "short": "判断保留", "what": "", "tips": []}}}
-# 漢字の意味：段階を分ける判定はDB側（cm_kotoba_unit_facts_v1）にまだないので、文字の壁だけを数え、残りは判断保留にする。
+PENDING = {"flow": "", "order": ["pending"], "factors": {"pending": HOLD}}
 KANJI = {"flow": "2つの言葉を読む → それぞれの言葉の意味を知る → 共通する漢字の意味を取り出す",
-         "order": ["text_barrier", "pending"],
-         "factors": {"text_barrier": TEXT, "pending": PENDING["factors"]["pending"]}}
+         "order": ["text_barrier", "new_word", "not_known", "fading", "cant_reject", "pending"],
+         "factors": {"text_barrier": TEXT, "new_word": {**NEW_WORD, "name": "初めて出た漢字", "short": "初めての漢字"},
+                     "cant_reject": CANT_REJECT, "pending": HOLD,
+                     "not_known": {"name": "漢字の意味を取り出せない", "short": "意味を取り出せない",
+                                   "what": "2回以上出ても、その漢字で正解できていません。2つの言葉に共通する意味を取り出す段階で止まっています。",
+                                   "tips": ["2つの言葉をそれぞれ短い文にして、同じところを子どもに言わせる",
+                                            "その漢字が入った言葉をもう1つ一緒に探す"]},
+                     "fading": {"name": "一度できた漢字が抜けかけている", "short": "抜けかけ",
+                                "what": "前は正解できた漢字を、今回は間違えています。まだ定着していません（4択のため、前の正解が当て推量だった場合もあります）。",
+                                "tips": ["数日あけて、同じ漢字をもう一度出す", "その漢字が入った言葉を、ふだんの会話で使ってみせる"]}}}
+GROUP = {"flow": "3つの言葉の意味を知る → 共通点を見つける → 仲間の名前を知っている",
+         "order": ["new_word", "not_known", "fading", "grammar_term", "cant_reject", "pending"],
+         "factors": {"new_word": {**NEW_WORD, "name": "初めて出た仲間", "short": "初めての仲間"}, "cant_reject": CANT_REJECT, "pending": HOLD,
+                     "not_known": {"name": "共通点を見つけられない", "short": "共通点が見つからない",
+                                   "what": "2回以上出ても、その仲間の問題で正解できていません。言葉の共通点を見つける段階で止まっています。",
+                                   "tips": ["3つの言葉を1つずつ「どんなもの？」と説明させてから、同じところを探す"]},
+                     "fading": {"name": "一度できた仲間分けが抜けかけている", "short": "抜けかけ",
+                                "what": "前は正解できた仲間分けを、今回は間違えています。まだ定着していません。",
+                                "tips": ["数日あけて、同じ仲間の言葉を別の例で出す"]},
+                     "grammar_term": {"name": "仲間の名前（動詞・形容詞など）をまだ知らない", "short": "品詞の名前",
+                                      "what": "答えが「動詞・形容詞・名詞・副詞・接続詞」の問題での誤答です。言葉の共通点ではなく、"
+                                              "仲間の名前そのもの（文法の用語）がまだ入っていない可能性があります。",
+                                      "tips": ["「動詞＝うごきの言葉」「形容詞＝ようすの言葉（〜い）」「名詞＝ものの名前」と、やさしい言い方とセットで教える",
+                                               "身の回りの言葉を「うごき？ ようす？ 名前？」と仲間分けする遊びをする"]}}}
 FLOWS = {
     "idiom": SET_PHRASE, "proverb": SET_PHRASE, "fourchar": SET_PHRASE,
     "opposite": OPPOSITE, "synonym": SYNONYM, "usage": USAGE,
     "wago": WORD_ONLY, "threechar": WORD_ONLY, "meaning": WORD_ONLY,
-    "reading": READING, "logic": LOGIC, "group": PENDING, "kanji": KANJI,
+    "reading": READING, "logic": LOGIC, "group": GROUP, "kanji": KANJI,
 }
 
 
@@ -211,15 +243,24 @@ def md(s):
     return f"{int(m)}/{int(d)}"
 
 
+def stage_counts(u):
+    """（つまずきの段階として数える誤答の一覧, 初めて出た言葉での誤答数, 判断保留の誤答数）。"""
+    facs = u.get("factors", [])
+    new = sum(f["n"] for f in facs if f["factor"] == "new_word")
+    hold = sum(f["n"] for f in facs if f["factor"] == "pending")
+    return [f for f in facs if f["factor"] not in NOT_STAGE], new, hold
+
+
 def bottleneck(u):
-    """誤答が十分あり、いちばん多い段階が一定数あればその段階。同数なら上流（流れの前の段階）を優先。"""
+    """誤答が十分あり、いちばん多い段階が一定数・一定割合あればその段階。同数なら上流（流れの前の段階）を優先。
+    初めて出た言葉での誤答と判断保留は、段階として数えない。"""
     wrong = u["answers"] - u["correct"]
-    facs = [f for f in u.get("factors", []) if f["factor"] != "pending"]
+    facs, _, _ = stage_counts(u)
     if wrong < MIN_ERRORS or not facs:
         return None
     order = flow_of(u["unit"])["order"]
     top = max(facs, key=lambda f: (f["n"], -order.index(f["factor"]) if f["factor"] in order else -99))
-    return top if top["n"] >= MIN_FACTOR else None
+    return top if top["n"] >= MIN_FACTOR and top["n"] >= MIN_SHARE * sum(f["n"] for f in facs) else None
 
 
 S = {
@@ -266,10 +307,10 @@ def stage_chart(u, path, width_in, highlight=None):
     if not items:
         return None
     items = items[::-1]
-    h = max(0.27 * len(items) + 0.65, 1.3)
+    h = max(0.23 * len(items) + 0.6, 1.3)
     fig, ax = plt.subplots(figsize=(width_in, h), dpi=200)
     y = range(len(items))
-    cols = ["#c2571a" if highlight and k == highlight else "#247968" for _, _, _, k in items]
+    cols = ["#c2571a" if highlight and k == highlight else "#9dbdb4" if k in NOT_STAGE else "#247968" for _, _, _, k in items]
     ax.barh([i + 0.2 for i in y], [n for _, n, _, _ in items], height=0.38, color=cols, label="直近4週")
     ax.barh([i - 0.2 for i in y], [n7 for _, _, n7, _ in items], height=0.38, color="#d3ddd9", label="今週")
     for i, (_, n, n7, _) in enumerate(items):
@@ -290,6 +331,14 @@ def stage_chart(u, path, width_in, highlight=None):
     return Image(path, width=width_in * 25.4 * mm, height=h * 25.4 * mm)
 
 
+def second_note(u, top):
+    """2番目に多い段階が僅差（いちばん多い段階の7割以上）なら、あわせて示す。"""
+    rest = sorted((f for f in stage_counts(u)[0] if f["factor"] != top["factor"]), key=lambda f: -f["n"])
+    if rest and rest[0]["n"] >= 0.7 * top["n"]:
+        return f"次に多い段階は「{factor_info(u['unit'], rest[0]['factor'])['short']}」（{rest[0]['n']}問）で、差はわずかです。"
+    return ""
+
+
 def unit_block(u, out, temp, idx, big=False):
     """左：ボトルネックと対策、右：段階ごとの誤答数。"""
     wrong = u["answers"] - u["correct"]
@@ -297,19 +346,34 @@ def unit_block(u, out, temp, idx, big=False):
     top = bottleneck(u)
     head = (f"直近4週 {u['answers']}問・正答率 <b>{pct(u['correct'], u['answers'])}</b>"
             f"・誤答 {wrong}問（今週の解答 {u.get('answers_7d', 0)}問）")
-    flows = [Paragraph(head, S["h2"]), Paragraph("頭の中の流れ：" + flow["flow"], S["flow"]), Spacer(1, 1.5 * mm)]
+    staged, new, hold = stage_counts(u)
+    parts = [f"段階を判定できた誤答 {sum(f['n'] for f in staged)}問"]
+    if new:
+        parts.append(f"初めて出た言葉 {new}問")
+    if hold:
+        parts.append(f"判断保留 {hold}問")
+    flows = [Paragraph(head, S["h2"])]
+    if flow["flow"]:
+        flows.append(Paragraph("頭の中の流れ：" + flow["flow"], S["flow"]))
+    if new or hold:
+        flows.append(Paragraph("誤答の内訳：" + "・".join(parts), S["flow"]))
+    flows.append(Spacer(1, 1.5 * mm))
     left_w, right_w = 104 * mm, WIDTH - 104 * mm - 3 * mm
     if top:
         info = factor_info(u["unit"], top["factor"])
         inner = [Paragraph(f"<b>{info['name']}</b>", S["big"]),
-                 Paragraph(f"誤答の <b>{pct(top['n'], wrong)}</b>（{top['n']}問）がこの段階で止まっています。", S["cell"]),
+                 Paragraph(f"判定できた誤答 {sum(f['n'] for f in staged)}問のうち <b>{top['n']}問</b>"
+                           f"（{pct(top['n'], sum(f['n'] for f in staged))}）がこの段階です。" + second_note(u, top), S["cell"]),
                  Spacer(1, 1 * mm), Paragraph(info["what"], S["cell"])]
         if info["tips"]:
             inner += [Spacer(1, 1 * mm), Paragraph("<b>おうちでできること</b>", S["cell"])]
             inner += [Paragraph("・" + t, S["cell"]) for t in info["tips"]]
         left = boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=7, width=left_w)
     else:
-        reason = (f"誤答が{wrong}問と少ないため" if wrong < MIN_ERRORS else "止まっている段階がまだ1つに絞れないため")
+        reason = (f"誤答が{wrong}問と少ないため" if wrong < MIN_ERRORS
+                  else f"誤答の多くが初めて出た言葉（{new}問）で、同じ言葉をくり返し間違えた記録が少ないため"
+                  if new > sum(f["n"] for f in staged)
+                  else "止まっている段階がまだ1つに絞れないため")
         left = boxed(Paragraph(f"判断保留：{reason}、ボトルネックは出していません。", S["cell"]), pad=7, width=left_w)
     p = f"{out}.unit{idx}.png"
     chart = stage_chart(u, p, right_w / mm / 25.4, highlight=top["factor"] if top else None)
@@ -339,7 +403,7 @@ def examples_table(u, top, heading=True):
                      e.get("correct") or "－", e.get("evidence") or "－"])
     title = f"{name}「{factor_info(u['unit'], top['factor'])['short']}」の実例"
     return [Paragraph(title, S["h1"]) if heading else Paragraph("実例（" + factor_info(u["unit"], top["factor"])["short"] + "）", S["note"]),
-            table(rows, [40 * mm, 45 * mm, 45 * mm, 40 * mm])]
+            table(rows, [36 * mm, 40 * mm, 44 * mm, 50 * mm])]
 
 
 def slack_text(report):
@@ -383,7 +447,11 @@ def build(report, out):
         if t:
             points.append(f"{UNIT_NAMES.get(u['unit'], u['unit'])}：<b>{factor_info(u['unit'], t['factor'])['name']}</b>")
     v, tx = ra.get("voice", {}), ra.get("text", {})
-    if v.get("answers") and tx.get("answers"):
+    pair = report.get("read_aloud_paired") or {}
+    if pair.get("questions"):
+        points.append(f"同じ問題を両方の形で解いた {pair['questions']}問で比べると、正答率は読み上げあり <b>{pair['voice']:.0f}%</b>・"
+                      f"文字だけ <b>{pair['text']:.0f}%</b>（これまでの全記録）")
+    elif v.get("answers") and tx.get("answers"):
         points.append(f"正答率は読み上げあり {pct(v['correct'], v['answers'])}・文字だけ {pct(tx['correct'], tx['answers'])}"
                       f"（直近4週、{v['answers'] + tx['answers']}問）")
     story += [Paragraph("今週のポイント", S["h1"]),
@@ -402,12 +470,25 @@ def build(report, out):
         rows = [["単元", "直近4週", "正答率", "いま止まっている段階"]]
         for u, t in tops:
             rows.append([UNIT_NAMES.get(u["unit"], u["unit"]), f"{u['answers']}問", pct(u["correct"], u["answers"]),
-                         f"<b>{factor_info(u['unit'], t['factor'])['name']}</b>" if t else "判断保留（一つに絞れない）"])
+                         f"<b>{factor_info(u['unit'], t['factor'])['name']}</b>" if t
+                         else "判断保留（誤答の多くが初めて出た言葉）" if stage_counts(u)[1] > sum(f["n"] for f in stage_counts(u)[0])
+                         else "判断保留（一つに絞れない）"])
         story += [Paragraph("単元ごとのボトルネック（誤答5問以上の単元）", S["h1"]),
                   table(rows, [28 * mm, 22 * mm, 18 * mm, 102 * mm], number_cols=(1, 2)),
-                  Paragraph("各単元のグラフは、止まった段階ごとの誤答数です（濃い色＝直近4週、灰色＝今週）。", S["note"])]
+                  Paragraph("各単元のグラフは、止まった段階ごとの誤答数です（濃い色＝直近4週、灰色＝今週）。"
+                            "うすい緑は、つまずきの段階に数えない誤答（初めて出た言葉・判断保留）です。", S["note"])]
     else:
         story += [Paragraph("単元ごとのボトルネック", S["h1"]), Paragraph("判定できる誤答がまだありません。", S["body"])]
+
+    # 判定のしかた（1ページ目の下に置く）
+    story += [Spacer(1, 2 * mm), Paragraph(
+        "※単元ごとに、問題を解くときに頭の中で通る段階を決め、誤答が「どの段階で止まったか」を記録から判定しています。"
+        "根拠に使うのは、その誤答より前の記録だけです（同じ言葉を別の形で解いた結果、以前の正解、同じ問題を読み上げありで解いた結果）。"
+        "初めて出た言葉での誤答と、根拠が足りない誤答は、つまずきの段階に数えません。"
+        "「本人：」は、間違えたあとに子ども自身が選んだ理由です。「（入れかえの選択肢）」は、ほかの問題から借りた選択肢で、文字の記録がないものです。"
+        "3〜4択のため、以前の正解が当て推量だった場合もあります。数えるのは各問題の最初の答えだけです。"
+        f"誤答が{MIN_ERRORS}問未満の単元、いちばん多い段階が{MIN_FACTOR}問未満、または判定できた誤答の{MIN_SHARE * 100:.0f}%未満の単元は判断保留にしています。"
+        f"判定ルール：{report.get('rule', '')}", S["note"])]
 
     # 単元ごとの詳細（1ページ目の残りから順に並べる。1単元は途中で分けない）
     for i, (u, t) in enumerate(tops, 1):
@@ -424,13 +505,6 @@ def build(report, out):
         t.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 2),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
         story += [Paragraph("そのほかの単元（誤答が少なく判定していない・直近4週）", S["h1"]), t]
-
-    story += [Spacer(1, 3 * mm), Paragraph(
-        "※単元ごとに、問題を解くときに頭の中で通る段階を決め、誤答が「どの段階で止まったか」を記録から判定しています。"
-        "同じ言葉を別の形（意味・場面・穴埋め）で解いた結果や、以前の正解、読み上げの有無を根拠にしています。"
-        "3択のため、以前の正解が当て推量だった場合もあります。数えるのは各問題の最初の答えだけです。"
-        f"誤答が{MIN_ERRORS}問未満の単元、または一番多い段階が{MIN_FACTOR}問未満の単元は判断保留にしています。"
-        f"判定ルール：{report.get('rule', '')}", S["note"])]
 
     def footer(canvas, doc):
         canvas.setFont("JP", 8)
