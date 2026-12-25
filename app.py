@@ -338,6 +338,10 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .ps-actions a,.ps-actions button{font-size:12px!important;min-height:30px!important;padding:4px 10px!important;border-radius:999px!important;text-align:center;white-space:nowrap}
 .ps-item{grid-template-columns:minmax(0,1fr)!important;padding:14px 0 18px!important}.ps-foot{display:flex;justify-content:space-between;align-items:center;gap:24px;margin-top:10px}.ps-foot a{font-size:12px;min-height:32px;padding:6px 14px;border-radius:999px;text-decoration:none;display:inline-flex;align-items:center}
 .ps-foot button{font-size:12px!important;min-height:32px!important;padding:4px 14px!important;border-radius:999px!important}
+.ps-foot{flex-wrap:wrap;gap:10px 14px!important}
+/* 「一緒にやった」「戻す」は、折り返しても右はしに置く（「この問題を開く」の近くに来ないようにする）。 */
+.ps-foot .ps-together{margin-left:auto}
+.ps-stats{font-size:12px;color:var(--muted);margin:6px 0 0;line-height:1.6}
 .ps-foot a,.ps-foot button{white-space:nowrap}
 @media(max-width:600px){.ps-foot{gap:10px}.ps-foot a{padding:6px 11px}.ps-foot button{padding:4px 11px!important}}
 .ps-actions .ps-soon{font-size:10px;color:var(--muted);text-align:center;line-height:1.3;max-width:96px;white-space:normal}
@@ -618,27 +622,30 @@ $('#difficultRefresh').onclick=()=>refreshDifficult();
 // 知識が足りない段階の問題を、1問ずつ・教え方つきで並べる。レポートの定期実行が public.cm_parent_study に取り込む。
 // 「この問題を開く」は、むずかしいボタンのリストと同じ確認モード（記録しない）でその1問を開く。
 const STUDY_API=API.replace('/chokomana-watch','/chokomana-watch-study');
-let parentStudyShowDone=false,parentStudyData={open:[],done:[],later:[]},parentStudySerial=0,parentStudyBusy=false;
+let parentStudyShowDone=false,parentStudyData={open:[],done:[],later:[],dismissed:[],stats:null},parentStudySerial=0,parentStudyBusy=false;
 async function loadParentStudy(){
  const serial=++parentStudySerial,who=token;if(!who)return;
  const r=await api('parent_study_list',{},STUDY_API);if(token!==who||serial!==parentStudySerial)return;
- parentStudyData={open:Array.isArray(r.open)?r.open:[],done:Array.isArray(r.done)?r.done:[],later:Array.isArray(r.later)?r.later:[]};renderParentStudy();
+ parentStudyData={open:Array.isArray(r.open)?r.open:[],done:Array.isArray(r.done)?r.done:[],later:Array.isArray(r.later)?r.later:[],dismissed:Array.isArray(r.dismissed)?r.dismissed:[],stats:r.stats&&typeof r.stats==='object'?r.stats:null};renderParentStudy();
 }
 async function refreshParentStudy(){if(!token||parentStudyBusy)return;try{await loadParentStudy()}catch(e){$('#parentStudyStatus').textContent='一覧を取得できませんでした。更新して再試行してください。'}}
 function renderParentStudy(){
  const host=$('#parentStudyList');if(!host)return;host.replaceChildren();
  const names={kotoba:'国語・ことば',geometry:'算数',soroban:'そろばん',english:'英語'};
- const open=parentStudyData.open,done=parentStudyData.done,later=parentStudyData.later||[];
+ const open=parentStudyData.open,done=parentStudyData.done,later=parentStudyData.later||[],dismissed=parentStudyData.dismissed||[];
  $('#parentStudyCount').textContent=open.length+'件';$('#parentStudyLeft').replaceChildren(document.createTextNode(open.length),textNode('small','件'));$('#parentStudyCount').setAttribute('aria-label','未完了 '+open.length+'件');
- const items=parentStudyShowDone?[...open,...later,...done]:open;
+ const items=parentStudyShowDone?[...open,...later,...done,...dismissed]:open;
  if(!items.length)host.append(textNode('p',open.length||later.length||!done.length?'いま、一緒に学習する問題はありません。':'いまの問題は全部やりました。','empty'));
  for(const it of items){
-  const isDone=!!it.done_at,card=textNode('article','','ps-item'+(isDone||it.later_until?' done':'')),body=textNode('div','','ps-body');
+  // isDismissed：「今は不要」で一覧から外した問題（「終わったもの…も表示」のときだけ出る）。
+  const isDone=!!it.done_at,isDismissed=!isDone&&!!it.dismissed_at,card=textNode('article','','ps-item'+(isDone||isDismissed||it.later_until?' done':'')),body=textNode('div','','ps-body');
   const when=it.report_date?it.report_date.slice(5).replace('-','/').replace(/^0/,'').replace('/0','/'):'';
   const q=document.createElement('p');q.className='ps-q';
   q.append(document.createTextNode((it.question_label||'')+'　選んだ答え：'),textNode('b',it.wrong_answer||'－'),
    document.createTextNode(' → 正しくは '),textNode('em',it.right_answer||'－'));
-  body.append(textNode('small',(it.category_label||names[it.source_app]||it.source_app)+(when?' · '+when+'のレポート':'')),
+  // まだ何も押していない問題には、一覧に出てから何日たったかを出す（0日は出さない）。
+  const waiting=!isDone&&!isDismissed&&!it.later_until&&it.waiting_days>0?' · '+it.waiting_days+'日そのまま':isDismissed?' · 今は不要':'';
+  body.append(textNode('small',(it.category_label||names[it.source_app]||it.source_app)+(when?' · '+when+'のレポート':'')+waiting),
    textNode('span',it.gap||'','ps-gap'),q);
   if(it.how_to_teach)body.append(textNode('p','教え方：'+it.how_to_teach,'ps-how'));
   const actions=textNode('div','','ps-actions'),openUrl=difficultPreviewUrl(it);
@@ -654,12 +661,43 @@ function renderParentStudy(){
   // 「一緒にやった」は「この問題を開く」から離し、カードのいちばん下（教え方の下）の右に置く（誤タップ防止）。
   // 2つのボタンはカードの下にまとめ、「この問題を開く」は左、「一緒にやった」は右に離して置く。
   // カードの上側にはボタンを置かないので、次のカードの「この問題を開く」とも近くならない。
-  const foot=textNode('div','','ps-foot');foot.append(...actions.childNodes);if(!isDone&&it.category_label)foot.append(parentStudyLaterButton(it));if(!it.later_until)foot.append(b);card.append(body,foot);host.append(card);
+  // 並び：「この問題を開く」｜「時期尚早」｜「今は不要」｜「一緒にやった」。幅が足りない画面では折り返す。
+  const foot=textNode('div','','ps-foot');foot.append(...actions.childNodes);
+  if(isDismissed)foot.append(parentStudyDismissButton(it,true));
+  else{if(!isDone&&it.category_label)foot.append(parentStudyLaterButton(it));if(!isDone&&!it.later_until)foot.append(parentStudyDismissButton(it,false));if(!it.later_until){b.classList.add('ps-together');foot.append(b)}}
+  card.append(body,foot);host.append(card);
  }
- $('#parentStudyShowDone').textContent=later.length?(parentStudyShowDone?'終わったもの・時期尚早を隠す':'終わったもの・時期尚早も表示（'+(done.length+later.length)+'件）'):parentStudyShowDone?'終わったものを隠す':'終わったものも表示（'+done.length+'件）';
+ const hiddenCount=done.length+later.length+dismissed.length,hiddenName='終わったもの'+(later.length?'・時期尚早':'')+(dismissed.length?'・不要':'');
+ $('#parentStudyShowDone').textContent=parentStudyShowDone?hiddenName+'を隠す':hiddenName+'も表示（'+hiddenCount+'件）';
  const reports=[...new Set(open.map(x=>(names[x.source_app]||x.source_app)+' '+(x.report_date||'').slice(5).replace('-','/')))];
  $('#parentStudySource').textContent=reports.length?'もとにしたレポート：'+reports.join('・'):'';
- $('#parentStudyStatus').textContent='週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」、まだ早い内容は「時期尚早」を押してください。';
+ $('#parentStudyStatus').textContent='週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」、まだ早い内容は「時期尚早」、やらなくてよい問題は「今は不要」を押してください。';
+ renderParentStudyStats();
+}
+// 保護者の対応の記録：これまで一覧に出た問題を、どう扱ったか（割合）と、まだ押していない問題の放置日数。
+// 数字は保存先（cm_parent_study と cm_parent_study_actions）から計算したものを、そのまま出す。
+function renderParentStudyStats(){
+ const st=parentStudyData.stats,status=$('#parentStudyStatus');if(!status)return;
+ let box=$('#parentStudyStats');if(!box){box=textNode('p','','ps-stats');box.id='parentStudyStats';status.after(box)}
+ if(!st||!st.total){box.hidden=true;return}
+ const pct=n=>Math.round(n/st.total*100)+'%';box.hidden=false;
+ box.textContent='これまでの'+st.total+'件：一緒にやった '+pct(st.done)+'（'+st.done+'件）・時期尚早 '+pct(st.later)+'（'+st.later+'件）・今は不要 '+pct(st.dismissed)+'（'+st.dismissed+'件）・まだ '+pct(st.untouched)+'（'+st.untouched+'件）。'
+  +(st.untouched?'まだの問題は、平均'+st.untouched_days_avg+'日・いちばん長いもので'+st.untouched_days_max+'日そのままです。':'')
+  +(st.done&&st.done_days_avg!=null?'「一緒にやった」までは平均'+st.done_days_avg+'日。':'');
+}
+// 今は不要：この1問を一覧から外す。あとでまた間違えたら、次のレポートで一覧に戻る。外したものは「…も表示」から戻せる。
+function parentStudyDismissButton(it,dismissed){
+ const b=textNode('button',dismissed?'戻す':'今は不要',dismissed?'text':'secondary');b.type='button';
+ b.title=dismissed?'一覧に戻します':'この問題を一覧から外します';
+ b.setAttribute('aria-label',(it.question_label||'この問題')+(dismissed?'を一覧に戻す':'を今は不要にして一覧から外す'));
+ b.onclick=()=>perform(b,async()=>{
+  const owner=token;parentStudyBusy=true;
+  try{await api('parent_study_dismiss',{id:it.id,dismissed:!dismissed},STUDY_API);if(token!==owner)return;
+   toast(dismissed?'一覧に戻しました。':'「今は不要」にして、一覧から外しました。また間違えたら、次のレポートで一覧に戻ります。');
+   ++parentStudySerial;await loadParentStudy().catch(()=>{if(token===owner)$('#parentStudyStatus').textContent='最新の一覧を取得できませんでした。'})}
+  finally{parentStudyBusy=false}
+ });
+ return b;
 }
 // 時期尚早：同じ内容（三角形の面積 など）の問題をまとめて2週間この一覧に出さない。期限は保存先が決め、その日になると自動で戻る。
 function parentStudyLaterButton(it){
