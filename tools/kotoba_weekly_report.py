@@ -5,14 +5,20 @@
     （Slack投稿用の要約を out.pdf.slack.txt にも書き出す）
 
 report.json は Supabase の
-    select public.cm_kotoba_weekly_report_v2('<profile_id>');
-の結果（jsonb）をそのまま保存したもの（v1 の結果でも動く）。
+    select public.cm_kotoba_weekly_report_v3('<profile_id>');
+の結果（jsonb）をそのまま保存したもの（v1・v2 の結果でも動く。そのときは「真の原因」の欄は出ない）。
 
 考え方：単元ごとに「問題を解くときに頭の中で通る段階」が違うので、
-単元ごとに、誤答が「どの段階で止まったか」を数える（判定はDB側 cm_kotoba_unit_facts_v2。
-SQLの控えは chokomana_kokugo_kotoba/db/kotoba_unit_diagnosis_v2.sql）。
+単元ごとに、誤答が「どの段階で止まったか」を数える（判定はDB側 cm_kotoba_unit_facts_v3。
+SQLの控えは chokomana_kokugo_kotoba/db/kotoba_unit_diagnosis_v3.sql）。
 誤答が5問以上ある単元（練習量の多い順に最大6単元）について、いちばん多く止まっている段階をボトルネックとして示す。
 「初めて出た言葉」での誤答と、根拠が足りない誤答（判断保留）は、ボトルネックの候補から外す。
+
+真の原因（2026-12-25）：誤答を原因の種類に分け、「単純な知識不足」（その言葉を知らないだけ）と
+「前提知識不足」（手前の内容が固まっていない）を区別する。誤答がいちばん多い「単元・問題の形・級」について、
+前提（PREREQ_RULES。教材の中身から人が決めた仮の対応）を遡り、アプリの記録（skills）で状態を確かめる。
+判定の線（直近5回の正答率 80%以上＝身についている、60%未満＝つまずき、5問未満＝記録が少ない）は、
+算数・そろばんの prereq_trace.py と同じ。
 """
 import json
 import os
@@ -83,9 +89,13 @@ CANT_REJECT = {"name": "正解を見れば選べるが、自分では思い出�
 HOLD = {"name": "（判断保留：根拠になる記録が足りない）", "short": "判断保留", "what": "", "tips": []}
 SET_PHRASE = {
     "flow": "読む → 意味を知っている → 場面と結びつく → 言い方を正確に言える",
-    "order": ["text_barrier", "new_word", "not_known", "fading", "scene_link", "form_vague", "cant_reject", "pending"],
+    "order": ["text_barrier", "new_word", "not_known", "meaning_missing", "fading", "scene_link", "form_vague", "cant_reject", "pending"],
     "factors": {
         "text_barrier": TEXT, "new_word": NEW_WORD, "cant_reject": CANT_REJECT, "pending": HOLD,
+        "meaning_missing": {"name": "意味を知らないまま、場面・穴埋めを解いている", "short": "意味が先に要る",
+                            "what": "場面や穴埋めの問題で間違えた言葉のうち、意味の問題でも正解できていないものです。"
+                                    "場面に当てはめる前の、言葉の意味の段階で止まっています。",
+                            "tips": ["場面や穴埋めの前に、その言葉の意味を絵や例文で教える", "意味の問題で正解できてから、場面の問題に進む"]},
         "not_known": {"name": "意味がまだ入っていない", "short": "意味が入っていない",
                       "what": "2回以上出ても、意味を選ぶ問題で正解できていない言葉です。言葉そのものがまだ頭に入っていません。",
                       "tips": ["言葉の由来や、体の動き・絵と一緒に意味を教える", "その日のうちに1回、使った例文を親子で言ってみる"]},
@@ -263,6 +273,174 @@ def bottleneck(u):
     return top if top["n"] >= MIN_FACTOR and top["n"] >= MIN_SHARE * sum(f["n"] for f in facs) else None
 
 
+# ── 真の原因：原因の種類と、前提を遡った確認 ──
+OK_RATE, WEAK_RATE, SKILL_MIN_N = 80, 60, 5  # prereq_trace.py と同じ線
+KINDS = {"knowledge": "単純な知識不足", "prereq": "前提知識不足", "question": "問いの取りちがえ", "usage": "使い方（意味は知っている）",
+         "retain": "定着不足", "text": "文字を読む段階", "skill": "読み取り・考え方", "hold": "判断保留"}
+KIND_OF = {"new_word": "knowledge", "not_known": "knowledge", "meaning_missing": "prereq", "grammar_term": "prereq",
+           "axis_swap": "question", "shape": "question", "reverse": "question", "scene_link": "usage", "form_vague": "usage",
+           "context": "usage", "fading": "retain", "cant_reject": "retain", "text_barrier": "text", "pending": "hold"}
+LEVELS = ["beginner", "intermediate", "advanced"]
+LEVEL_NAMES = {"beginner": "初級", "intermediate": "中級", "advanced": "上級", "foundation": "基礎"}
+SUB_LABELS = {"meaning": "意味", "scene": "場面", "cloze": "穴埋め", "main": "", "explicit_information": "書いてあることを探す",
+              "sequence": "順番", "cause_purpose": "理由・目的", "main_idea": "要点", "reference": "指すもの", "evidence": "根拠"}
+SET_UNITS = ("idiom", "proverb", "fourchar")
+STATE_NAMES = {"ok": "身についている", "unstable": "不安定", "weak": "つまずき", "few": "記録が少ない", "none": "未学習"}
+KIND_TASK = {
+    "knowledge": ("間違えた言葉の意味を例文で教え、数日あけて同じ言葉をもう一度出す",
+                  "前提は身についているので、手前をやり直しても正答率は上がりません。足りないのは言葉の数なので、言葉そのものを増やすのが近道です。"),
+    "question": ("答える前に「何を聞かれている？」を子どもに言い直させてから選ぶ",
+                 "言葉の意味は分かっているので、言葉を増やすより、問いを確かめる習慣のほうが効くためです。"),
+    "usage": ("「どんなときに言う？」と聞き、子ども自身に場面や文を作らせる",
+              "意味は知っているので、覚え直しではなく、使う練習が要るためです。"),
+    "retain": ("新しい言葉を増やす前に、数日あけて同じ言葉をもう一度出す",
+               "一度は正解できているので、新しく教えるより、間をあけた復習のほうが効くためです。"),
+    "text": ("同じ問題を読み上げありで解き直し、次にふりがなを指でなぞって声に出してから答える",
+             "読み上げなら解けるので、言葉の力ではなく、文字を読む練習が要るためです。"),
+    "skill": ("文章の中の手がかりに線を引いてから答える", "言葉ではなく、文章の読み取り方でつまずいているためです。"),
+}
+
+
+def skill_label(key):
+    unit, sub, level = key
+    name = UNIT_NAMES.get(unit, unit)
+    sub_name = SUB_LABELS.get(sub, sub)
+    return name + (f"・{sub_name}" if sub_name else "") + (f"（{LEVEL_NAMES.get(level, level)}）" if level else "")
+
+
+def prereq_rules(key):
+    """（前提の単元・形・級, なぜ要るか）。教材の中身から人が決めた仮の対応で、記録から自動で作ったものではない。"""
+    unit, sub, level = key
+    out = []
+    if unit in SET_UNITS and sub in ("scene", "cloze"):
+        out.append(((unit, "meaning", level), "その言葉の意味を知っている"))
+    if unit == "reading" and sub == "cause_purpose":
+        out += [((unit, "explicit_information", level), "書いてあることを文章から探せる"), ((unit, "sequence", level), "出来事の順番を追える")]
+    if unit == "reading" and sub == "main_idea":
+        out += [((unit, "cause_purpose", level), "理由・目的をつなげられる"), ((unit, "explicit_information", level), "書いてあることを文章から探せる")]
+    if level in LEVELS and LEVELS.index(level) > 0:
+        out.append(((unit, sub, LEVELS[LEVELS.index(level) - 1]), "やさしい級の言葉で、同じ問い方に答えられる"))
+    if unit == "fourchar" and sub == "meaning":
+        out += [(("kanji", "main", "beginner"), "漢字1字ずつの意味が分かる"), (("threechar", "meaning", "beginner"), "短い熟語（三字熟語）の意味が分かる")]
+    if unit in ("opposite", "synonym"):
+        out.append((("kanji", "main", "beginner"), "熟語の意味を、漢字の意味から推し量る") if level != "beginner"
+                   else (("wago", "meaning", "beginner"), "ふだんの言葉（和語）の意味が分かる"))
+    return out
+
+
+def skill_state(row):
+    if not row or not row.get("n_all"):
+        return "none"
+    if row["n_all"] < SKILL_MIN_N:
+        return "few"
+    rate = row["r5_ok"] / row["r5_n"] * 100
+    return "ok" if rate >= OK_RATE else "unstable" if rate >= WEAK_RATE else "weak"
+
+
+def skill_figure(row):
+    if not row or not row.get("n_all"):
+        return "記録なし"
+    m, d = row["last_at"][5:].split("-")
+    return (f"直近5回{pct(row['r5_ok'], row['r5_n'])}・通算{pct(row['ok_all'], row['n_all'])}"
+            f"（{row['n_all']}問・最後は{int(m)}/{int(d)}）")
+
+
+def trace(stats, key, depth=1, seen=None):
+    """前提を遡った一覧 [(深さ, key, なぜ, 状態, 記録, 子)]。身についている前提の、さらに手前は見ない。"""
+    seen = seen if seen is not None else {key}
+    nodes = []
+    for pre, why in prereq_rules(key):
+        if pre in seen:
+            continue
+        seen.add(pre)
+        row = stats.get(pre)
+        st = skill_state(row)
+        kids = trace(stats, pre, depth + 1, seen) if st != "ok" and depth < 3 else []
+        nodes.append({"depth": depth, "key": pre, "why": why, "state": st, "row": row, "kids": kids})
+    return nodes
+
+
+def walk(nodes):
+    for n in nodes:
+        yield n
+        yield from walk(n["kids"])
+
+
+def diagnose(report, u):
+    """単元の「真の原因」。skills（v3）がないときは None。"""
+    stats = {(r["unit"], r["sub"], r["level"]): r for r in report.get("skills") or []}
+    mine = [r for r in stats.values() if r["unit"] == u["unit"] and r.get("ng4w")]
+    if not mine:
+        return None
+    wrong = u["answers"] - u["correct"]
+    kinds = {}
+    for f in u.get("factors", []):
+        k = KIND_OF.get(f["factor"], "skill")
+        kinds[k] = kinds.get(k, 0) + f["n"]
+    ranked = sorted(((n, k) for k, n in kinds.items() if k != "hold"), reverse=True)
+    main = ranked[0][1] if ranked else None
+    focus_row = max(mine, key=lambda r: (r["ng4w"], -r["r5_ok"]))
+    focus = (focus_row["unit"], focus_row["sub"], focus_row["level"])
+    tree = trace(stats, focus)
+    flat = list(walk(tree))
+    # いちばん手前のつまずき：つまずき・不安定のうち、その手前に同じ状態のものがない前提
+    roots = [n for n in flat if n["state"] in ("weak", "unstable") and not any(k["state"] in ("weak", "unstable") for k in walk(n["kids"]))]
+    roots.sort(key=lambda n: (n["row"]["r5_ok"] / n["row"]["r5_n"], -n["depth"]))
+    unknown = [n for n in flat if n["state"] in ("few", "none")]
+    top = bottleneck(u)
+    tips = factor_info(u["unit"], top["factor"])["tips"] if top else []
+    where = f"誤答がいちばん多いのは「{skill_label(focus)}」（直近4週の誤答{focus_row['ng4w']}問）です。"
+    new = stage_counts(u)[1]
+    if roots:
+        b = roots[0]
+        name = skill_label(b["key"])
+        kind = "prereq"
+        short = f"「{name}」が{STATE_NAMES[b['state']]}"
+        cause = (f"{where}その前提になる「{name}」（{b['why']}）が{STATE_NAMES[b['state']]}でした（{skill_figure(b['row'])}）。"
+                 + ("この前提のさらに手前は身についているので、ここは言葉そのものをまだ知らない段階（単純な知識不足）です。" if b["kids"] and all(k["state"] == "ok" for k in walk(b["kids"])) else ""))
+        task = f"先に「{name}」を固める（直近5回{OK_RATE}%以上が目安）。「{skill_label(focus)}」はそのあとに進める"
+        why = "手前が不安定なままでは、この問題をくり返しても同じ所で止まるためです。"
+    elif main == "prereq":
+        kind = "prereq"
+        fac = max((f for f in u["factors"] if KIND_OF.get(f["factor"]) == "prereq"), key=lambda f: f["n"])
+        info = factor_info(u["unit"], fac["factor"])
+        short = info["name"]
+        ok_pre = [n for n in flat if n["state"] == "ok"]
+        cause = (where + info["what"] + (f"手前の「{skill_label(ok_pre[0]['key'])}」は身についています（{skill_figure(ok_pre[0]['row'])}）。" if ok_pre else "")
+                 + ("この言葉を学ぶ単元は、いまのアプリにありません。" if fac["factor"] == "grammar_term" else ""))
+        task = "。".join(info["tips"]) or "手前の内容を先に教える"
+        why = "手前の知識がないまま同じ問題をくり返しても、当て推量が続くためです。"
+    elif main == "knowledge" and unknown and not [n for n in flat if n["state"] == "ok"]:
+        b = unknown[0]
+        name = skill_label(b["key"])
+        kind = "check"
+        short = f"前提の「{name}」が{STATE_NAMES[b['state']]}で、まだ切り分けられない"
+        cause = f"{where}前提の「{name}」（{b['why']}）は{STATE_NAMES[b['state']]}で、身についているか判断できません。"
+        task = f"「{name}」を1回（8問前後）解いて確かめる。{OK_RATE}%以上なら、単純な知識不足として言葉そのものを教える"
+        why = "前提が原因かどうかを先に切り分けると、教える場所をまちがえずに済むためです。"
+    else:
+        kind = main or "hold"
+        pre_ok = "前提は身についているので、手前には戻りません。" if flat and all(n["state"] == "ok" for n in flat) else ""
+        if kind == "knowledge":
+            level = LEVEL_NAMES.get(focus[2], "")
+            short = f"{level}の言葉そのものを、まだ知らない"
+            cause = (f"{where}{pre_ok}{level}の言葉そのものを、まだ知らないだけです"
+                     f"（知識不足の誤答{kinds['knowledge']}問のうち、初めて出た言葉が{new}問）。")
+        else:
+            short = factor_info(u["unit"], top["factor"])["name"] if top else KINDS.get(kind, "")
+            cause = f"{where}{pre_ok}言葉を知らないのではなく、{KINDS.get(kind, '')}の誤答がいちばん多くなっています。"
+        task, why = KIND_TASK.get(kind, ("", ""))
+        if tips and top and KIND_OF.get(top["factor"], "skill") == kind:
+            task = "。".join(tips)
+    second = ranked[1] if len(ranked) > 1 and ranked[1][0] >= 0.7 * ranked[0][0] and kind == main else None
+    return {"kinds": ranked, "hold": kinds.get("hold", 0), "kind": kind, "short": short, "cause": cause, "task": task, "why": why,
+            "rows": flat, "second": second, "wrong": wrong}
+
+
+def cause_title(d):
+    return ("前提を確かめる" if d["kind"] == "check" else KINDS.get(d["kind"], "")) + "：" + d["short"]
+
+
 S = {
     "title": ParagraphStyle("title", fontName="JP", fontSize=19, leading=25, textColor=GREEN),
     "sub": ParagraphStyle("sub", fontName="JP", fontSize=9, leading=13, textColor=GRAY),
@@ -271,7 +449,7 @@ S = {
     "h2": ParagraphStyle("h2", fontName="JP", fontSize=10.5, leading=14, spaceAfter=2),
     "body": ParagraphStyle("body", fontName="JP", fontSize=10, leading=15),
     "big": ParagraphStyle("big", fontName="JP", fontSize=14, leading=19, textColor=ACCENT),
-    "cell": ParagraphStyle("cell", fontName="JP", fontSize=8.6, leading=11.5),
+    "cell": ParagraphStyle("cell", fontName="JP", fontSize=8.6, leading=11.5, wordWrap="CJK"),
     "note": ParagraphStyle("note", fontName="JP", fontSize=8, leading=11.5, textColor=GRAY),
     "flow": ParagraphStyle("flow", fontName="JP", fontSize=8.8, leading=12, textColor=GRAY),
 }
@@ -339,7 +517,27 @@ def second_note(u, top):
     return ""
 
 
-def unit_block(u, out, temp, idx, big=False):
+def cause_block(d, name=""):
+    """真の原因：前提を遡った表と、課題・なぜこの課題か。"""
+    inner = [Paragraph(f"<b>{name}の真の原因　{cause_title(d)}</b>", S["h2"])]
+    if d["rows"]:
+        rows = [["もとになる内容（前提）", "なぜ要るか", "状態", "アプリの記録"]]
+        for n in d["rows"]:
+            rows.append(["　" * (n["depth"] - 1) + ("└ " if n["depth"] > 1 else "") + skill_label(n["key"]), n["why"],
+                         f"<b>{STATE_NAMES[n['state']]}</b>" if n["state"] in ("weak", "unstable") else STATE_NAMES[n["state"]],
+                         skill_figure(n["row"])])
+        inner.append(table(rows, [40 * mm, 50 * mm, 22 * mm, 52 * mm]))
+        inner.append(Spacer(1, 1 * mm))
+    else:
+        inner.append(Paragraph("この単元には、アプリの中で遡れる前提の単元がありません。", S["note"]))
+    inner.append(Paragraph(d["cause"] + (f"次に多いのは「{KINDS[d['second'][1]]}」（{d['second'][0]}問）で、差はわずかです。" if d["second"] else ""), S["cell"]))
+    if d["task"]:
+        inner += [Spacer(1, 1 * mm), Paragraph(f"<b>課題：</b>{d['task']}", S["cell"]),
+                  Paragraph(f"<b>なぜこの課題か：</b>{d['why']}", S["cell"])]
+    return boxed(inner, bg=colors.white, border=GREEN, pad=6)
+
+
+def unit_block(u, out, temp, idx, big=False, diag=None):
     """左：ボトルネックと対策、右：段階ごとの誤答数。"""
     wrong = u["answers"] - u["correct"]
     flow = flow_of(u["unit"])
@@ -355,7 +553,10 @@ def unit_block(u, out, temp, idx, big=False):
     flows = [Paragraph(head, S["h2"])]
     if flow["flow"]:
         flows.append(Paragraph("頭の中の流れ：" + flow["flow"], S["flow"]))
-    if new or hold:
+    if diag:
+        flows.append(Paragraph("原因の種類：" + "・".join(f"{KINDS[k]} {n}問" for n, k in diag["kinds"])
+                               + (f"・判断保留 {diag['hold']}問" if diag["hold"] else ""), S["flow"]))
+    elif new or hold:
         flows.append(Paragraph("誤答の内訳：" + "・".join(parts), S["flow"]))
     flows.append(Spacer(1, 1.5 * mm))
     left_w, right_w = 104 * mm, WIDTH - 104 * mm - 3 * mm
@@ -413,9 +614,13 @@ def slack_text(report):
     lines = [f"国語（ことば）つまずきレポート（{md(report['week_start'])}〜{md(report['period_end'])}）",
              f"今週 {this.get('answers', 0)}問・正答率 {pct(this.get('correct', 0), this.get('answers', 0))}"
              f"（前週 {pct(prev.get('correct', 0), prev.get('answers', 0))}）"]
+    diags = [(u, diagnose(report, u)) for u in report.get("units", [])]
+    diags = [(u, d) for u, d in diags if d and d["kind"] != "hold"][:3]
     tops = [(u, bottleneck(u)) for u in report.get("units", [])]
     tops = [(u, t) for u, t in tops if t][:3]
-    if tops:
+    if diags:
+        lines.append("真の原因：" + "／".join(f"{UNIT_NAMES.get(u['unit'], u['unit'])}＝{cause_title(d)}" for u, d in diags))
+    elif tops:
         lines.append("いまのボトルネック：" + "／".join(
             f"{UNIT_NAMES.get(u['unit'], u['unit'])}＝{factor_info(u['unit'], t['factor'])['name']}" for u, t in tops))
     else:
@@ -443,9 +648,16 @@ def build(report, out):
     if this.get("answers"):
         points.append(f"今週は {this['answers']}問（{this.get('units', 0)}単元）、正答率 <b>{pct(this['correct'], this['answers'])}</b>"
                       + (f"（前週 {pct(prev['correct'], prev['answers'])}）" if prev.get("answers") else ""))
-    for u, t in [x for x in tops if x[1]][:3]:
-        if t:
+    diags = {u["unit"]: diagnose(report, u) for u in units}
+    shown = 0
+    for u, t in tops:
+        d = diags.get(u["unit"])
+        if shown < 3 and d and d["kind"] != "hold":
+            points.append(f"{UNIT_NAMES.get(u['unit'], u['unit'])}：<b>{cause_title(d)}</b>")
+            shown += 1
+        elif shown < 3 and not d and t:
             points.append(f"{UNIT_NAMES.get(u['unit'], u['unit'])}：<b>{factor_info(u['unit'], t['factor'])['name']}</b>")
+            shown += 1
     v, tx = ra.get("voice", {}), ra.get("text", {})
     pair = report.get("read_aloud_paired") or {}
     if pair.get("questions"):
@@ -467,13 +679,15 @@ def build(report, out):
 
     # 単元の一覧（判定できた単元すべて）
     if units:
-        rows = [["単元", "直近4週", "正答率", "いま止まっている段階"]]
+        rows = [["単元", "直近4週", "正答率", "真の原因" if any(diags.values()) else "いま止まっている段階"]]
         for u, t in tops:
+            d = diags.get(u["unit"])
             rows.append([UNIT_NAMES.get(u["unit"], u["unit"]), f"{u['answers']}問", pct(u["correct"], u["answers"]),
-                         f"<b>{factor_info(u['unit'], t['factor'])['name']}</b>" if t
+                         f"<b>{cause_title(d)}</b>" if d and d["kind"] != "hold"
+                         else f"<b>{factor_info(u['unit'], t['factor'])['name']}</b>" if t
                          else "判断保留（誤答の多くが初めて出た言葉）" if stage_counts(u)[1] > sum(f["n"] for f in stage_counts(u)[0])
                          else "判断保留（一つに絞れない）"])
-        story += [Paragraph("単元ごとのボトルネック（誤答5問以上の単元）", S["h1"]),
+        story += [Paragraph("単元ごとの真の原因（誤答5問以上の単元）" if any(diags.values()) else "単元ごとのボトルネック（誤答5問以上の単元）", S["h1"]),
                   table(rows, [28 * mm, 22 * mm, 18 * mm, 102 * mm], number_cols=(1, 2)),
                   Paragraph("各単元のグラフは、止まった段階ごとの誤答数です（濃い色＝直近4週、灰色＝今週）。"
                             "うすい緑は、つまずきの段階に数えない誤答（初めて出た言葉・判断保留）です。", S["note"])]
@@ -485,6 +699,10 @@ def build(report, out):
         "※単元ごとに、問題を解くときに頭の中で通る段階を決め、誤答が「どの段階で止まったか」を記録から判定しています。"
         "根拠に使うのは、その誤答より前の記録だけです（同じ言葉を別の形で解いた結果、以前の正解、同じ問題を読み上げありで解いた結果）。"
         "初めて出た言葉での誤答と、根拠が足りない誤答は、つまずきの段階に数えません。"
+        "「真の原因」は、誤答を原因の種類に分けたうえで、誤答がいちばん多い問題の前提を遡り、アプリの記録で状態を確かめたものです"
+        f"（直近5回の正答率が{OK_RATE}%以上＝身についている、{WEAK_RATE}%未満＝つまずき、その間＝不安定、{SKILL_MIN_N}問未満＝記録が少ない）。"
+        "「単純な知識不足」はその言葉を知らないだけのもの、「前提知識不足」は手前の内容が固まっていないものです。"
+        "前提の対応は、教材の中身から人が決めた仮のものです。"
         "「本人：」は、間違えたあとに子ども自身が選んだ理由です。「（入れかえの選択肢）」は、ほかの問題から借りた選択肢で、文字の記録がないものです。"
         "3〜4択のため、以前の正解が当て推量だった場合もあります。数えるのは各問題の最初の答えだけです。"
         f"誤答が{MIN_ERRORS}問未満の単元、いちばん多い段階が{MIN_FACTOR}問未満、または判定できた誤答の{MIN_SHARE * 100:.0f}%未満の単元は判断保留にしています。"
@@ -492,9 +710,16 @@ def build(report, out):
 
     # 単元ごとの詳細（1ページ目の残りから順に並べる。1単元は途中で分けない）
     for i, (u, t) in enumerate(tops, 1):
-        flows, top = unit_block(u, out, temp, i, big=False)
-        block = [Paragraph(f"{i}. {UNIT_NAMES.get(u['unit'], u['unit'])}", S["h1"])] + flows + examples_table(u, top, heading=False)
-        story += [KeepTogether(block), Spacer(1, 3 * mm)]
+        d = diags.get(u["unit"])
+        flows, top = unit_block(u, out, temp, i, big=False, diag=d)
+        # 1単元は「見出し＋段階」「真の原因」「実例」の3つに分け、それぞれは途中で分けない（ページの空きを減らす）。
+        story.append(KeepTogether([Paragraph(f"{i}. {UNIT_NAMES.get(u['unit'], u['unit'])}", S["h1"])] + flows))
+        if d:
+            story += [Spacer(1, 1.5 * mm), cause_block(d, UNIT_NAMES.get(u["unit"], u["unit"]))]
+        ex = examples_table(u, top, heading=False)
+        if ex:
+            story.append(KeepTogether(ex))
+        story.append(Spacer(1, 3 * mm))
 
     others = report.get("other_units") or []
     if others:
