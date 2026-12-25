@@ -209,6 +209,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .timeline-medal strong, .timeline-medal small { display: block; overflow-wrap: anywhere; }
 .timeline-medal strong { font-size: 13px; }
 .timeline-medal small { font-size: 11px; }
+.medal-score { margin-left: 6px; font-weight: 400; white-space: nowrap; }
+.medal-score[data-guess] { color: #a0402a; font-weight: 700; }
 #analysisBalance > summary, #analysisReview > summary, #analysisRecommended > summary, #analysisSettings > summary, #analysisTable > summary, #sorobanErrorsCard > summary { cursor: pointer; font-weight: 700; }
 #analysisBalance .section-head { margin-top: 10px; }
 #analysisBalance h3 { margin: 0; }
@@ -2195,6 +2197,7 @@ async function refresh(manual = true) {
     if (page === 'home') {
       renderHome();
       renderTodayPlan();
+      void loadGuessCounts();
       if (manual || Date.now() - homeExtrasAt >= 60000) {
         homeExtrasAt = Date.now();
         void refreshDifficult();
@@ -2246,6 +2249,26 @@ function renderHome(){const today=day(new Date()),events=state.events.filter(e=>
  const unread=messages.filter(m=>m.kind==='stamp'&&m.sender==='child'&&!m.read_at).length;$('#unread').hidden=!unread;
 }
 const MEDAL_SYMBOL={gold:'🥇',silver:'🥈',bronze:'🥉'},MEDAL_NAME={gold:'金',silver:'銀',bronze:'銅'};
+// 学習1回ごとの「適当に答えたと見られる問題の数」。保存先（chokomana-watch-answers）で数える。わからない回は null。
+const ANSWERS_API = API.replace('/chokomana-watch', '/chokomana-watch-answers');
+const guessCounts = new Map();
+let guessOwner = '', guessBusy = false;
+async function loadGuessCounts() {
+  const owner = token;
+  if (guessOwner !== owner) { guessCounts.clear(); guessOwner = owner; }
+  if (guessBusy || !state) return;
+  const ids = [...new Set((state.medals || []).map(m => String(m.attempt_id || '').toLowerCase())
+    .filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) && !guessCounts.has(id)))].slice(0, 300);
+  if (!ids.length) return;
+  guessBusy = true;
+  try {
+    const { rows } = await api('attempt_answers', { attempts: ids }, ANSWERS_API);
+    if (token !== owner) return;
+    for (const id of ids) guessCounts.set(id, null);
+    for (const row of rows || []) guessCounts.set(String(row.attempt_id).toLowerCase(), row.guessed ?? null);
+    if (page === 'home' && state) { renderHome(); renderTodayPlan(); }
+  } catch {} finally { guessBusy = false; }
+}
 function timelineMedal(medal) {
   const name = MEDAL_NAME[medal.grade];
   const label = name ? name + 'メダル' : medal.grade === 'white' ? '取り組みメダル（白）' : 'メダル';
@@ -2254,14 +2277,20 @@ function timelineMedal(medal) {
   const icon = textNode('span', MEDAL_SYMBOL[medal.grade] || '○', 'timeline-medal-icon');
   icon.setAttribute('aria-hidden', 'true');
   const body = document.createElement('span');
-  body.append(textNode('strong', label));
+  const title = textNode('strong', label);
+  // 2026-12-25：メダルの横に「正解数/問題数」と、適当に答えたと見られる数（わかるときだけ）を出す。
+  if (medal.correct_count != null && medal.total_count != null) {
+    const guessed = guessCounts.get(String(medal.attempt_id || '').toLowerCase());
+    const score = textNode('span', '正解' + medal.correct_count + '/' + medal.total_count + '問' + (guessed != null ? '・適当' + guessed + '問' : ''), 'medal-score');
+    if (guessed > 0) score.dataset.guess = '1';
+    if (guessed != null) score.title = '適当＝最初の答えがまちがいで、ふだん正解するときの半分より短い時間で答えた問題の数（目安）';
+    title.append(score);
+  }
+  body.append(title);
   if (medal.special_medal_key) {
     body.append(textNode('small', medal.special_medal_label || '特別メダル'));
   }
   if (medal.stamp_char) body.append(textNode('small', 'しるし「' + medal.stamp_char + '」'));
-  if (medal.correct_count != null && medal.total_count != null) {
-    body.append(textNode('small', '正解 ' + medal.correct_count + ' / ' + medal.total_count + '問'));
-  }
   badge.append(icon, body);
   return badge;
 }
