@@ -194,6 +194,8 @@ def analyse(rows):
             action = (f"先に{bname}を「重点」にして直近5回{OK_RATE}%以上まで戻す。その間、{name}は「時期尚早」にして止める" if app == 'soroban' else
                       f"親と学習で、先に{bname}を教える（直近5回{OK_RATE}%以上が目安）。{name}の解き方はそのあとに教える")
             why = "なぜ手前からか：手前が不安定なままでは、この単元をくり返しても同じ所で止まるためです。"
+            cause_short = f"時期尚早の可能性大：前提の{bname}が{STATE_NAMES[b['state']]}（直近5回{b['row']['last5']}%）"
+            action_short = f"{bname}を「重点」に。この単元は「時期尚早」に" if app == 'soroban' else f"親と学習で{bname}を先に教える"
         elif unknown:
             b = unknown[0]
             bname = f"「{label(b['fam'])}」"
@@ -201,12 +203,14 @@ def analyse(rows):
             reason = f"前提のうち{bname}（{b['why']}）は{STATE_NAMES[b['state']]}で、身についているか判断できません。ほかの前提は身についています。"
             action = f"{bname}を1回（8問前後）出して確かめる。{OK_RATE}%以上なら、{name}そのものの考え方を親と学習で教える"
             why = "なぜ先に確かめるか：前提が原因かどうかを切り分けると、教える場所をまちがえずに済むためです。"
+            cause_short, action_short = f"前提の{bname}が未確認（記録が少ない）", f"{bname}を1回出して確かめる"
         else:
             kind = 'self'
             reason = '前提の単元はどれも身についています。' if flat else ''
             action = f"手前へ戻らず、{name}そのものの考え方を親と学習で教える"
             why = "なぜこの単元そのものか：前提はできているので、手前をやり直しても正答率は上がらないと考えられるためです。"
-        out.append({'app': app, 'fam': r['fam'], 'label': label(r['fam']), 'row': r, 'figure': figure(r), 'short': short(r),
+            cause_short, action_short = '前提はできている。この単元そのものの考え方', 'この単元の考え方を親と学習で教える'
+        out.append({'app': app, 'cause_short': cause_short, 'action_short': action_short, 'fam': r['fam'], 'label': label(r['fam']), 'row': r, 'figure': figure(r), 'short': short(r),
                     'chain': [{'depth': d, 'label': label(n['fam']), 'why': n['why'], 'state': n['state'], 'figure': figure(n['row']), 'short': short(n['row'])} for d, n in flat],
                     'kind': kind, 'reason': reason, 'action': action, 'why': why})
     out.sort(key=lambda x: (x['row']['last5'], -(x['row'].get('ng14') or 0)))
@@ -304,23 +308,30 @@ def analyse_kotoba(data):
             reason = f"{share}は、その言葉の意味を{'まちがえた' if top == 'pre_missing' else 'まだ問われていない'}まま{K_SUBS.get(key[1], '')}の問題に進んだものです。{pre_text}"
             action = f"親と学習で、先に言葉の意味を教える（{wtext}）。{K_SUBS.get(key[1], 'この形')}の解き方はそのあとに教える"
             why = 'なぜ意味からか：意味を知らない言葉は、場面や穴うめで選びようがないためです。'
+            cause_short = f"時期尚早の可能性大：意味を{'まちがえた' if top == 'pre_missing' else 'まだ出していない'}言葉が{K_SUBS.get(key[1], '')}で出ている（{len(top_rows)}/{len(wrong)}問）"
+            action_short = '先に意味を教える：' + '・'.join(words[:3])
         elif top == 'term':
             reason = f"{share}は、仲間の名前が品詞（動詞・形容詞・名詞・副詞・接続詞）の問題です。{pre_text}言葉を仲間に分ける力ではなく、仲間の呼び名を知らないことが原因と考えられます。"
             action = '親と学習で、品詞の名前5つを例の言葉と一緒に教える（アプリにこの呼び名を教える単元はありません）'
             why = 'なぜ品詞の名前からか：分け方は分かっていても、名前を知らなければ答えを選べないためです。'
+            cause_short, action_short = f"品詞の名前を知らない（{len(top_rows)}/{len(wrong)}問）。分け方はできている", '品詞の名前5つを、例の言葉と一緒に教える'
         elif top in ('unknown', 'new'):
             reason = f"{share}は、{'くり返し出ても正解がない' if top == 'unknown' else '初めて出た'}言葉です。{pre_text}" + ('手前に戻る必要はなく、単純に言葉を知らない状態です。' if not weak_pre else '')
             action = f"親と学習で、言葉そのものを教える（{wtext}）"
             why = 'なぜこの単元そのものか：前提はできているので、手前をやり直しても正答率は上がらないと考えられるためです。' if not weak_pre else 'なぜ言葉そのものか：まちがいが特定の言葉に集まっているためです。'
+            cause_short = f"言葉を知らない（{len(top_rows)}/{len(wrong)}問）" + ('' if weak_pre else '。前提はできている')
+            action_short = '言葉そのものを教える：' + '・'.join(words[:3])
         elif top == 'own':
             reason = f"{share}は、言葉の意味は正解できているのに、この形でまちがえたものです。{pre_text}"
             action = f"手前へ戻らず、この形の解き方を教える（{wtext}）。子ども自身の生活の場面で例を言ってもらう"
             why = 'なぜこの形そのものか：意味は分かっているので、意味をやり直しても変わらないと考えられるためです。'
+            cause_short, action_short = f"意味は分かるが、この形でまちがう（{len(top_rows)}/{len(wrong)}問）", 'この形の解き方を、生活の場面の例で教える'
         else:
             reason = f"{share}は「{K_CAUSE_NAMES[top]}」です。{pre_text}"
             action = f"親と学習で確かめる（{wtext}）"
             why = ''
-        out.append({'app': 'kotoba', 'fam': key, 'label': k_label(key), 'row': row, 'figure': figure(row), 'short': short(row),
+            cause_short, action_short = K_CAUSE_NAMES[top], '親と学習で確かめる'
+        out.append({'app': 'kotoba', 'cause_short': cause_short, 'action_short': action_short, 'fam': key, 'label': k_label(key), 'row': row, 'figure': figure(row), 'short': short(row),
                     'chain': [{'depth': d, 'label': k_label(n['fam']), 'why': n['why'], 'state': n['state'], 'figure': figure(n['row']), 'short': short(n['row'])} for d, n in flat],
                     'breakdown': [(K_CAUSE_NAMES[c], len(rows)) for c, rows in order], 'words': words[:5],
                     'kind': top, 'reason': reason, 'action': action, 'why': why})
