@@ -387,7 +387,7 @@ def build(r, out):
     grid(('', '今週', '前週', '目安'),
          [('「きょうやること」を全部終えた日', lf.get('all_done') or now['all_done'], before['all_done'], '週5日以上'),
           ('復習まで終えた日', now['review'], before['review'], '復習が出た日は毎日'),
-          ('朝にひとりで開いた日', now['morning'], before['morning'], '毎日'),
+          ('朝に学習を始めた日', now['morning'], before['morning'], '毎日'),
           ('夕方17時までに始めた日', now['evening'], before['evening'], '毎日'),
           ('平日の就寝の目安', now['bed'], before['bed'], f'{SLEEP_HOURS:g}時間ねる想定')], (70, 32, 32, 36))
     story.append(Spacer(1, 3))
@@ -469,7 +469,7 @@ def sample_report():
         'life': {
             'all_done': '4日 / 7日',
             'prev': {'morning': '6日 / 7日', 'morning_at': '7:05 ／ 8:10', 'bed': '21:05 ／ 22:10', 'evening': '4日 / 7日', 'all_done': '5日 / 7日', 'latest': '18:05'},
-            'finding': '朝は5日、ほぼ同じ時刻にひとりで開けています。くずれたのは月曜と木曜で、夕方が遅いか開いておらず、朝も開いていません。'
+            'finding': '朝は5日、ほぼ同じ時刻に学習を始めています。くずれたのは月曜と木曜で、夕方が遅いか開いておらず、朝も開いていません。'
                        '月曜は学習が19時25分に終わり、就寝の目安（21時05分）まで1時間40分でした。',
             'actions': ['夕方に始める合図を、毎日同じ行動の後（おやつの後など）に決める。声かけはその時の1回だけ',
                         '件数は、ひとりで終えられた日の量（9〜10件）に合わせる',
@@ -579,7 +579,7 @@ def real_report(raw):
             if tight is None or left < tight[0]:
                 tight = (left, today, clock((hm(tomorrow['morning_at']) - SLEEP_HOURS) % 24))
     evening = [d['start'] for d in days if d['start']]
-    life_finding = f"朝は{len(mornings)}日、ひとりで開けています。" + (f"夕方に始めた時刻は{min(evening, key=hm)}〜{max(evening, key=hm)}でした。" if evening else '')
+    life_finding = f"朝は{len(mornings)}日、学習を始めています。" + (f"夕方に始めた時刻は{min(evening, key=hm)}〜{max(evening, key=hm)}でした。" if evening else '')
     if tight:
         left = tight[0]
         life_finding += (f"{mdw(tight[1]['d'])}は学習が{tight[1]['end']}に終わり、就寝の目安（{tight[2]}）" +
@@ -611,6 +611,25 @@ def real_report(raw):
         report['prereq'] += prereq_trace.analyse_kotoba(raw['kotoba'])
     except Exception:  # 国語の言葉ごとの判定が取れない週は、単元の正答率だけでさかのぼる
         report['prereq'] += [x for x in prereq_trace.analyse(raw.get('unit_stats') or []) if x['app'] == 'kotoba']
+    # いまの設定と食いちがう提案を書かない（修了済みの単元を「重点に」、設定済みの単元を「時期尚早に」など）。
+    states = {(x['app'], x['kind'], x['menu_id']) for x in raw.get('unit_states') or []}
+    end = date.fromisoformat(raw['period_end'])
+    for item in report['prereq']:
+        if item['app'] == 'soroban' and item.get('pre_fam'):
+            pre, name = item['pre_fam'], f"「{item['pre_label']}」"
+            old = item.get('pre_last') and (end - date.fromisoformat(item['pre_last'])).days > 14
+            if old:  # 前提の記録が古いときは、いつの記録かを書く
+                item['cause_short'] += f"。ただし最後に解いたのは{md(item['pre_last'])}"
+            target_later = ('soroban', 'later', item['fam']) in states
+            rest = '' if target_later else '。この単元は「時期尚早」に'
+            if ('soroban', 'unit', pre) in states:
+                item['action_short'] = f"{name}は修了済み。数問解いて確かめ、まだ不安定なら修了を取り消して練習に戻す{rest}"
+            elif ('soroban', 'focus', pre) in states:
+                item['action_short'] = f"{name}は重点に設定済み。このまま続ける{rest}"
+            elif target_later:
+                item['action_short'] = f"{name}を「重点」に（この単元は時期尚早に設定済み）"
+        if item['app'] == 'kotoba' and isinstance(item.get('fam'), (tuple, list)) and ('kotoba', 'later', f"kotoba.{item['fam'][0]}.{item['fam'][2]}") in states:
+            item['action_short'] += '（この級は時期尚早に設定済み）'
     return report
 
 

@@ -210,7 +210,10 @@ def analyse(rows):
             action = f"手前へ戻らず、{name}そのものの考え方を親と学習で教える"
             why = "なぜこの単元そのものか：前提はできているので、手前をやり直しても正答率は上がらないと考えられるためです。"
             cause_short, action_short = '前提はできている。この単元そのものの考え方', 'この単元の考え方を親と学習で教える'
-        out.append({'app': app, 'cause_short': cause_short, 'action_short': action_short, 'fam': r['fam'], 'label': label(r['fam']), 'row': r, 'figure': figure(r), 'short': short(r),
+        pre_node = roots[0][1] if roots else unknown[0] if unknown else None
+        out.append({'app': app, 'cause_short': cause_short, 'action_short': action_short,
+                    'pre_fam': pre_node['fam'] if pre_node else None, 'pre_label': label(pre_node['fam']) if pre_node else None,
+                    'pre_last5': pre_node['row']['last5'] if pre_node and pre_node.get('row') else None, 'pre_last': pre_node['row']['last'] if pre_node and pre_node.get('row') else None, 'fam': r['fam'], 'label': label(r['fam']), 'row': r, 'figure': figure(r), 'short': short(r),
                     'chain': [{'depth': d, 'label': label(n['fam']), 'why': n['why'], 'state': n['state'], 'figure': figure(n['row']), 'short': short(n['row'])} for d, n in flat],
                     'kind': kind, 'reason': reason, 'action': action, 'why': why})
     out.sort(key=lambda x: (x['row']['last5'], -(x['row'].get('ng14') or 0)))
