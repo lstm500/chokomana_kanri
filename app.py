@@ -210,6 +210,11 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .timeline-medal strong { font-size: 13px; }
 .timeline-medal small { font-size: 11px; }
 .medal-score { margin-left: 6px; font-weight: 400; white-space: nowrap; }
+#analysisSuggest h3 { margin: 0 0 4px; }
+#analysisSuggest .plan-support-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid #e3e9e6; }
+#analysisSuggest .grow { flex: 1 1 260px; min-width: 0; }
+#analysisSuggest small { display: block; }
+#analysisSuggest .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .medal-score[data-guess] { color: #a0402a; font-weight: 700; }
 #analysisBalance > summary, #analysisReview > summary, #analysisRecommended > summary, #analysisSettings > summary, #analysisTable > summary, #sorobanErrorsCard > summary { cursor: pointer; font-weight: 700; }
 #analysisBalance .section-head { margin-top: 10px; }
@@ -391,6 +396,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <h3 id="showRequestsTitle">「これ、みて！」</h3><p id="showStatus" class="fine" role="status"></p>
 <div id="showRequests"></div></section><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">むずかしいボタンのリスト <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section><section id="parentStudySection" aria-labelledby="parentStudyTitle"><div class="section-head"><h2 id="parentStudyTitle">親と学習しようリスト <small id="parentStudyCount">—</small></h2><button id="parentStudyRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="parentStudyStatus" class="fine" role="status">一緒に学習する問題を確認しています。</p><div id="parentStudyList"></div><div class="inline difficult-pagination"><button id="parentStudyShowDone" class="text" type="button">終わったものも表示</button><span id="parentStudySource" class="fine"></span></div></div></section><div class="section-head"><h2>学習のあしあと</h2><div><span id="syncTime" class="fine"></span><button id="refresh" class="text">更新 ↻</button></div></div><div id="timeline" class="card timeline"></div></section>
 <section id="statsPage" hidden aria-label="分析・管理">
+  <div id="analysisSuggest" class="card" hidden aria-label="今週の提案"></div>
   <div id="analysisResults" hidden>
     <details id="analysisReview" class="card" aria-label="要確認"></details>
     <details id="analysisRecommended" class="card" aria-label="修了推奨"></details>
@@ -1015,6 +1021,7 @@ const orderStudyUnits = units => units.map(unit => {
 const unitSortLabel = unit => unit.sort_label ?? unit.label;
 
 async function loadStatistics(force = false) {
+  void loadSuggestions();
   const current = analysis;
   if (current.request) return current.request;
   if (!force && current.units && Date.now() - current.loadedAt < 30000) return;
@@ -1500,8 +1507,72 @@ function renderAnalysisTable() {
   syncAnalysisButtons();
 }
 
+// 2026-12-26：今週の提案。日曜21時に保存先が作る「単元の設定の見直し」を表示し、ボタンでそのとおりに設定する。
+// 設定そのものは、下の一覧のボタンと同じ処理（changeAnalysisUnit）で行う。ここで勝手には変えない。
+const SUGGEST_API = API.replace('/chokomana-watch', '/chokomana-watch-suggest');
+const suggest = { rows: null, owner: '', busy: false };
+async function loadSuggestions() {
+  const owner = token;
+  if (suggest.owner !== owner) { suggest.rows = null; suggest.owner = owner; }
+  if (suggest.busy) return;
+  suggest.busy = true;
+  try {
+    const result = await api('suggest_list', {}, SUGGEST_API);
+    if (token !== owner) return;
+    suggest.rows = Array.isArray(result.rows) ? result.rows : [];
+  } catch { if (token === owner && !suggest.rows) suggest.rows = []; } finally { suggest.busy = false; }
+  renderSuggestions();
+}
+// 提案を、いつものボタンのどの操作にあたるかへ直す。done は「もうそのとおりになっている」。
+function suggestionPlan(row) {
+  const unit = (analysis.units || []).find(u => u.source_app === row.source_app && u.menu_id === row.menu_id);
+  if (!unit) return { unit: null, text: { later: 'は時期尚早にしましょう', focus: 'は重点にしましょう', unfocus: 'は重点から外しましょう', required: 'は必須にしましょう', advance: 'は先へ進めましょう' }[row.kind] || '' };
+  const later = Boolean(laterLastDay(unit));
+  if (row.kind === 'later') return { unit, kind: 'later', active: false, done: later, text: 'は時期尚早にしましょう（2週間、きょうやることに出しません）' };
+  if (row.kind === 'focus') return { unit, kind: 'focus', active: false, done: Boolean(unit.focused), blocked: Boolean(unit.graduated), text: 'は重点にしましょう' };
+  if (row.kind === 'unfocus') return { unit, kind: 'focus', active: true, done: !unit.focused, text: 'は重点から外しましょう' };
+  if (row.kind === 'required') return { unit, kind: 'required', active: false, done: Boolean(unit.required), blocked: Boolean(unit.graduated), text: 'は必須にしましょう' };
+  if ((unit.next_menu_ids || []).length) return { unit, kind: 'next', active: false, done: Boolean(unit.advanced), blocked: Boolean(unit.graduated), text: 'は「次の級へ」を押しましょう' };
+  return { unit, kind: 'unit', active: false, done: Boolean(unit.graduated), text: 'は修了にしましょう（次の級がない単元です）' };
+}
+async function decideSuggestion(row, status) {
+  try { await api('suggest_decide', { id: row.id, status }, SUGGEST_API); } catch (e) { toast(e.message); return; }
+  suggest.rows = (suggest.rows || []).filter(item => item.id !== row.id);
+  renderSuggestions();
+}
+function renderSuggestions() {
+  const host = $('#analysisSuggest');
+  const rows = suggest.rows || [];
+  host.hidden = !rows.length;
+  host.replaceChildren();
+  if (!rows.length) return;
+  host.append(textNode('h3', '今週の提案'), textNode('p', '日曜21時に、この1週間の記録から作ります。設定はボタンを押したときだけ変わります。', 'muted'));
+  for (const row of rows) {
+    const plan = suggestionPlan(row);
+    const item = textNode('div', '', 'plan-support-row');
+    const body = textNode('div', '', 'grow');
+    body.append(textNode('strong', (SUBJECTS[row.source_app] || row.source_app) + '「' + plain(row.label) + '」' + plan.text), textNode('small', '理由：' + row.reason));
+    const apply = textNode('button', plan.done ? '設定済み' : 'そのように設定する', 'primary');
+    apply.type = 'button';
+    apply.dataset.analysisAction = 'suggest';
+    apply.dataset.blocked = String(!plan.unit || Boolean(plan.blocked) || Boolean(plan.done));
+    apply.onclick = async () => {
+      await changeAnalysisUnit(plan.unit, plan.kind, plan.active, apply);
+      if (suggestionPlan(row).done) await decideSuggestion(row, 'applied'); else renderSuggestions();
+    };
+    const skip = textNode('button', plan.done ? '閉じる' : '今回はしない', 'secondary');
+    skip.type = 'button';
+    skip.onclick = () => decideSuggestion(row, plan.done ? 'applied' : 'dismissed');
+    const actions = textNode('div', '', 'actions');
+    actions.append(apply, skip);
+    item.append(body, actions);
+    host.append(item);
+  }
+  syncAnalysisButtons();
+}
 function renderStatistics() {
   $('#analysisResults').hidden = false;
+  renderSuggestions();
   renderAnalysisPriorities();
   renderAnalysisTable();
 }
