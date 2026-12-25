@@ -279,14 +279,14 @@ def build(r, out):
     answered = [x for x in rt['by_app'] if x['ok'] + x['ng']]
     worst = min(answered, key=lambda x: x['ok'] / (x['ok'] + x['ng'])) if answered else None
     story.append(box([Paragraph('今週のポイント', st('pt', 11, textColor=GREEN)),
-                      Paragraph(f"・教えた：{t['listed']}問中{t['taught']}問（{pct(t['taught'], t['listed'])}）。残り{op['n']}問。", POINT),
+                      Paragraph(f"・教えた：{t['taught']}問（今週、一覧に出たのは{t['listed']}問）。残り{op['n']}問。", POINT),
                       Paragraph((f"・定着した：復習で解いた{done}問中{rt['ok']}問（{pct(rt['ok'], done)}）。低いのは{APPS[worst['app']]}。" if worst else '・定着した：復習で解いた問題は、まだありません。'), POINT),
                       Paragraph((f"・続けた：復習が出た{len(rd)}日のうち{len(did)}日。" if rd else '・続けた：') + esc(r['day_finding']), POINT)], LIGHT, GREEN))
 
     # 1
     section('1　親と学習（教えた数）')
     grid(('', '今週', '前週'),
-         [('教えた ÷ 一覧に出た', f"{t['taught']} / {t['listed']}問（{pct(t['taught'], t['listed'])}）", f"{p['taught']} / {p['listed']}問（{pct(p['taught'], p['listed'])}）"),
+         [('教えた問題 ／ 一覧に出た問題', f"{t['taught']}問 ／ {t['listed']}問", f"{p['taught']}問 ／ {p['listed']}問"),
           ('教えるまでの日数（平均／最長）', f"{num(t['wait_avg'], '日')} ／ {num(t['wait_max'], '日')}", f"{num(p['wait_avg'], '日')} ／ {num(p['wait_max'], '日')}"),
           ('いま残っている問題（いちばん長いもの）', f"{op['n']}問（{num(op['days_max'], '日')}）", '—')], (86, 42, 42))
     story.append(Spacer(1, 3))
@@ -485,6 +485,10 @@ def real_report(raw):
     import statistics
     import prereq_trace
     c = raw['coach']
+    # 「一覧に出た問題」は、同じ内容としてまとめられた問題を数えない（一覧には1問として出ているため）。
+    if raw.get('listed_by_day') is not None:
+        for x in c['days']:
+            x['listed'] = raw['listed_by_day'].get(x['d'], 0)
 
     def week(wk):
         ds = [x for x in c['days'] if x['wk'] == wk]
@@ -615,7 +619,7 @@ def line_text(r):
     t, rt = r['this'], r['retention']
     done = rt['ok'] + rt['ng']
     return '\n'.join([f"みまもり ふり返りレポート（{mdw(r['period_start'])}〜{mdw(r['period_end'])}）",
-                      f"親と学習：{t['listed']}問中{t['taught']}問を教えた（履行率{pct(t['taught'], t['listed'])}）。残り{r['open']['n']}問",
+                      f"親と学習：{t['taught']}問を教えた（今週、一覧に出たのは{t['listed']}問）。残り{r['open']['n']}問",
                       f"復習：{done}問中{rt['ok']}問が正解（定着度{pct(rt['ok'], done)}）" if done else '復習：今週は、解いた問題がまだありません',
                       f"今週の提案：{len(r['volume'].get('suggestions') or [])}件（みまもり「分析・管理」で設定できます）"])
 
