@@ -1,6 +1,8 @@
 """前提をさかのぼって、つまずきのいちばん手前（ボトルネック）を探す。
 
-使い方: python3 prereq_trace.py unit_stats.json
+使い方: python3 prereq_trace.py unit_stats.json [kotoba_v3.json]
+  kotoba_v3.json は {"report": cm_kotoba_weekly_report_v3 の結果, "facts": cm_kotoba_unit_facts_v3 の直近4週の誤答}。
+  これがあると、国語は言葉ごとの判定（意味の問題の正誤）を使ってさかのぼる。
   unit_stats.json は、単元（問題の種類）ごとの記録。1件は
   {"app","fam","n","pct","n5","last5","n14","ng14","last"}（初回の答えだけで数える。last5 は直近5回の正答率）。
 
@@ -211,12 +213,133 @@ def analyse(rows):
     return out
 
 
+# ---------- 国語：言葉ごとの判定（cm_kotoba_weekly_report_v3 / cm_kotoba_unit_facts_v3）を使ってさかのぼる ----------
+K_UNITS = {'fourchar': '四字熟語', 'threechar': '三字熟語', 'idiom': '慣用句', 'proverb': 'ことわざ', 'group': '仲間分け', 'opposite': '反対語', 'synonym': '類義語',
+           'kanji': '漢字', 'wago': '和語', 'usage': '言葉の使い方', 'meaning': '言葉の意味', 'reading': '短文読解', 'logic': '論理', 'summary': '要約'}
+K_SUBS = {'meaning': '意味', 'cloze': '穴うめ', 'scene': '場面'}
+K_LEVELS = ['foundation', 'beginner', 'intermediate', 'advanced']
+K_LEVEL_NAMES = {'foundation': '基礎', 'beginner': '初級', 'intermediate': '中級', 'advanced': '上級'}
+# 誤答の判定（factor）→ 原因のまとまり
+K_CAUSE = {'meaning_missing': 'pre_missing', 'pending': 'pre_unseen', 'not_known': 'unknown', 'new_word': 'new', 'scene_link': 'own', 'form_vague': 'own',
+           'axis_swap': 'own', 'shape': 'own', 'cant_reject': 'own', 'context': 'own', 'reverse': 'own', 'fading': 'fading', 'text_barrier': 'text', 'grammar_term': 'term'}
+K_CAUSE_NAMES = {'pre_missing': '前提不足（その言葉の意味の問題もまちがえている）', 'pre_unseen': '前提が未確認（その言葉の意味の問題がまだ出ていない）',
+                 'unknown': '知識不足（くり返し出ても正解がない）', 'new': '初めて出た言葉', 'own': 'この形そのもの（意味は分かっている）', 'fading': '前は正解（忘れた）',
+                 'text': '読み上げなしだと読めない', 'term': '品詞の名前（動詞・形容詞など）を知らない', 'other': 'その他'}
+
+
+def k_label(key):
+    unit, sub, level = key
+    return K_UNITS.get(unit, unit) + ('・' + K_SUBS[sub] if sub in K_SUBS else '') + '（' + K_LEVEL_NAMES.get(level, level) + '）'
+
+
+def k_prereq(key, skills):
+    unit, sub, level = key
+    out = []
+    if sub in ('scene', 'cloze'):
+        out.append(((unit, 'meaning', level), '言葉の意味を知っている'))
+    if sub == 'scene':
+        out.append(((unit, 'cloze', level), '言葉の形を正しく覚えている'))
+    if unit in ('fourchar', 'threechar') and sub == 'meaning':
+        out.append((('kanji', 'main', 'beginner'), '漢字1字ずつの意味が分かる'))
+    i = K_LEVELS.index(level) if level in K_LEVELS else 0
+    for lower in reversed(K_LEVELS[:i]):
+        if (unit, sub, lower) in skills:
+            out.append(((unit, sub, lower), '1つ下の級の言葉・分け方が分かる'))
+            break
+    return out
+
+
+def k_row(sk):
+    if not sk:
+        return None
+    return {'n': sk['n_all'], 'pct': round(100 * sk['ok_all'] / sk['n_all']), 'n5': sk['r5_n'], 'last5': round(100 * sk['r5_ok'] / sk['r5_n']), 'last': sk['last_at'], 'n14': sk['n4w'], 'ng14': sk['ng4w']}
+
+
+def k_trace(skills, key, depth=0, seen=None):
+    seen = seen if seen is not None else {key}
+    children = []
+    if depth < MAX_DEPTH:
+        for pre, why in k_prereq(key, skills):
+            if pre in seen:
+                continue
+            seen.add(pre)
+            row = k_row(skills.get(pre))
+            node = {'fam': pre, 'why': why, 'state': state(row), 'row': row, 'children': []}
+            if node['state'] != 'ok':
+                node['children'] = k_trace(skills, pre, depth + 1, seen)
+            children.append(node)
+    return children
+
+
+def analyse_kotoba(data):
+    """data = {'report': cm_kotoba_weekly_report_v3 の結果, 'facts': 直近4週の誤答（cm_kotoba_unit_facts_v3）}"""
+    skills = {(s['unit'], s['sub'], s['level']): s for s in data['report']['skills']}
+    out = []
+    for key, sk in skills.items():
+        row = k_row(sk)
+        if key[0] in ('reading', 'logic', 'summary') or state(row) != 'weak' or sk['n4w'] < TARGET_DAYS_N:
+            continue
+        tree = k_trace(skills, key)
+        flat = list(walk(tree))
+        wrong = [f for f in data['facts'] if (f['unit'], f['sub'], f['level']) == key]
+        groups = {}
+        for f in wrong:
+            cause = K_CAUSE.get(f['factor'], 'other')
+            if cause == 'new' and key[1] in ('scene', 'cloze'):
+                cause = 'pre_unseen'  # 場面・穴うめで初めて出た言葉＝意味の問題より先に出ている
+            groups.setdefault(cause, []).append(f)
+        order = sorted(groups.items(), key=lambda kv: -len(kv[1]))
+        top, top_rows = order[0] if order else ('other', [])
+        words = []
+        for f in top_rows:
+            if f['word'] and f['word'] not in words:
+                words.append(f['word'])
+        name = f"「{k_label(key)}」"
+        share = f"誤答{len(wrong)}問のうち{len(top_rows)}問"
+        weak_pre = [n for _, n in flat if n['state'] in ('weak', 'unstable')]
+        pre_text = ('手前の' + '、'.join(f"「{k_label(n['fam'])}」は{STATE_NAMES[n['state']]}" for n in weak_pre[:2]) + 'です。') if weak_pre else \
+                   ('前提の単元は身についています。' if flat else '')
+        wtext = '・'.join(words[:5])
+        if top in ('pre_missing', 'pre_unseen'):
+            reason = f"{share}は、その言葉の意味を{'まちがえた' if top == 'pre_missing' else 'まだ問われていない'}まま{K_SUBS.get(key[1], '')}の問題に進んだものです。{pre_text}"
+            action = f"親と学習で、先に言葉の意味を教える（{wtext}）。{K_SUBS.get(key[1], 'この形')}の解き方はそのあとに教える"
+            why = 'なぜ意味からか：意味を知らない言葉は、場面や穴うめで選びようがないためです。'
+        elif top == 'term':
+            reason = f"{share}は、仲間の名前が品詞（動詞・形容詞・名詞・副詞・接続詞）の問題です。{pre_text}言葉を仲間に分ける力ではなく、仲間の呼び名を知らないことが原因と考えられます。"
+            action = '親と学習で、品詞の名前5つを例の言葉と一緒に教える（アプリにこの呼び名を教える単元はありません）'
+            why = 'なぜ品詞の名前からか：分け方は分かっていても、名前を知らなければ答えを選べないためです。'
+        elif top in ('unknown', 'new'):
+            reason = f"{share}は、{'くり返し出ても正解がない' if top == 'unknown' else '初めて出た'}言葉です。{pre_text}" + ('手前に戻る必要はなく、単純に言葉を知らない状態です。' if not weak_pre else '')
+            action = f"親と学習で、言葉そのものを教える（{wtext}）"
+            why = 'なぜこの単元そのものか：前提はできているので、手前をやり直しても正答率は上がらないと考えられるためです。' if not weak_pre else 'なぜ言葉そのものか：まちがいが特定の言葉に集まっているためです。'
+        elif top == 'own':
+            reason = f"{share}は、言葉の意味は正解できているのに、この形でまちがえたものです。{pre_text}"
+            action = f"手前へ戻らず、この形の解き方を教える（{wtext}）。子ども自身の生活の場面で例を言ってもらう"
+            why = 'なぜこの形そのものか：意味は分かっているので、意味をやり直しても変わらないと考えられるためです。'
+        else:
+            reason = f"{share}は「{K_CAUSE_NAMES[top]}」です。{pre_text}"
+            action = f"親と学習で確かめる（{wtext}）"
+            why = ''
+        out.append({'app': 'kotoba', 'fam': key, 'label': k_label(key), 'row': row, 'figure': figure(row), 'short': short(row),
+                    'chain': [{'depth': d, 'label': k_label(n['fam']), 'why': n['why'], 'state': n['state'], 'figure': figure(n['row']), 'short': short(n['row'])} for d, n in flat],
+                    'breakdown': [(K_CAUSE_NAMES[c], len(rows)) for c, rows in order], 'words': words[:5],
+                    'kind': top, 'reason': reason, 'action': action, 'why': why})
+    out.sort(key=lambda x: (x['row']['last5'], -(x['row'].get('ng14') or 0)))
+    return out
+
+
 if __name__ == '__main__':
     with open(sys.argv[1], encoding='utf-8') as fh:
-        for item in analyse(json.load(fh)):
-            print(f"\n■ {APP_NAMES[item['app']]}・{item['label']}　{item['figure']}")
-            for c in item['chain']:
-                print('  ' * c['depth'] + f"└ {c['label']}（{c['why']}）: {STATE_NAMES[c['state']]}　{c['figure']}")
-            print('  見立て:', item['reason'])
-            print('  提案:', item['action'])
-            print('  ', item['why'])
+        items = analyse(json.load(fh))
+    if len(sys.argv) > 2:  # 国語は、言葉ごとの判定があるときはそちらを使う。
+        with open(sys.argv[2], encoding='utf-8') as fh:
+            items = [x for x in items if x['app'] != 'kotoba'] + analyse_kotoba(json.load(fh))
+    for item in items:
+        print(f"\n■ {APP_NAMES[item['app']]}・{item['label']}　{item['figure']}")
+        for c in item['chain']:
+            print('  ' * c['depth'] + f"└ {c['label']}（{c['why']}）: {STATE_NAMES[c['state']]}　{c['figure']}")
+        if item.get('breakdown'):
+            print('  誤答の内わけ:', '、'.join(f"{a} {b}問" for a, b in item['breakdown']))
+        print('  見立て:', item['reason'])
+        print('  提案:', item['action'])
+        print('  ', item['why'])

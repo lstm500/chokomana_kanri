@@ -174,7 +174,7 @@ def chart_time(r):
     return fig_image(fig, 165, 14 + 6.8 * len(rows))
 
 
-PREREQ_ITEMS = 3
+PREREQ_ITEMS = {'kotoba': 3, 'geometry': 2, 'soroban': 1}  # 3-2 に載せる件数（教科ごと、正答率の低い順）
 
 
 def build(r, out):
@@ -242,18 +242,26 @@ def build(r, out):
         story.append(Paragraph(f'直近5回の正答率が{pt.WEAK_RATE}%未満の単元について、使う前提をさかのぼり、いちばん手前のつまずきを探します'
                                f'（{pt.OK_RATE}%以上＝身についている、{pt.WEAK_RATE}〜{pt.OK_RATE - 1}%＝不安定、{pt.MIN_N}問未満＝記録が少ない）。', BODY))
         colors = {'ok': GREEN_HEX, 'unstable': '#9a6b00', 'weak': ACCENT_HEX, 'few': GRAY_HEX, 'none': GRAY_HEX}
-        for item in pre[:PREREQ_ITEMS]:
-            data = [[Paragraph(x, HEAD) for x in ('単元（下ほど手前の前提）', 'この単元で使う力', '状態', '直近5回／通算（問数・最後）')],
+        shown, per_app = [], {}
+        for item in pre:  # 教科ごとに、低い順で PREREQ_ITEMS 件まで
+            if per_app.get(item['app'], 0) < PREREQ_ITEMS.get(item['app'], 1):
+                per_app[item['app']] = per_app.get(item['app'], 0) + 1
+                shown.append(item)
+        shown.sort(key=lambda x: (list(APPS).index(x['app']), x['row']['last5']))
+        for item in shown:
+            data = [[Paragraph(x, HEAD) for x in ('単元（下ほど手前の前提）', 'この単元で使う力', '状態', '直近5回／通算（問数・日）')],
                     [Paragraph(f"<b>{APPS[item['app']]}・{esc(item['label'])}</b>", CELL), Paragraph('—', CELL),
                      Paragraph(f"<font color='{ACCENT_HEX}'>つまずき</font>", CELL), Paragraph(esc(item['short']), CELL)]]
             for c in item['chain']:
                 data.append([Paragraph('　' * c['depth'] + '└ ' + esc(c['label']), CELL), Paragraph(esc(c['why']), CELL),
                              Paragraph(f"<font color='{colors[c['state']]}'>{pt.STATE_NAMES[c['state']]}</font>", CELL), Paragraph(esc(c['short']), CELL)])
-            story.append(table(data, [50 * mm, 50 * mm, 26 * mm, 44 * mm]))
+            story.append(table(data, [56 * mm, 46 * mm, 24 * mm, 44 * mm]))
+            if item.get('breakdown'):
+                story.append(Paragraph('誤答の内わけ（直近4週）：' + '、'.join(f"{esc(a)} {b}問" for a, b in item['breakdown']), SMALL))
             story.append(Paragraph(f"<font color='{ACCENT_HEX}'>見立て</font>　{esc(item['reason'])}", BODY))
             story.append(Paragraph(f"<font color='{GREEN_HEX}'>提案</font>　{esc(item['action'])}。{esc(item['why'])}", BODY))
             story.append(Spacer(1, 3))
-        story.append(Paragraph('※ 前提のつながりは教材の中身から決めた仮の地図です。直近5回は1問で20ポイント動くので目安です。算数と国語は級ごとの出題のため、この種類だけを選んで出すことは今はできません。', SMALL))
+        story.append(Paragraph('※ 国語は、言葉ごとに「意味の問題を正解できているか」まで見ています。前提のつながりは教材の中身から決めた仮の地図です。直近5回は1問で20ポイント動くので目安です。算数と国語は級ごとの出題のため、この種類だけを選んで出すことは今はできません。', SMALL))
     # 4
     story.append(Paragraph('4　復習をやった日・やらなかった日のちがい', H2))
     def avg(xs):
@@ -416,12 +424,15 @@ def sample_report():
 
 
 if __name__ == '__main__':
-    if len(sys.argv) in (3, 4) and sys.argv[1] == '--sample':
+    if len(sys.argv) in (3, 4, 5) and sys.argv[1] == '--sample':
         report = sample_report()
-        if len(sys.argv) == 4:  # 単元ごとの記録（prereq_trace.py の入力）があれば、3-2 を実際の記録で出す。
+        if len(sys.argv) >= 4:  # 単元ごとの記録（prereq_trace.py の入力）があれば、3-2 を実際の記録で出す。
             import prereq_trace
             with open(sys.argv[3], encoding='utf-8') as fh:
                 report['prereq'] = prereq_trace.analyse(json.load(fh))
+            if len(sys.argv) == 5:  # 国語の言葉ごとの判定（cm_kotoba_weekly_report_v3）があれば、国語はそちらでさかのぼる。
+                with open(sys.argv[4], encoding='utf-8') as fh:
+                    report['prereq'] = [x for x in report['prereq'] if x['app'] != 'kotoba'] + prereq_trace.analyse_kotoba(json.load(fh))
         build(report, sys.argv[2])
     elif len(sys.argv) == 3:
         with open(sys.argv[1], encoding='utf-8') as fh:
