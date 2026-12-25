@@ -394,7 +394,7 @@ def build(r, out):
     todo = []
     for text in [fl.get('balance_finding'), *(r.get('day_actions') or []), *(lf.get('actions') or [])]:
         text = (text or '').strip().rstrip('。')
-        if text and text not in todo and not text.startswith('今の'):
+        if text and not any(text in x for x in todo) and not text.startswith('今の'):
             todo.append(text)
     story.append(box([Paragraph('今週ためすこと', st('try9', 10.5, textColor=ACCENT))]
                      + [Paragraph(f"{i}．{esc(x)}", BODY) for i, x in enumerate(todo[:3] or ['今のまま続ける'], 1)]
