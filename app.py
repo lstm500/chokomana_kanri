@@ -622,29 +622,31 @@ $('#difficultRefresh').onclick=()=>refreshDifficult();
 // 知識が足りない段階の問題を、1問ずつ・教え方つきで並べる。レポートの定期実行が public.cm_parent_study に取り込む。
 // 「この問題を開く」は、むずかしいボタンのリストと同じ確認モード（記録しない）でその1問を開く。
 const STUDY_API=API.replace('/chokomana-watch','/chokomana-watch-study');
-let parentStudyShowDone=false,parentStudyData={open:[],done:[],later:[],dismissed:[],stats:null},parentStudySerial=0,parentStudyBusy=false;
+let parentStudyShowDone=false,parentStudyData={open:[],done:[],later:[],dismissed:[],solved:[],stats:null},parentStudySerial=0,parentStudyBusy=false;
 async function loadParentStudy(){
  const serial=++parentStudySerial,who=token;if(!who)return;
  const r=await api('parent_study_list',{},STUDY_API);if(token!==who||serial!==parentStudySerial)return;
- parentStudyData={open:Array.isArray(r.open)?r.open:[],done:Array.isArray(r.done)?r.done:[],later:Array.isArray(r.later)?r.later:[],dismissed:Array.isArray(r.dismissed)?r.dismissed:[],stats:r.stats&&typeof r.stats==='object'?r.stats:null};renderParentStudy();
+ parentStudyData={open:Array.isArray(r.open)?r.open:[],done:Array.isArray(r.done)?r.done:[],later:Array.isArray(r.later)?r.later:[],dismissed:Array.isArray(r.dismissed)?r.dismissed:[],solved:Array.isArray(r.solved)?r.solved:[],stats:r.stats&&typeof r.stats==='object'?r.stats:null};renderParentStudy();
 }
 async function refreshParentStudy(){if(!token||parentStudyBusy)return;try{await loadParentStudy()}catch(e){$('#parentStudyStatus').textContent='一覧を取得できませんでした。更新して再試行してください。'}}
 function renderParentStudy(){
  const host=$('#parentStudyList');if(!host)return;host.replaceChildren();
  const names={kotoba:'国語・ことば',geometry:'算数',soroban:'そろばん',english:'英語'};
- const open=parentStudyData.open,done=parentStudyData.done,later=parentStudyData.later||[],dismissed=parentStudyData.dismissed||[];
+ const open=parentStudyData.open,done=parentStudyData.done,later=parentStudyData.later||[],dismissed=parentStudyData.dismissed||[],solved=parentStudyData.solved||[];
  $('#parentStudyCount').textContent=open.length+'件';$('#parentStudyLeft').replaceChildren(document.createTextNode(open.length),textNode('small','件'));$('#parentStudyCount').setAttribute('aria-label','未完了 '+open.length+'件');
- const items=parentStudyShowDone?[...open,...later,...done,...dismissed]:open;
+ const items=parentStudyShowDone?[...open,...later,...done,...dismissed,...solved]:open;
  if(!items.length)host.append(textNode('p',open.length||later.length||!done.length?'いま、一緒に学習する問題はありません。':'いまの問題は全部やりました。','empty'));
  for(const it of items){
   // isDismissed：「今は不要」で一覧から外した問題（「終わったもの…も表示」のときだけ出る）。
-  const isDone=!!it.done_at,isDismissed=!isDone&&!!it.dismissed_at,card=textNode('article','','ps-item'+(isDone||isDismissed||it.later_until?' done':'')),body=textNode('div','','ps-body');
+  // isSolved：そのあと子どもが自分で正解したので、保存先が自動で外した問題（ボタンは出さない）。
+  const isDone=!!it.done_at,isDismissed=!isDone&&!!it.dismissed_at,isSolved=!isDone&&!isDismissed&&!!it.solved_at,card=textNode('article','','ps-item'+(isDone||isDismissed||isSolved||it.later_until?' done':'')),body=textNode('div','','ps-body');
   const when=it.report_date?it.report_date.slice(5).replace('-','/').replace(/^0/,'').replace('/0','/'):'';
   const q=document.createElement('p');q.className='ps-q';
   q.append(document.createTextNode((it.question_label||'')+'　選んだ答え：'),textNode('b',it.wrong_answer||'－'),
    document.createTextNode(' → 正しくは '),textNode('em',it.right_answer||'－'));
   // まだ何も押していない問題には、一覧に出てから何日たったかを出す（0日は出さない）。
-  const waiting=!isDone&&!isDismissed&&!it.later_until&&it.waiting_days>0?' · '+it.waiting_days+'日そのまま':isDismissed?' · 今は不要':'';
+  // 同じ解き方の問題は、いちばん新しい誤答だけを出す。ほかに何問あったかを「にた問題」として添える。
+  const waiting=(isSolved?' · 自分で解けた':!isDone&&!isDismissed&&!it.later_until&&it.waiting_days>0?' · '+it.waiting_days+'日そのまま':isDismissed?' · 今は不要':'')+(it.similar>0?' · にた問題がほかに'+it.similar+'問':'');
   body.append(textNode('small',(it.category_label||names[it.source_app]||it.source_app)+(when?' · '+when+'のレポート':'')+waiting),
    textNode('span',it.gap||'','ps-gap'),q);
   if(it.how_to_teach)body.append(textNode('p','教え方：'+it.how_to_teach,'ps-how'));
@@ -654,7 +656,7 @@ function renderParentStudy(){
   b.onclick=()=>perform(b,async()=>{
    const owner=token;parentStudyBusy=true;
    try{await api('parent_study_done',{id:it.id,done:!isDone},STUDY_API);if(token!==owner)return;
-    if(!isDone)toast('「一緒にやった」にしました。また間違えたら、次のレポートでリストに戻ります。');
+    if(!isDone)toast('「一緒にやった」にしました。また間違えたら、リストに戻ります。');
     ++parentStudySerial;await loadParentStudy().catch(()=>{if(token===owner)$('#parentStudyStatus').textContent='最新の一覧を取得できませんでした。'})}
    finally{parentStudyBusy=false}
   });
@@ -663,15 +665,16 @@ function renderParentStudy(){
   // カードの上側にはボタンを置かないので、次のカードの「この問題を開く」とも近くならない。
   // 並び：「この問題を開く」｜「時期尚早」｜「今は不要」｜「一緒にやった」。幅が足りない画面では折り返す。
   const foot=textNode('div','','ps-foot');foot.append(...actions.childNodes);
-  if(isDismissed)foot.append(parentStudyDismissButton(it,true));
+  if(isSolved);
+  else if(isDismissed)foot.append(parentStudyDismissButton(it,true));
   else{if(!isDone&&it.category_label)foot.append(parentStudyLaterButton(it));if(!isDone&&!it.later_until)foot.append(parentStudyDismissButton(it,false));if(!it.later_until){b.classList.add('ps-together');foot.append(b)}}
   card.append(body,foot);host.append(card);
  }
- const hiddenCount=done.length+later.length+dismissed.length,hiddenName='終わったもの'+(later.length?'・時期尚早':'')+(dismissed.length?'・不要':'');
+ const hiddenCount=done.length+later.length+dismissed.length+solved.length,hiddenName='終わったもの'+(later.length?'・時期尚早':'')+(dismissed.length?'・不要':'')+(solved.length?'・自分で解けた':'');
  $('#parentStudyShowDone').textContent=parentStudyShowDone?hiddenName+'を隠す':hiddenName+'も表示（'+hiddenCount+'件）';
  const reports=[...new Set(open.map(x=>(names[x.source_app]||x.source_app)+' '+(x.report_date||'').slice(5).replace('-','/')))];
  $('#parentStudySource').textContent=reports.length?'もとにしたレポート：'+reports.join('・'):'';
- $('#parentStudyStatus').textContent='週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」、まだ早い内容は「時期尚早」、やらなくてよい問題は「今は不要」を押してください。';
+ $('#parentStudyStatus').textContent='週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」、まだ早い内容は「時期尚早」、やらなくてよい問題は「今は不要」を押してください。同じ解き方の問題は1つにまとめ、そのあと自分で正解できた問題は自動で外します。';
  renderParentStudyStats();
 }
 // 保護者の対応の記録：これまで一覧に出た問題を、どう扱ったか（割合）と、まだ押していない問題の放置日数。
@@ -679,11 +682,12 @@ function renderParentStudy(){
 function renderParentStudyStats(){
  const st=parentStudyData.stats,status=$('#parentStudyStatus');if(!status)return;
  let box=$('#parentStudyStats');if(!box){box=textNode('p','','ps-stats');box.id='parentStudyStats';status.after(box)}
- if(!st||!st.total){box.hidden=true;return}
- const pct=n=>Math.round(n/st.total*100)+'%';box.hidden=false;
+ if(!st||!(st.total||st.solved)){box.hidden=true;return}
+ const pct=n=>st.total?Math.round(n/st.total*100)+'%':'－';box.hidden=false;
  box.textContent='これまでの'+st.total+'件：一緒にやった '+pct(st.done)+'（'+st.done+'件）・時期尚早 '+pct(st.later)+'（'+st.later+'件）・今は不要 '+pct(st.dismissed)+'（'+st.dismissed+'件）・まだ '+pct(st.untouched)+'（'+st.untouched+'件）。'
   +(st.untouched?'まだの問題は、平均'+st.untouched_days_avg+'日・いちばん長いもので'+st.untouched_days_max+'日そのままです。':'')
-  +(st.done&&st.done_days_avg!=null?'「一緒にやった」までは平均'+st.done_days_avg+'日。':'');
+  +(st.done&&st.done_days_avg!=null?'「一緒にやった」までは平均'+st.done_days_avg+'日。':'')
+  +(st.solved?'このほかに、自分で解けて外れた問題が'+st.solved+'件あります。':'');
 }
 // 今は不要：この1問を一覧から外す。あとでまた間違えたら、次のレポートで一覧に戻る。外したものは「…も表示」から戻せる。
 function parentStudyDismissButton(it,dismissed){
@@ -693,7 +697,7 @@ function parentStudyDismissButton(it,dismissed){
  b.onclick=()=>perform(b,async()=>{
   const owner=token;parentStudyBusy=true;
   try{await api('parent_study_dismiss',{id:it.id,dismissed:!dismissed},STUDY_API);if(token!==owner)return;
-   toast(dismissed?'一覧に戻しました。':'「今は不要」にして、一覧から外しました。また間違えたら、次のレポートで一覧に戻ります。');
+   toast(dismissed?'一覧に戻しました。':'「今は不要」にして、一覧から外しました。また間違えたら、一覧に戻ります。');
    ++parentStudySerial;await loadParentStudy().catch(()=>{if(token===owner)$('#parentStudyStatus').textContent='最新の一覧を取得できませんでした。'})}
   finally{parentStudyBusy=false}
  });
