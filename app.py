@@ -211,6 +211,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .timeline-medal small { font-size: 11px; }
 .medal-score { margin-left: 6px; font-weight: 400; white-space: nowrap; }
 #analysisSuggest h3 { margin: 0 0 4px; }
+.suggest-notice { display: block; width: 100%; margin: 0 0 14px; padding: 10px 14px; border: 1px solid #e3b4ab; border-radius: 12px; background: #fff4f1; color: #c0392b; font-weight: 700; font-size: 15px; text-align: left; cursor: pointer; }
+.suggest-notice[hidden] { display: none; }
 #analysisSuggest .plan-support-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid #e3e9e6; }
 #analysisSuggest .grow { flex: 1 1 260px; min-width: 0; }
 #analysisSuggest small { display: block; }
@@ -392,7 +394,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div id="alert" role="alert" hidden></div>
 <section id="loginPage" class="login-layout"><div class="welcome"><div class="welcome-art"><span class="orbit one">✦</span><span class="orbit two">♡</span><div class="bigmark">ち<span>❧</span></div><span class="art-badge">ひとつずつ、できた！</span></div><h2>がんばる毎日に、<br>応援を。</h2><p>学習をやりとげた記録を。<br>ちょこまなの学習を、ここから見守れます。</p><div class="feature-pills"><span>学習のお知らせ</span><span>応援スタンプ</span></div></div><div class="card login-card"><span class="eyebrow">WELCOME</span><h2>ちょこまなと連携</h2><p class="muted">お子さまが使っているIDとパスワードを入力してください。</p><form id="loginForm"><label>ID<input name="username" autocomplete="username" required maxlength="32" autocapitalize="none" spellcheck="false" placeholder="ちょこまなのID"></label><label>パスワード<input name="password" autocomplete="current-password" type="password" required maxlength="128" placeholder="パスワードを入力"></label><button class="primary full" type="submit">連携してはじめる <span>→</span></button></form><p class="fine">新規のID作成は、ちょこまな本体で行ってください。</p></div></section>
 <div id="app" hidden>
-<section id="homePage"><section id="limitRequest" class="card" aria-labelledby="limitRequestTitle" hidden><h2 id="limitRequestTitle">回数を増やす申請が届いています</h2><p id="limitRequestText"></p><div class="inline"><button type="button" id="limitApprove" class="primary">解除する</button><button type="button" id="limitReject" class="secondary">解除しない</button></div><p class="fine">解除すると、お子さんの金メダルを1枚使います。解除しなければ、金メダルはお子さんに戻ります。返事をしないまま日付が変わったときも戻ります。</p></section><div class="hero card"><div><span class="eyebrow">TODAY’S LEARNING</span><h2><span id="learner"></span> のきょうの学習</h2><p id="lastActivity">学習記録を確認しています。</p></div><div class="hero-symbol" aria-hidden="true">❧<span>小さな一歩を、大きな喜びに。</span></div></div><div class="stats"><article class="card"><span>単元完了</span><b id="completed">—<small>回</small></b></article><article class="card"><span>学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>むずかしい</span><b id="difficultyPresses">—<small>回</small></b></button><button type="button" id="openParentStudy" class="card" aria-controls="parentStudySection"><span>親と学習</span><b id="parentStudyLeft">—<small>件</small></b></button></div><section id="showRequestsSection" class="card" aria-labelledby="showRequestsTitle">
+<section id="homePage"><section id="limitRequest" class="card" aria-labelledby="limitRequestTitle" hidden><h2 id="limitRequestTitle">回数を増やす申請が届いています</h2><p id="limitRequestText"></p><div class="inline"><button type="button" id="limitApprove" class="primary">解除する</button><button type="button" id="limitReject" class="secondary">解除しない</button></div><p class="fine">解除すると、お子さんの金メダルを1枚使います。解除しなければ、金メダルはお子さんに戻ります。返事をしないまま日付が変わったときも戻ります。</p></section><div class="hero card"><div><span class="eyebrow">TODAY’S LEARNING</span><h2><span id="learner"></span> のきょうの学習</h2><p id="lastActivity">学習記録を確認しています。</p></div><div class="hero-symbol" aria-hidden="true">❧<span>小さな一歩を、大きな喜びに。</span></div></div><div class="stats"><article class="card"><span>単元完了</span><b id="completed">—<small>回</small></b></article><article class="card"><span>学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>むずかしい</span><b id="difficultyPresses">—<small>回</small></b></button><button type="button" id="openParentStudy" class="card" aria-controls="parentStudySection"><span>親と学習</span><b id="parentStudyLeft">—<small>件</small></b></button></div><button type="button" id="suggestNotice" class="suggest-notice" hidden>今週の提案があります</button><section id="showRequestsSection" class="card" aria-labelledby="showRequestsTitle">
 <h3 id="showRequestsTitle">「これ、みて！」</h3><p id="showStatus" class="fine" role="status"></p>
 <div id="showRequests"></div></section><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">むずかしいボタンのリスト <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section><section id="parentStudySection" aria-labelledby="parentStudyTitle"><div class="section-head"><h2 id="parentStudyTitle">親と学習しようリスト <small id="parentStudyCount">—</small></h2><button id="parentStudyRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="parentStudyStatus" class="fine" role="status">一緒に学習する問題を確認しています。</p><div id="parentStudyList"></div><div class="inline difficult-pagination"><button id="parentStudyShowDone" class="text" type="button">終わったものも表示</button><span id="parentStudySource" class="fine"></span></div></div></section><div class="section-head"><h2>学習のあしあと</h2><div><span id="syncTime" class="fine"></span><button id="refresh" class="text">更新 ↻</button></div></div><div id="timeline" class="card timeline"></div></section>
 <section id="statsPage" hidden aria-label="分析・管理">
@@ -1540,7 +1542,29 @@ async function decideSuggestion(row, status) {
   suggest.rows = (suggest.rows || []).filter(item => item.id !== row.id);
   renderSuggestions();
 }
+// きょうの学習の赤い知らせ：まだ決めていない提案があるあいだ出す。1回押すと、その週の提案については出さない（次の週の提案が出たらまた出す）。
+const SUGGEST_SEEN = 'cm_watch_suggest_seen';
+function suggestNoticeKey() {
+  const rows = suggest.rows || [];
+  return rows.length ? String(state?.username || '') + ':' + rows.map(row => row.week_date).sort().pop() : '';
+}
+function renderSuggestNotice() {
+  const key = suggestNoticeKey();
+  let seen = '';
+  try { seen = localStorage.getItem(SUGGEST_SEEN) || ''; } catch {}
+  const button = $('#suggestNotice');
+  button.hidden = !key || seen === key;
+  button.textContent = '今週の提案があります（' + (suggest.rows || []).length + '件）→ 分析・管理で見る';
+}
+$('#suggestNotice').onclick = () => {
+  try { localStorage.setItem(SUGGEST_SEEN, suggestNoticeKey()); } catch {}
+  $('#suggestNotice').hidden = true;
+  switchPage('stats');
+  // 分析・管理を開いたあと、いちばん上の「今週の提案」が見える位置へ
+  requestAnimationFrame(() => { renderSuggestions(); $('#managerScroll').scrollTop = 0; $('#analysisSuggest').scrollIntoView({ block: 'start' }); });
+};
 function renderSuggestions() {
+  renderSuggestNotice();
   const host = $('#analysisSuggest');
   const rows = suggest.rows || [];
   host.hidden = !rows.length;
@@ -2269,6 +2293,7 @@ async function refresh(manual = true) {
       renderHome();
       renderTodayPlan();
       void loadGuessCounts();
+      if (suggest.owner !== token || !suggest.rows || manual) void loadSuggestions();
       if (manual || Date.now() - homeExtrasAt >= 60000) {
         homeExtrasAt = Date.now();
         void refreshDifficult();
