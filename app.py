@@ -478,7 +478,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 </section>
 <section id="talkPage" hidden><div class="section-head"><div><span class="eyebrow">A LITTLE ENCOURAGEMENT</span><h2>気持ちを、ひとつ届けよう。</h2></div></div><div class="card"><h3>スタンプで応援</h3><p class="muted">学習中の画面にお届けします。</p><div id="stamps" class="stamps"></div></div><div class="section-head"><h2>スタンプの履歴</h2></div><div id="messages" class="messages"></div></section>
 <section id="postPage" hidden><div class="card"><h3 id="postTitle">きょうの投稿文</h3>
-<p class="muted">達成した回数・金メダルの数・挑戦中の内容を記録からまとめ、AIが一言を添えます。ここから投稿はされません。</p>
+<p class="muted">達成した回数・金メダルの数・朝と夕方に始めた時刻・挑戦中の内容を記録からまとめ、AIが一言を添えます。ここから投稿はされません。</p>
 <label for="postText">投稿文（直すと自動で保存します）</label>
 <textarea id="postText" rows="9"></textarea>
 <p id="postCount" class="fine" role="status"></p><p id="postStatus" class="fine" role="status"></p>
