@@ -10,7 +10,7 @@
   3 定着しなかった問題・単元と、原因・次にやること（単元は前提をさかのぼる。prereq_trace.py）
   4 復習をやった日・やらなかった日のちがい（始めた時刻・その日の課題の数など）
   5 復習の傾向（どんな問題に何秒かけているか）
-  6 復習の量と、単元のおすすめの見直し（多すぎる単元・少なすぎる単元）
+  6 復習の量と、単元のおすすめの見直し（まだ早い単元・もうできている単元）
   7 「きょうやること」と復習のバランス
   8 子どもがひとりで進める1日の流れと、生活のリズム（朝に開いた時刻から前日の就寝の目安を逆算）
 原因は記録から言える範囲の推定で、断定しない。
@@ -36,7 +36,7 @@ CELL = st('cell2', 9.2, leading=12.6)
 HEAD = st('head2', 9.2, textColor=colors.white, leading=14)
 BODY = st('body2', 10, leading=14.6)
 POINT = st('point', 10, leading=14.6, leftIndent=10, firstLineIndent=-10)  # 2行目以降を「・」の後ろにそろえる
-SLEEP_HOURS = 9.25  # 1日に9時間強ねる想定。朝に開いた時刻からこの時間をさかのぼって、前日の就寝の目安を出す。
+SLEEP_HOURS = 10  # 1日に10時間ねる想定。朝に開いた時刻からこの時間をさかのぼって、前日の就寝の目安を出す。
 
 
 def img(fig, width_mm=165):
@@ -50,17 +50,17 @@ def img(fig, width_mm=165):
     buf.seek(0)
     return Image(buf, width=width_mm * mm, height=width_mm * mm * h / w)
 
-# 復習の量の見立て：1週間に一覧へ出た問題が MANY_LISTED 以上で直近の正答率が LOW_RATE 未満なら「多すぎ」、
-# 2週間1問も出ず直近の正答率が HIGH_RATE 以上なら「少なすぎ」。
+# 復習の量の見立て：1週間に一覧へ出た問題が MANY_LISTED 以上で直近の正答率が LOW_RATE 未満なら「まだ早い」、
+# 2週間1問も出ず直近の正答率が HIGH_RATE 以上なら「もうできている」。
 MANY_LISTED, LOW_RATE, HIGH_RATE = 4, 70, 90
 
 
 def volume_advice(u):
     if u['listed'] >= MANY_LISTED and u['rate'] < LOW_RATE:
-        return 'many', f"多すぎ：この級はまだ早い可能性。{u['down']}"
+        return 'many', f"まだ早い → {u['down']}"
     if u['listed2w'] == 0 and u['rate'] >= HIGH_RATE:
-        return 'few', f"少なすぎ：もうできている可能性。{u['up']}"
-    return 'ok', 'ちょうどよい：このまま続ける'
+        return 'few', f"もうできている → {u['up']}"
+    return 'ok', 'このまま続ける'
 
 
 # 原因の見立て（記録から言える範囲）。返り値：[(原因, 次の教え方)]
@@ -336,8 +336,8 @@ def build(r, out):
     story.append(chart_review_days(r))
     story.append(Paragraph('図：夕方に始めた時刻。上の数字はその日の「きょうやること」の件数、黄色の帯はゴールデンタイム。', SMALL))
     story.append(Spacer(1, 2))
-    story.append(box([Paragraph('ちがいから言えること', st('say', 10, textColor=ACCENT)), Paragraph(esc(r['day_finding_long']), BODY),
-                      Paragraph('おうちでできること', st('do2', 10, textColor=ACCENT)), *[Paragraph(f"{i}. {esc(x)}", BODY) for i, x in enumerate(r['day_actions'], 1)]], ACCENT_BG, ACCENT, 6))
+    story.append(box([Paragraph('おうちでできること', st('do2', 10.5, textColor=ACCENT)), *[Paragraph(f"{i}. {esc(x)}", BODY) for i, x in enumerate(r['day_actions'], 1)],
+                      Paragraph('理由：' + esc(r['day_finding_long']), SMALL)], ACCENT_BG, ACCENT, 6))
 
     # 5
     story.append(CondPageBreak(80 * mm))  # 見出しと図を同じページに
@@ -348,9 +348,8 @@ def build(r, out):
     story.append(CondPageBreak(34 * mm))
     story.append(Paragraph('6　復習の量と、単元のおすすめの見直し', H2))
     vol = r['volume']
-    story.append(Paragraph(esc(f"今週、復習が上限の6問に達した日は、国語{vol['cap_days']['kotoba']}日・算数{vol['cap_days']['geometry']}日・そろばん{vol['cap_days']['soroban']}日でした。"
-                               ), BODY))
-    data = [[Paragraph(x, HEAD) for x in ('単元', '一覧に出た', '直近5回', '見立てと、みまもりでの見直し')]]
+    story.append(Paragraph('親と学習の一覧にたくさん出る単元は「まだ早い」、2週間まったく出ない単元は「もうできている」と見ます。', BODY))
+    data = [[Paragraph(x, HEAD) for x in ('単元', '一覧に出た', '直近5回', 'みまもりでやること')]]
     for u in vol['units']:
         kind, text = volume_advice(u)
         color = {'many': ACCENT_HEX, 'few': '#9a6b00', 'ok': GREEN_HEX}[kind]
@@ -367,13 +366,14 @@ def build(r, out):
         data.append([Paragraph(esc(label), CELL), Paragraph(esc(a), CELL), Paragraph(esc(goal), CELL),
                      Paragraph(f"<font color='{GREEN_HEX if ok else ACCENT_HEX}'>{'○' if ok else '△'} {esc(verdict)}</font>", CELL)])
     story.append(table(data, [52 * mm, 28 * mm, 46 * mm, 44 * mm]))
-    story.append(Paragraph(esc(fl['balance_finding']), BODY))
+    story.append(Paragraph('対策：' + esc(fl['balance_finding']), BODY))
+    story.append(Paragraph('目安の時間は、みまもり「保護者の設定」の「1日の目安」（年齢 × 1歳あたりの分。いまは6歳 × 8.5分 ＝ 51分）です。', SMALL))
     # 8
     lf = r['life']
     story.append(CondPageBreak(95 * mm))  # 見出しと図を同じページに
     story.append(Paragraph('8　ひとりで進める1日の流れと、生活のリズム', H2))
     story.append(chart_rhythm(r))
-    story.append(Paragraph(f'図：▼は、次の朝に開いた時刻から{int(SLEEP_HOURS)}時間{int(round((SLEEP_HOURS % 1) * 60))}分さかのぼった就寝の目安です（寝た時刻の記録ではありません）。', SMALL))
+    story.append(Paragraph(f'図：▼は、次の朝に開いた時刻から{SLEEP_HOURS:g}時間さかのぼった就寝の目安です（寝た時刻の記録ではありません）。', SMALL))
     days = r['review_days']
     week, rest = [], []
     for d in days:
@@ -427,9 +427,8 @@ def sample_report():
         'cause_summary': '算数は、問題でも単元でも手前の「底辺と高さ」に行き着きます。今週教えるなら、ここが先です。',
         'review_days': rdays, 'golden_evening': ['15:00', '19:00'],
         'day_finding': 'やらなかった2日は、夕方に始めるのが18時半以降か、アプリを開いていない日でした。',
-        'day_finding_long': '復習をやった5日は、夕方16時前後に始め、課題が8〜10件の日でした。やらなかった2日は、始めたのが18時35分（課題13件）の日と、夕方に開かなかった日です。'
-                            '始めるのが遅い日・課題が多い日に、復習まで届いていません。朝に開いた日は、5日とも復習までやれています。',
-        'day_actions': ['夕方は17時までに始める。遅くなる日は、復習だけ先にやる', '課題が12件をこえる日は、みまもりで目安の時間を下げて件数を減らす'],
+        'day_finding_long': 'やらなかった2日は、始めたのが18時35分（課題13件）の日と、夕方に開かなかった日。やった5日は16時前後に始め、課題は8〜10件でした。',
+        'day_actions': ['夕方は17時までに始める', '課題が12件をこえる日は、みまもりで1日の目安の時間を下げる'],
         'tendency': [{'app': 'kotoba', 'label': '反対語', 'seconds': 14, 'ok': 3, 'n': 3}, {'app': 'kotoba', 'label': '慣用句（場面）', 'seconds': 24, 'ok': 1, 'n': 2},
                      {'app': 'kotoba', 'label': 'ことわざ', 'seconds': 19, 'ok': 1, 'n': 1}, {'app': 'geometry', 'label': '三角形の面積', 'seconds': 11, 'ok': 0, 'n': 2},
                      {'app': 'geometry', 'label': '何倍かを考える', 'seconds': 88, 'ok': 0, 'n': 1}, {'app': 'geometry', 'label': '回した図の印', 'seconds': 41, 'ok': 2, 'n': 2},
@@ -440,22 +439,21 @@ def sample_report():
             {'app': 'kotoba', 'label': 'ことわざ 初級', 'listed': 2, 'listed2w': 4, 'rate': 78, 'down': '', 'up': ''},
             {'app': 'kotoba', 'label': '反対語 中級', 'listed': 0, 'listed2w': 0, 'rate': 94, 'down': '', 'up': '「次の級へ」を押して上級を試す'},
             {'app': 'soroban', 'label': '初級・足し算6', 'listed': 0, 'listed2w': 0, 'rate': 96, 'down': '', 'up': '「修了」にして、足し算7（3桁）を重点にする'}],
-            'finding': '国語は4日つづけて上限の6問に達していて、教える量が追いついていません。慣用句の場面の問題をいったん止めると、1日の復習は3〜4問におさまる見込みです。'
-                       '反対語・中級とそろばん・足し算6は2週間1問も一覧に出ていないので、先へ進めてよい段階です。'},
+            'finding': '国語は復習が4日つづけて上限の6問。慣用句の場面を止めると、1日3〜4問におさまる見込みです。'},
         'flow': {
-            'balance': [('1日の件数（平均）', '10.1件', 'ひとりで終えられた量（9〜10件）', False, 'やや多い'),
-                        ('かかった時間（平均）', '38分', 'みまもりの目安（30分）以内', False, '8分こえている'),
-                        ('復習が占める割合（時間）', '16%（6分）', '全体の2割まで', True, '目安の内'),
+            'balance': [('1日の件数（平均）', '10.1件', '9〜10件（終えられた日の量）', False, 'やや多い'),
+                        ('かかった時間（平均）', '58分', '51分以内（みまもりの設定）', False, '7分こえている'),
+                        ('復習が占める割合（時間）', '16%（9分）', '全体の2割まで', True, '目安の内'),
                         ('全部終えた日', '4日 / 7日', '週5日以上', False, '1日足りない')],
-            'balance_finding': '多いのは復習ではなく1日の総量です。復習はそのままにして、新しい単元を1〜2件へらします。'},
+            'balance_finding': '復習はそのままにして、新しい単元を1〜2件へらす（多いのは復習ではなく1日の総量）。'},
         'life': {
             'all_done': '4日 / 7日',
-            'prev': {'morning': '6日 / 7日', 'morning_at': '7:05 ／ 8:10', 'bed': '21:50 ／ 22:55', 'evening': '4日 / 7日', 'all_done': '5日 / 7日', 'latest': '18:05'},
+            'prev': {'morning': '6日 / 7日', 'morning_at': '7:05 ／ 8:10', 'bed': '21:05 ／ 22:10', 'evening': '4日 / 7日', 'all_done': '5日 / 7日', 'latest': '18:05'},
             'finding': '朝は5日、ほぼ同じ時刻にひとりで開けています。くずれたのは月曜と木曜で、夕方が遅いか開いておらず、朝も開いていません。'
-                       '月曜は学習が19時25分に終わり、就寝の目安（21時50分）まで2時間半ほどでした。',
+                       '月曜は学習が19時25分に終わり、就寝の目安（21時05分）まで1時間40分でした。',
             'actions': ['夕方に始める合図を、毎日同じ行動の後（おやつの後など）に決める。声かけはその時の1回だけ',
                         '件数は、ひとりで終えられた日の量（9〜10件）に合わせる',
-                        '平日の就寝の目安は22時ごろ。学習が19時をすぎた日は残りを翌日に回し、寝る時刻を優先する'],
+                        '平日の就寝の目安は21時ごろ。学習が19時をすぎた日は残りを翌日に回し、寝る時刻を優先する'],
             'parent': '保護者は「親と学習」15分と金曜の見直しだけ'},
         'tendency_finding': '時間が短いのに正解が少ないのは「三角形の面積」（11秒・0/2問）で、考える前に答えています。時期尚早の可能性が高い単元です。'
                             '時間をかけて正解しているのは「回した図の印」（41秒・2/2問）で、自分の頭で考えて解けています（がんばりを伝える候補）。'
