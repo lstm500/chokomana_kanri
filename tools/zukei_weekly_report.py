@@ -21,12 +21,19 @@ analysis.json の形：
   "hitokoto": ["1行目", "2行目"],
   "tsumazuki": [
     {"family": "geometry.solid_print", "title": "箱の面の形", "summary": "1ページ目に出す短い説明",
-     "what": "何が起きているか", "home": "おうちでできること"}
+     "kind": "原因の種類（理解不足・手順のぬけ・読みちがい など）",
+     "what": "何が起きているか",
+     "prereq": [{"family": "geometry.box_parts", "why": "なぜこの内容が前提になるか"}],
+     "bottleneck": "前提を遡って分かった、いちばん手前のつまずき（真の原因）",
+     "home": "おうちでできること", "home_why": "なぜこの課題を出すのか"}
   ],
   "weak": [{"title": "見た目で答える", "text": "…"}],
-  "next": [{"title": "1. 箱の形（10級）", "know": "教えること", "how": "教え方", "sign": "できたかの目安"}],
+  "next": [{"title": "1. 箱の形（10級）", "why": "なぜこの課題を出すのか", "know": "教えること", "how": "教え方", "sign": "できたかの目安"}],
   "sonotsugi": ["その次1", "その次2"]
 }
+prereq を書かないときは、下の PREREQ（前提の対応表）から自動で表を作る。
+前提の状態だけを先に見たいとき：
+    python3 tools/zukei_weekly_report.py --prereq report.json
 """
 import json
 import os
@@ -90,6 +97,87 @@ SUKEN = [
 GOOD, WEAK, MIN_N = 0.85, 0.70, 5  # 直近15回の正答率：85%以上＝できている、70%未満＝弱い、その間＝もう少し
 
 ANALYSIS_KEYS = ("hitokoto", "tsumazuki", "weak", "next", "sonotsugi")
+
+# 前提（もとになる内容）の対応表。左の種類を解くのに必要な種類と、なぜ必要かを、近いものから順に並べる。
+# つまずきの原因が理解不足のとき、ここを遡って「どこまではできていて、どこからできていないか」を確かめる。
+# "calc.kuku"（九九）・"calc.mul"（かけ算）・"calc.div"（わり算）は、そろばんアプリの記録（report.json の calc）。
+_TRI = [("bridge_intro_base", "三角形は、平行四辺形（底辺×高さ）の半分として求めるため"),
+        ("bridge_intro_height", "どの長さが底辺と高さかを、図で決めるため"),
+        ("bridge_intro_diagonal", "長方形を対角線で切ると同じ三角形が2つできる、と分かるため"),
+        ("equal_parts", "「半分」は同じ広さの2つに分けること、と分かるため"),
+        ("story_half", "かけた数を半分にする計算をするため")]
+_PARA = [("bridge_rect", "切って移すと長方形になり、長方形の面積で求めるため"),
+         ("bridge_intro_height", "ななめの辺ではなく、高さを使うと分かるため"),
+         ("tile_compare", "形を変えても広さは変わらない、と分かるため")]
+_TIMES = [("bridge_intro_ratio", "「何倍」は「いくつ分」のこと、という入門の内容"),
+          ("story_groups", "同じ数ずつのまとまりが「いくつ分」あるかを数えるため"),
+          ("story_share", "同じ数ずつに分ける（わり算のもと）ため"),
+          ("story_relation", "「いくつ多い（ちがい）」と区別するため"),
+          ("calc.kuku", "小さい数の何こ分で大きい数になるかを、九九でさがすため")]
+_ANGLE = [("bridge_straight", "3つの角を並べると一直線（180°）になる、を使うため"),
+          ("bridge_intro_angle", "角の大きさを「度」で表すため"),
+          ("equal_sides", "二等辺三角形は2つの辺（と2つの角）が同じ、と分かるため"),
+          ("bridge_intro_equal", "残りの角を同じ大きさに分けるため"),
+          ("calc.div", "180°からひいた残りを2つに分ける計算をするため")]
+_POLY = [("bridge_tri_sum", "三角形の角の和（180°）のいくつ分かで考えるため"),
+         ("bridge_intro_diagonal", "多角形を対角線で三角形に分けるため"),
+         ("calc.mul", "180×（三角形の数）の計算をするため")]
+PREREQ = {
+    "bridge_intro_half": _TRI, "bridge_tri_half": _TRI,
+    "triangle_area": [("bridge_tri_half", "三角形の面積（底辺×高さの半分）を使うため")],
+    "diagonal_half": [("bridge_rect", "もとの長方形の面積を求めるため"),
+                      ("bridge_intro_diagonal", "対角線で同じ三角形2つに分かれる、と分かるため"),
+                      ("story_half", "半分にする計算をするため")],
+    "bridge_intro_base": _PARA,
+    "bridge_para": [("bridge_intro_base", "平行四辺形は底辺×高さ、という入門の内容")] + _PARA,
+    "parallelogram": [("bridge_para", "平行四辺形の面積（底辺×高さ）を使うため")],
+    "bridge_rect": [("bridge_intro_centi", "面積は1cm²のマスがいくつ分か、と分かるため"),
+                    ("bridge_grid", "マスを数えて面積を出すため"),
+                    ("perimeter", "周りの長さ（長さ）と面積（広さ）を区別するため"),
+                    ("calc.kuku", "たて×よこの計算（九九）をするため")],
+    "bridge_intro_centi": [("tile_compare", "広さを、同じ大きさのタイルの数で比べるため")],
+    "bridge_grid": [("tile_compare", "広さを、同じ大きさのタイルの数で比べるため"),
+                    ("triangle_tiles", "半分のマス（三角形2つで1マス）を数えるため")],
+    "lshape_area": [("bridge_grid", "マスを数えて面積を出すため"), ("bridge_rect", "長方形に分けて面積を求めるため")],
+    "bridge_intro_height": [("right_corner", "高さは底辺と直角に交わる線、と分かるため"),
+                            ("grid_corner", "方眼の上で、たて・よこの長さを読むため")],
+    "bridge_intro_diagonal": [("compose", "形を線で切り分けるとどんな形ができるか、が分かるため")],
+    "bridge_times": _TIMES, "bridge_intro_ratio": _TIMES[1:], "grade.g3_bai": _TIMES,
+    "bridge_tri_sum": _ANGLE, "isosceles_angle": _ANGLE,
+    "bridge_poly_sum": _POLY, "pentagon": _POLY,
+    "bridge_straight": [("bridge_intro_angle", "角の大きさを「度」で表すため"),
+                        ("right_corner", "直角（90°）2つで一直線、と分かるため")],
+    "bridge_turn": [("bridge_intro_angle", "角の大きさを「度」で表すため"),
+                    ("right_corner", "1周の4分の1が直角（90°）、と分かるため")],
+    "bridge_intro_equal": [("bridge_straight", "一直線は180°、を使うため"), ("story_share", "同じ数ずつに分けるため")],
+    "bridge_congruent": [("bridge_intro_same", "合同な形は、対応する辺の長さが同じ、と分かるため"),
+                         ("fold_match", "「ぴったり重なる」を手で確かめた経験"),
+                         ("grid_turn", "回した形を頭の中で重ねるため"),
+                         ("grid_reflect", "裏返した形を頭の中で重ねるため")],
+    "bridge_cubes": [("blocks", "積み木を1こずつ数えるため"), ("block_view", "見えない積み木も数えるため"),
+                     ("calc.kuku", "たて×よこ×高さの計算をするため")],
+    "volume": [("bridge_cubes", "体積は1cm³の積み木がいくつ分か、と分かるため")],
+    "grid_turn": [("right_corner", "4分の1回転は直角だけ回すこと、と分かるため"),
+                  ("path_piece", "形の向きを頭の中で変えるため")],
+    "grid_reflect": [("fold_match", "折るとぴったり重なる、の経験")],
+    "block_view": [("blocks", "積み木を数えるため"), ("solid_print", "立体を1つの向きから見た形が分かるため")],
+    "solid_print": [("box_parts", "箱の面の数と形が分かるため"), ("sides", "辺とかどを数えて形を見分けるため")],
+    "box_parts": [("sides", "辺とかどを数えるため")],
+    "rectangle_test": [("right_corner", "かどが直角かどうかを確かめるため"),
+                       ("equal_sides", "辺の長さが同じかどうかを確かめるため"), ("sides", "辺とかどを数えるため")],
+    "equal_sides": [("sides", "辺を1本ずつ見分けるため")],
+    "perimeter": [("sides", "辺を1本ずつ数えるため")],
+    "shared_sticks": [("sides", "辺を1本ずつ数えるため")],
+    "circle_chain": [("diameter", "直径は半径2つ分、を使うため")],
+    "diameter": [("equal_radii", "半径はどこも同じ長さ、と分かるため")],
+    "sphere_slice": [("diameter", "切り口の円の大きさを直径で比べるため")],
+    "rolling_circle": [("diameter", "円の大きさを半径・直径で比べるため")],
+    "compose": [("closed_shape", "形の名前を見分けるため"), ("triangle_tiles", "形を組み合わせた経験")],
+    "tile_compare": [("triangle_tiles", "三角形2つで四角1つ分、と分かるため")],
+}
+CALC_LABELS = {"calc.kuku": "九九（そろばんアプリ・九九名人）", "calc.mul": "かけ算（そろばんアプリ）",
+               "calc.div": "わり算（そろばんアプリ）"}
+JUDGE = {"good": "できている", "mid": "もう少し", "weak": "弱い", "few": "記録が少ない", "unseen": "まだ解いていない"}
 
 
 SC = 1.0  # 文字と余白の倍率。ページの埋まり具合を見て build_fit() が決める。
@@ -503,6 +591,98 @@ def suken_table(skills):
     return rows, here
 
 
+def state_of(fam, data):
+    """前提1つの学習の状態。fam は "bridge_rect"・"geometry.bridge_rect"・"calc.kuku" のどれでもよい。"""
+    key = short(fam) if not str(fam).startswith("calc.") else fam
+    if key.startswith("calc."):
+        s = next((c for c in data.get("calc") or [] if c.get("key") == key[5:]), None)
+        label = CALC_LABELS.get(key, key)
+    else:
+        s = next((x for x in data.get("skills") or [] if short(x["family"]) == key), None)
+        u = next((x for x in data.get("unseen") or [] if short(x["family"]) == key), None)
+        label = (s or u or {}).get("label") or key
+    n15 = (s or {}).get("recent15_n") or 0
+    if not s or not n15:
+        return {"key": key, "label": label, "judge": "unseen", "text": JUDGE["unseen"]}
+    ok15 = s.get("recent15_ok") or 0
+    r = ok15 / n15
+    judge = "few" if n15 < MIN_N else "good" if r >= GOOD else "weak" if r < WEAK else "mid"
+    text = f"{JUDGE[judge]}（直近{n15}回中{ok15}回正解"
+    if s.get("recent5_n") and n15 > 5:
+        text += f"・直近5回は{s['recent5_ok']}回"
+    if s.get("last_at"):
+        text += f"・最後は{md(s['last_at'])}"
+    return {"key": key, "label": label, "judge": judge, "text": text + "）", "n15": n15, "ok15": ok15,
+            "last_at": s.get("last_at")}
+
+
+def prereq_chain(fam, data, given=None, depth=0, seen=None):
+    """前提を遡った一覧 [(深さ, 状態, なぜ必要か)]。できていない前提だけ、さらにその前提へ遡る（3段まで）。
+    given（analysis.json の prereq）があれば1段目はそれを使い、なければ PREREQ を使う。"""
+    seen = seen if seen is not None else {short(fam)}
+    if given:
+        pairs = [(str(g.get("family") or ""), g.get("why") or "") for g in given if g.get("family")]
+    else:
+        pairs = PREREQ.get(short(fam)) or []
+    out = []
+    for pf, why in pairs:
+        st_ = state_of(pf, data)
+        if st_["key"] in seen:
+            continue
+        seen.add(st_["key"])
+        out.append((depth, st_, why))
+        # 1段目はできていなければ遡る。2段目からは「弱い」ものだけ遡る（表が長くなりすぎないように）。
+        if depth < 2 and (st_["judge"] == "weak" or (depth == 0 and st_["judge"] != "good")):
+            out += prereq_chain(st_["key"], data, None, depth + 1, seen)
+    return out
+
+
+def bottlenecks(chain):
+    """遡った中で、いちばん手前のつまずき：できていない前提のうち、その先（さらに前提）にできていないものがないもの。"""
+    out = []
+    for i, (d, st_, _) in enumerate(chain):
+        if st_["judge"] == "good":
+            continue
+        deeper = []
+        for d2, s2, _ in chain[i + 1:]:
+            if d2 <= d:
+                break
+            deeper.append(s2)
+        if not any(s2["judge"] != "good" for s2 in deeper):
+            out.append(st_)
+    return out
+
+
+def prereq_table(chain):
+    rows = [["もとになる内容", "なぜ必要か", "アプリでの状態"]]
+    style = []
+    for i, (d, st_, why) in enumerate(chain, start=1):
+        rows.append([("　" * d + ("└ " if d else "")) + esc(st_["label"]), esc(why), esc(st_["text"])])
+        col = {"good": GREEN, "mid": colors.HexColor("#8a6d1a"), "weak": ACCENT}.get(st_["judge"], GRAY)
+        style.append(("TEXTCOLOR", (2, i), (2, i), col))
+    return grid(rows, [50 * mm, 68 * mm, 58 * mm], extra=style)
+
+
+def print_prereq(data):
+    """--prereq：今週2回以上間違えた種類ごとに、前提を遡った状態を表示する（analysis.json を書く前の確認用）。"""
+    by = Counter(e["family"] for e in data.get("errors") or [])
+    labels = {e["family"]: e.get("label") for e in data.get("errors") or []}
+    for fam, n in by.most_common():
+        if n < 2:
+            continue
+        own = state_of(fam, data)
+        print(f"■ {labels.get(fam) or short(fam)}（{fam}）今週の誤答{n}回／{own['text']}")
+        chain = prereq_chain(fam, data)
+        if not chain:
+            print("   （PREREQ に前提の登録なし。skills・unseen の definition を見て、analysis.json の prereq に書く）")
+        for d, st_, why in chain:
+            print("   " + "    " * d + f"- {st_['label']}（{st_['key']}）：{st_['text']}／必要な理由：{why}")
+        bn = bottlenecks(chain)
+        if bn:
+            print("   → いちばん手前のつまずき：" + "、".join(f"{b['label']}（{JUDGE[b['judge']]}）" for b in bn))
+        print()
+
+
 def pick_tsumazuki(data, analysis):
     errs = data.get("errors") or []
     by_fam = OrderedDict()
@@ -638,7 +818,22 @@ def build(data, analysis, out):
             story += [KeepTogether(blk + [GAP(4), NOTE()]), GAP(10)]
             head = []
         story += head
-        story += [GAP(8), two_col([("何が起きているか", esc(it.get("what"))), ("おうちでできること", esc(it.get("home")))])]
+        story += [GAP(8), two_col([("原因の種類", esc(it.get("kind"))), ("何が起きているか", esc(it.get("what")))])]
+        # 前提（もとになる内容）を遡って、アプリの記録で状態を確かめた表
+        chain = prereq_chain(fam, data, it.get("prereq"))
+        if chain:
+            bn = it.get("bottleneck")
+            if not bn:
+                b = bottlenecks(chain)
+                bn = ("、".join(f"{x['label']}（{JUDGE[x['judge']]}）" for x in b) if b
+                      else "前提はどれもできています。この内容そのものの練習が必要です。")
+            story += [GAP(10), KeepTogether([
+                Paragraph("もとになる内容は身についているか（遡って確認）", st("ph", 12, 20, GREEN)), GAP(4),
+                prereq_table(chain), GAP(4),
+                Paragraph("直近15回の正答率で判定。└ は、できていない内容のさらにもとになる内容。"
+                          "「まだ解いていない」は、アプリに記録がなく確かめられていない内容。", SMALL)]),
+                GAP(6), two_col([("真の原因（いちばん手前のつまずき）", esc(bn))])]
+        story += [GAP(6), two_col([("おうちでできること", esc(it.get("home"))), ("なぜこの課題か", esc(it.get("home_why")))])]
 
     # 数検での位置
     rows, here = suken_table(data.get("skills") or [])
@@ -682,7 +877,8 @@ def build(data, analysis, out):
         head = [Paragraph("次に教えること（上から順に）", H2), GAP(4)]
         for n_ in nexts[:3]:
             rws = [[Paragraph(f"<b>{esc(n_.get('title'))}</b>", st("n", 12, 18, colors.white)), ""]]
-            for k, v in [("教えること", n_.get("know")), ("教え方", n_.get("how")), ("できたかの目安", n_.get("sign"))]:
+            for k, v in [("なぜこの課題か", n_.get("why")), ("教えること", n_.get("know")), ("教え方", n_.get("how")),
+                         ("できたかの目安", n_.get("sign"))]:
                 if v:
                     rws.append([Paragraph(f"<b>{k}</b>", LBL), Paragraph(esc(v), BODY)])
             t = Table(rws, colWidths=[42 * mm, WIDTH - 42 * mm])
@@ -773,6 +969,10 @@ def slack_text(data, items, here, top):
 
 
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--prereq":
+        with open(sys.argv[2], encoding="utf-8") as fh:
+            print_prereq(json.load(fh))
+        return
     if len(sys.argv) != 4:
         sys.exit("使い方: python3 zukei_weekly_report.py report.json analysis.json out.pdf")
     with open(sys.argv[1], encoding="utf-8") as fh:
@@ -788,9 +988,13 @@ def main():
         fh.write(slack_text(data, items, here, top))
     print(sys.argv[3])
     # 親と学習しようリスト用（みまもりに取り込む）
+    # 教え方の後ろに「なぜこの課題か」を添える（みまもりでも理由が読めるように）。
     import parent_study
+    ps = dict(analysis)
+    ps["tsumazuki"] = [dict(t, home=(t.get("home") or "") + (f"（理由：{t['home_why']}）" if t.get("home_why") else ""))
+                       for t in analysis.get("tsumazuki") or []]
     parent_study.write(sys.argv[3] + ".parent_study.json", parent_study.from_zukei(
-        data, analysis, os.path.basename(sys.argv[3]).removesuffix(".pdf")))
+        data, ps, os.path.basename(sys.argv[3]).removesuffix(".pdf")))
 
 
 if __name__ == "__main__":
