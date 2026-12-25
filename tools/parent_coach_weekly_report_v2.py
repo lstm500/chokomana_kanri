@@ -4,15 +4,13 @@
     python3 tools/parent_coach_weekly_report_v2.py --sample out.pdf      … 見本の数値で体裁を確かめる
     python3 tools/parent_coach_weekly_report_v2.py report.json out.pdf   … 集計（cm_mimamori_weekly_report_v1 の結果）から作る。out.pdf.line.txt に通知用の本文も出る
 
-載せる内容:
-  1 親と学習の実行（件数・履行率・教えるまでの日数・残っている問題）
-  2 復習の定着度（教えた問題を、次の日以降に子どもが自分で解いた結果）
-  3 定着しなかった問題・単元と、原因・次にやること（単元は前提をさかのぼる。prereq_trace.py）
-  4 復習をやった日・やらなかった日のちがい（始めた時刻・その日の課題の数など）
-  5 復習の傾向（どんな問題に何秒かけているか）
-  6 復習の量と、単元のおすすめの見直し（まだ早い単元・もうできている単元）
-  7 「きょうやること」と復習のバランス
-  8 子どもがひとりで進める1日の流れと、生活のリズム（朝に開いた時刻から前日の就寝の目安を逆算）
+載せる内容（6項目。1項目は「図か表1つ ＋ 1〜2行」）:
+  1 親と学習（教えた数・教えるまでの日数・残っている問題）
+  2 復習の定着度（教えた問題を、あとで子どもが自分で解けたか）
+  3 つまずきの原因と、次にやること（単元は前提をさかのぼる。prereq_trace.py）
+  4 復習にかけた時間（どんな問題に何秒かけているか）
+  5 単元の設定の見直し（みまもり「今週の提案」と同じ内容）
+  6 毎日の続け方（きょうやること・復習・生活のリズム。朝に開いた時刻から前日の就寝の目安を逆算）
 原因は記録から言える範囲の推定で、断定しない。
 """
 import io
@@ -251,65 +249,69 @@ def chart_rhythm(r):
 
 
 def build(r, out):
+    """6項目。1項目は「図か表1つ ＋ 1〜2行」にして、やることを先に書く。"""
     t, p, rt = r['this'], r['prev'], r['retention']
     done = rt['ok'] + rt['ng']
-    low = sorted(r['low_items'], key=lambda x: (-(x.get('repeat') or 0), x.get('d') or ''))[:4]
+    low = sorted(r['low_items'], key=lambda x: (-(x.get('repeat') or 0), x.get('d') or ''))[:3]
     typical = {x['app']: x['seconds'] for x in r['typical_seconds']}
-    rd = [d for d in r['review_days'] if d.get('planned')]
-    did, skipped = [d for d in rd if d['done']], [d for d in rd if not d['done']]
+    days = r['review_days']
+    rd = [d for d in days if d.get('planned')]
+    did = [d for d in rd if d['done']]
     sample = r.get('sample')
-    op = r['open']
+    op, fl, lf = r['open'], r['flow'], r['life']
+
+    def num(v, unit=''):
+        return '－' if v is None else f"{v}{unit}"
+
+    def section(title, need=34):
+        story.append(CondPageBreak(need * mm))
+        story.append(Paragraph(title, H2))
+
+    def grid(head, rows, widths):
+        data = [[Paragraph(x, HEAD) for x in head]] + [[Paragraph(str(c), CELL) for c in row] for row in rows]
+        story.append(table(data, [w * mm for w in widths]))
+
     story = [Paragraph('親と学習・復習 ふり返りレポート' + ('（見本）' if sample else ''), H1),
-             Paragraph(f"{mdw(r['period_start'])}〜{mdw(r['period_end'])}　｜　保護者の教え方を、実行・定着・原因・続け方で見ます", SUB)]
+             Paragraph(f"{mdw(r['period_start'])}〜{mdw(r['period_end'])}", SUB)]
     if sample:
         story.append(box([Paragraph('数字・問題・日付は、体裁を確かめるための見本です（3の「単元」の行だけ実際の記録）。', st('smp', 9.4, textColor=ACCENT))], ACCENT_BG, ACCENT, 5))
     story.append(Spacer(1, 4))
     answered = [x for x in rt['by_app'] if x['ok'] + x['ng']]
     worst = min(answered, key=lambda x: x['ok'] / (x['ok'] + x['ng'])) if answered else None
-    def num(v, unit=''):
-        return '－' if v is None else f"{v}{unit}"
     story.append(box([Paragraph('今週のポイント', st('pt', 11, textColor=GREEN)),
-                      Paragraph(f"・実行：{t['listed']}問中{t['taught']}問を教えた（履行率{pct(t['taught'], t['listed'])}）。残り{op['n']}問、最長{op['days_max']}日。", POINT),
-                      Paragraph((f"・定着：復習で解いた{done}問中{rt['ok']}問が正解（定着度{pct(rt['ok'], done)}）。いちばん低いのは{APPS[worst['app']]}（{pct(worst['ok'], worst['ok'] + worst['ng'])}）。"
-                                 if worst else '・定着：今週は、復習で解いた問題がまだありません。'), POINT),
-                      Paragraph((f"・続け方：復習が出た{len(rd)}日のうち、やったのは{len(did)}日。" if rd else '・続け方：') + esc(r['day_finding']), POINT)], LIGHT, GREEN))
+                      Paragraph(f"・教えた：{t['listed']}問中{t['taught']}問（{pct(t['taught'], t['listed'])}）。残り{op['n']}問。", POINT),
+                      Paragraph((f"・定着した：復習で解いた{done}問中{rt['ok']}問（{pct(rt['ok'], done)}）。低いのは{APPS[worst['app']]}。" if worst else '・定着した：復習で解いた問題は、まだありません。'), POINT),
+                      Paragraph((f"・続けた：復習が出た{len(rd)}日のうち{len(did)}日。" if rd else '・続けた：') + esc(r['day_finding']), POINT)], LIGHT, GREEN))
 
     # 1
-    story.append(CondPageBreak(34 * mm))
-    story.append(Paragraph('1　親と学習の実行', H2))
-    rows = [('教えた（「一緒にやった」）÷ 一覧に出た問題', f"{t['taught']} / {t['listed']}問（{pct(t['taught'], t['listed'])}）", f"{p['taught']} / {p['listed']}問（{pct(p['taught'], p['listed'])}）"),
-            ('教えた日数 ／「親と学習」15分を達成した日', f"{t['days']}日 ／ {t['day_done']}日", f"{p['days']}日 ／ {p['day_done']}日"),
-            ('一覧に出てから教えるまで（平均／最長）', f"{num(t['wait_avg'], '日')} ／ {num(t['wait_max'], '日')}", f"{num(p['wait_avg'], '日')} ／ {num(p['wait_max'], '日')}"),
-            ('いま残っている問題（最長／8日以上）', f"{op['n']}問（{num(op['days_max'], '日')}／{op['d8']}問）", '—')]
-    data = [[Paragraph(x, HEAD) for x in ('', '今週', '前週')]] + [[Paragraph(a, CELL), Paragraph(b, CELL), Paragraph(c, CELL)] for a, b, c in rows]
-    story.append(table(data, [86 * mm, 42 * mm, 42 * mm]))
+    section('1　親と学習（教えた数）')
+    grid(('', '今週', '前週'),
+         [('教えた ÷ 一覧に出た', f"{t['taught']} / {t['listed']}問（{pct(t['taught'], t['listed'])}）", f"{p['taught']} / {p['listed']}問（{pct(p['taught'], p['listed'])}）"),
+          ('教えるまでの日数（平均／最長）', f"{num(t['wait_avg'], '日')} ／ {num(t['wait_max'], '日')}", f"{num(p['wait_avg'], '日')} ／ {num(p['wait_max'], '日')}"),
+          ('いま残っている問題（いちばん長いもの）', f"{op['n']}問（{num(op['days_max'], '日')}）", '—')], (86, 42, 42))
     story.append(Spacer(1, 3))
     story.append(chart_days(r))
 
     # 2
-    story.append(CondPageBreak(34 * mm))
-    story.append(Paragraph('2　復習の定着度（教えた問題を、次の日以降に自分で解いた結果）', H2))
-    gain = round(rt['ok'] / done * 100 - rt['ctrl_ok'] / rt['ctrl_n'] * 100) if done and rt['ctrl_n'] else None
-    rows = [('定着度（復習の1回目で正解）', f"{pct(rt['ok'], done)}（{rt['ok']} / {done}問）", pct(rt['prev_ok'], rt['prev_done'])),
-            ('教えていない問題が次に出たときの正解', f"{pct(rt['ctrl_ok'], rt['ctrl_n'])}（{rt['ctrl_ok']} / {rt['ctrl_n']}問）", '—'),
-            ('教えた効果の目安（上の2つの差）', '－' if gain is None else f"{gain:+d}ポイント", '—'),
-            ('復習までの日数別：次の日／2〜3日後／4日以上', f"{pct(*rt['gap1'])} ／ {pct(*rt['gap23'])} ／ {pct(*rt['gap4'])}", '—')]
-    data = [[Paragraph(x, HEAD) for x in ('', '今週', '前週')]] + [[Paragraph(a, CELL), Paragraph(b, CELL), Paragraph(c, CELL)] for a, b, c in rows]
-    story.append(table(data, [86 * mm, 52 * mm, 32 * mm]))
-    story.append(Spacer(1, 3))
+    section('2　復習の定着度（教えた問題を、あとで自分で解けたか）')
+    if done:
+        gain = round(rt['ok'] / done * 100 - rt['ctrl_ok'] / rt['ctrl_n'] * 100) if rt['ctrl_n'] else None
+        story.append(Paragraph(f"定着度は <b>{pct(rt['ok'], done)}</b>（{done}問中{rt['ok']}問。前週 {pct(rt['prev_ok'], rt['prev_done'])}）。"
+                               + (f"教えていない問題の正解は{pct(rt['ctrl_ok'], rt['ctrl_n'])}なので、教えた効果の目安は <b>{gain:+d}ポイント</b>です。" if gain is not None else ''), BODY))
+        if rt['gap1'][1] and rt['gap4'][1]:
+            story.append(Paragraph(f"次の日に復習すると{pct(*rt['gap1'])}、4日以上あくと{pct(*rt['gap4'])}でした。", BODY))
+    else:
+        story.append(Paragraph('今週は、復習で解いた問題がまだありません（復習は、教えた次の日から「きょうやること」の先頭に出ます）。', BODY))
     if any(x['ok'] + x['ng'] + x['undone'] for x in rt['by_app']):
         story.append(chart_retention(r))
-    if not done:
-        story.append(Paragraph('今週は、復習で解いた問題がまだありません（復習は、教えた次の日から「きょうやること」の先頭に出ます）。', BODY))
 
-    # 3（問題と単元を1つの表に）
-    story.append(CondPageBreak(34 * mm))
-    story.append(Paragraph('3　定着しなかった問題・単元と、原因', H2))
-    data = [[Paragraph(x, HEAD) for x in ('どこで', '状況', '原因（見立て）', '次にやること')]]
+    # 3
+    section('3　つまずきの原因と、次にやること')
+    data = [[Paragraph(x, HEAD) for x in ('どこで', '原因（見立て）', '次にやること')]]
     spans, group = [], st('grp', 8.8, textColor=GREEN, leading=12)
 
     def heading(text):
-        data.append([Paragraph(text, group), '', '', ''])
+        data.append([Paragraph(text, group), '', ''])
         spans.extend([('SPAN', (0, len(data) - 1), (-1, len(data) - 1)), ('BACKGROUND', (0, len(data) - 1), (-1, len(data) - 1), LIGHT)])
 
     if low:
@@ -317,7 +319,6 @@ def build(r, out):
     for it in low:
         cause, action = causes(it, typical)
         data.append([Paragraph(f"{APPS[it['app']]}・{esc(short(it['unit'], 18))}" + (f"<br/><b>{esc(short(it['label'], 20))}</b>" if it.get('label') else ''), CELL),
-                     Paragraph((f"{it['gap_days']}日後・" if it.get('gap_days') is not None else '') + f"{it['seconds']}秒" + (f"<br/><font size=7.6 color='{GRAY_HEX}'>{esc(it['wrong'])}</font>" if it.get('wrong') else ''), CELL),
                      Paragraph(f"<font color='{ACCENT_HEX}'>{esc(cause)}</font>", CELL), Paragraph(esc(action), CELL)])
     pre = r.get('prereq') or []
     if pre:
@@ -328,120 +329,76 @@ def build(r, out):
                 per_app[item['app']] = per_app.get(item['app'], 0) + 1
                 shown.append(item)
         shown.sort(key=lambda x: (list(APPS).index(x['app']), x['row']['last5']))
-        heading(f'直近5回の正答率が{pt.WEAK_RATE}%未満の単元（前提をさかのぼった結果）' + ('　※実際の記録' if sample else ''))
-        marks = {'ok': '○', 'unstable': '△', 'weak': '×', 'few': '？', 'none': '？'}
+        heading(f'正答率が低い単元（直近5回が{pt.WEAK_RATE}%未満）' + ('　※実際の記録' if sample else ''))
         for item in shown:
-            def brief(text):  # 「足し算5｜2桁・くり上がりあり」→「足し算5」、「四字熟語・意味（初級）」→「四字熟語・意味」
-                return short(text.split('｜')[0].split('（')[0], 10)
-            chain = '<br/>'.join(f"<font size=8 color='{GRAY_HEX}'>{'　' * (c['depth'] - 1)}← {esc(brief(c['label']))} {marks[c['state']]}{'' if c['state'] in ('few', 'none') else str(c['short']).split('%')[0] + '%'}</font>" for c in item['chain'][:2])
-            data.append([Paragraph(f"<b>{APPS[item['app']]}・{esc(item['label'])}</b>", CELL),
-                         Paragraph(f"直近5回 {item['row']['last5']}%" + ('<br/>' + chain if chain else ''), CELL),
+            data.append([Paragraph(f"<b>{APPS[item['app']]}・{esc(item['label'])}</b><br/><font size=8 color='{GRAY_HEX}'>直近5回 {item['row']['last5']}%</font>", CELL),
                          Paragraph(f"<font color='{ACCENT_HEX}'>{esc(item['cause_short'])}</font>", CELL), Paragraph(esc(item['action_short']), CELL)])
     if len(data) > 1:
-        story.append(table(data, [41 * mm, 41 * mm, 46 * mm, 42 * mm], [('VALIGN', (0, 1), (-1, -1), 'TOP'), *spans]))
-        story.append(Paragraph('← はその単元で使う前提（○身についている・△不安定・×つまずき・？記録が少ない）。原因は見立てです。', SMALL))
+        story.append(table(data, [48 * mm, 64 * mm, 58 * mm], [('VALIGN', (0, 1), (-1, -1), 'TOP'), *spans]))
     else:
         story.append(Paragraph('今週は、当てはまる問題・単元がありませんでした。', BODY))
     if r.get('cause_summary'):
         story.append(Paragraph(esc(r['cause_summary']), BODY))
 
     # 4
-    story.append(CondPageBreak(34 * mm))
-    story.append(Paragraph('4　復習をやった日・やらなかった日のちがい', H2))
-    def avg(xs):
-        xs = [x for x in xs if x is not None]
-        return sum(xs) / len(xs) if xs else None
-    def one(v, unit='件'):
-        return '－' if v is None else f"{v:.1f}{unit}"
-    cmp_rows = [('日数', f"{len(did)}日", f"{len(skipped)}日"),
-                ('夕方に始めた時刻（平均）', clock(avg([hm(d['start']) for d in did if d.get('start')])), clock(avg([hm(d['start']) for d in skipped if d.get('start')]))),
-                ('その日の「きょうやること」の件数（平均）', one(avg([d['items'] for d in did])), one(avg([d['items'] for d in skipped]))),
-                ('朝にアプリを開いた日', f"{sum(1 for d in did if d['morning'])}日 / {len(did)}日", f"{sum(1 for d in skipped if d['morning'])}日 / {len(skipped)}日")]
-    if rd:
-        data = [[Paragraph(x, HEAD) for x in ('', '復習をやった日', 'やらなかった日')]] + [[Paragraph(a, CELL), Paragraph(b, CELL), Paragraph(c, CELL)] for a, b, c in cmp_rows]
-        story.append(table(data, [90 * mm, 40 * mm, 40 * mm]))
-        story.append(Spacer(1, 3))
-        story.append(chart_review_days(r))
-        story.append(Paragraph('図：夕方に始めた時刻。上の数字はその日の「きょうやること」の件数、黄色の帯はゴールデンタイム。', SMALL))
-        story.append(Spacer(1, 2))
-        story.append(box([Paragraph('おうちでできること', st('do2', 10.5, textColor=ACCENT)), *[Paragraph(f"{i}. {esc(x)}", BODY) for i, x in enumerate(r['day_actions'], 1)],
-                          Paragraph('理由：' + esc(r['day_finding_long']), SMALL)], ACCENT_BG, ACCENT, 6))
-
-    else:
-        story.append(Paragraph('今週は、復習が出た日がまだありません。' + esc(r['day_finding']), BODY))
-
-    # 5
-    story.append(CondPageBreak(80 * mm))  # 見出しと図を同じページに
-    story.append(Paragraph('5　復習の傾向（どんな問題に、どれくらい時間をかけているか）', H2))
+    section('4　復習にかけた時間', 60 if r['tendency'] else 34)
     if r['tendency']:
         story.append(chart_time(r))
     story.append(Paragraph(esc(r['tendency_finding']), BODY))
-    # 6
-    story.append(CondPageBreak(34 * mm))
-    story.append(Paragraph('6　復習の量と、単元のおすすめの見直し', H2))
+
+    # 5
+    section('5　単元の設定の見直し（みまもりでやること）')
     vol = r['volume']
     if 'suggestions' in vol:
-        words = {'later': '時期尚早にする', 'focus': '重点にする', 'unfocus': '重点から外す', 'required': '必須にする', 'advance': '「次の級へ」を押す（次の級がなければ修了）'}
-        story.append(Paragraph('みまもり「分析・管理」の「今週の提案」と同じ内容です。設定は、みまもりのボタンを押したときだけ変わります。', BODY))
+        words = {'later': '時期尚早にする', 'focus': '重点にする', 'unfocus': '重点から外す', 'required': '必須にする', 'advance': '「次の級へ」を押す'}
         if vol['suggestions']:
-            data = [[Paragraph(x, HEAD) for x in ('単元', 'みまもりでやること', '理由')]]
-            for u in vol['suggestions']:
-                data.append([Paragraph(f"{APPS.get(u['app'], u['app'])}・{esc(u['label'])}", CELL), Paragraph(f"<font color='{ACCENT_HEX}'>{words.get(u['kind'], u['kind'])}</font>", CELL), Paragraph(esc(u['reason']), CELL)])
-            story.append(table(data, [50 * mm, 40 * mm, 80 * mm]))
+            grid(('単元', 'やること', '理由'), [(f"{APPS.get(u['app'], u['app'])}・{esc(u['label'])}", f"<font color='{ACCENT_HEX}'>{words.get(u['kind'], u['kind'])}</font>", esc(u['reason']))
+                                                 for u in vol['suggestions']], (50, 36, 84))
+            story.append(Paragraph('みまもり「分析・管理」の「今週の提案」から、ボタンで設定できます。', SMALL))
         else:
-            story.append(Paragraph('今週は、見直しの提案はありません（このまま続けます）。', BODY))
-        if vol.get('finding'):
-            story.append(Paragraph(esc(vol['finding']), BODY))
+            story.append(Paragraph('今週は、見直す単元はありません（このまま続けます）。', BODY))
     else:
-        story.append(Paragraph('親と学習の一覧にたくさん出る単元は「まだ早い」、2週間まったく出ない単元は「もうできている」と見ます。', BODY))
-        data = [[Paragraph(x, HEAD) for x in ('単元', '一覧に出た', '直近5回', 'みまもりでやること')]]
+        rows = []
         for u in vol['units']:
             kind, text = volume_advice(u)
-            color = {'many': ACCENT_HEX, 'few': '#9a6b00', 'ok': GREEN_HEX}[kind]
-            data.append([Paragraph(f"{APPS[u['app']]}・{esc(u['label'])}", CELL), Paragraph(f"{u['listed']}問", CELL), Paragraph(f"{u['rate']}%", CELL),
-                         Paragraph(f"<font color='{color}'>{esc(text)}</font>", CELL)])
-        story.append(table(data, [46 * mm, 22 * mm, 18 * mm, 84 * mm]))
-        story.append(Paragraph(esc(vol['finding']), BODY))
-    # 7
-    fl = r['flow']
-    story.append(CondPageBreak(34 * mm))
-    story.append(Paragraph('7　「きょうやること」と復習のバランス', H2))
-    data = [[Paragraph(x, HEAD) for x in ('', '今週', '目安', '判定')]]
-    for label, a, goal, ok, verdict in fl['balance']:
-        data.append([Paragraph(esc(label), CELL), Paragraph(esc(a), CELL), Paragraph(esc(goal), CELL),
-                     Paragraph(f"<font color='{GREEN_HEX if ok else ACCENT_HEX}'>{'○' if ok else '△'} {esc(verdict)}</font>", CELL)])
-    story.append(table(data, [52 * mm, 28 * mm, 46 * mm, 44 * mm]))
-    story.append(Paragraph('対策：' + esc(fl['balance_finding']), BODY))
-    story.append(Paragraph(esc(fl.get('target_note') or '目安の時間は、みまもり「保護者の設定」の「1日の目安」（年齢 × 1歳あたりの分。いまは6歳 × 8.5分 ＝ 51分）です。'), SMALL))
-    # 8
-    lf = r['life']
-    story.append(CondPageBreak(95 * mm))  # 見出しと図を同じページに
-    story.append(Paragraph('8　ひとりで進める1日の流れと、生活のリズム', H2))
+            if kind != 'ok':
+                rows.append((f"{APPS[u['app']]}・{esc(u['label'])}", f"<font color='{ACCENT_HEX if kind == 'many' else '#9a6b00'}'>{esc(text)}</font>"))
+        grid(('単元', 'やること'), rows, (56, 114))
+        story.append(Paragraph('「まだ早い」は親と学習にたくさん出る単元、「もうできている」は2週間まったく出ない単元です。', SMALL))
+
+    # 6
+    section('6　毎日の続け方（きょうやること・復習・生活のリズム）', 95)
     story.append(chart_rhythm(r))
-    story.append(Paragraph(f'図：▼は、次の朝に開いた時刻から{SLEEP_HOURS:g}時間さかのぼった就寝の目安です（寝た時刻の記録ではありません）。', SMALL))
+    story.append(Paragraph(f'▼は、次の朝に開いた時刻から{SLEEP_HOURS:g}時間さかのぼった就寝の目安です（寝た時刻の記録ではありません）。', SMALL))
+
     def mean_clock(xs, shift=0.0):
         return clock((sum(hm(x) for x in xs) / len(xs) - shift) % 24) if xs else '－'
-    def rhythm(days):
-        week, rest = [], []
-        for d in days:
-            if d.get('morning_at'):
-                (rest if date.fromisoformat(d['d']).weekday() >= 5 else week).append(d['morning_at'])
-        return {'morning': f"{sum(1 for d in days if d.get('morning_at'))}日 / {len(days)}日", 'morning_at': f"{mean_clock(week)} ／ {mean_clock(rest)}",
-                'bed': f"{mean_clock(week, SLEEP_HOURS)} ／ {mean_clock(rest, SLEEP_HOURS)}",
-                'evening': f"{sum(1 for d in days if d.get('start') and hm(d['start']) <= 17)}日 / {len(days)}日",
-                'all_done': f"{sum(1 for d in days if d.get('all_done'))}日 / {len(days)}日"}
-    now, before = rhythm(r['review_days']), lf.get('prev') or rhythm(r.get('prev_days') or [])
-    rows = [('朝にひとりで開いた日', now['morning'], before['morning']),
-            ('朝に開いた時刻（平日／休みの日の平均）', now['morning_at'], before['morning_at']),
-            ('前日の就寝の目安（平日／休みの日）', now['bed'], before['bed']),
-            ('夕方17時までに始めた日', now['evening'], before['evening']),
-            ('「きょうやること」を全部終えた日', lf.get('all_done') or now['all_done'], before['all_done'])]
-    data = [[Paragraph(x, HEAD) for x in ('', '今週', '前週')]] + [[Paragraph(a, CELL), Paragraph(b, CELL), Paragraph(c, CELL)] for a, b, c in rows]
-    story.append(table(data, [86 * mm, 46 * mm, 38 * mm]))
-    story.append(Paragraph(esc(lf['finding']) + '生活の様子は、アプリを開いた時刻からの推測です。', BODY))
-    story.append(Spacer(1, 2))
-    story.append(box([Paragraph('今週ためすこと（子どもがひとりで進める前提。' + esc(lf.get('parent') or '保護者は「親と学習」15分と週1回の見直しだけ') + '）', st('try9', 10, textColor=ACCENT))]
-                     + [Paragraph(f"{i}．{esc(x)}", BODY) for i, x in enumerate(lf['actions'], 1)], ACCENT_BG, ACCENT))
+
+    def rhythm(ds):
+        week = [d['morning_at'] for d in ds if d.get('morning_at') and date.fromisoformat(d['d']).weekday() < 5]
+        planned = [d for d in ds if d.get('planned')]
+        return {'all_done': f"{sum(1 for d in ds if d.get('all_done'))}日 / {len(ds)}日",
+                'review': f"{sum(1 for d in planned if d['done'])}日 / {len(planned)}日" if planned else '－',
+                'morning': f"{sum(1 for d in ds if d.get('morning_at'))}日 / {len(ds)}日",
+                'evening': f"{sum(1 for d in ds if d.get('start') and hm(d['start']) <= 17)}日 / {len(ds)}日",
+                'bed': mean_clock(week, SLEEP_HOURS)}
+    now = rhythm(days)
+    before = rhythm(r['prev_days']) if r.get('prev_days') else {'all_done': lf['prev']['all_done'], 'review': '－', 'morning': lf['prev']['morning'], 'evening': lf['prev']['evening'], 'bed': lf['prev']['bed'].split(' ／ ')[0]}
+    grid(('', '今週', '前週', '目安'),
+         [('「きょうやること」を全部終えた日', lf.get('all_done') or now['all_done'], before['all_done'], '週5日以上'),
+          ('復習まで終えた日', now['review'], before['review'], '復習が出た日は毎日'),
+          ('朝にひとりで開いた日', now['morning'], before['morning'], '毎日'),
+          ('夕方17時までに始めた日', now['evening'], before['evening'], '毎日'),
+          ('平日の就寝の目安', now['bed'], before['bed'], f'{SLEEP_HOURS:g}時間ねる想定')], (70, 32, 32, 36))
+    story.append(Spacer(1, 3))
+    todo = []
+    for text in [fl.get('balance_finding'), *(r.get('day_actions') or []), *(lf.get('actions') or [])]:
+        text = (text or '').strip().rstrip('。')
+        if text and text not in todo and not text.startswith('今の'):
+            todo.append(text)
+    story.append(box([Paragraph('今週ためすこと', st('try9', 10.5, textColor=ACCENT))]
+                     + [Paragraph(f"{i}．{esc(x)}", BODY) for i, x in enumerate(todo[:3] or ['今のまま続ける'], 1)]
+                     + [Paragraph(esc(lf['finding']), SMALL)], ACCENT_BG, ACCENT))
     doc = SimpleDocTemplate(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=10 * mm, bottomMargin=9 * mm,
                             title='親と学習・復習 ふり返りレポート', author='ちょこまな みまもり')
     doc.build(story)
