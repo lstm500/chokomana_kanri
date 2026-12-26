@@ -76,7 +76,8 @@ MIN_FACTOR = 3   # いちばん多い段階がこれ未満なら判断保留
 MIN_SHARE = 0.3  # いちばん多い段階が、段階を判定できた誤答のこの割合未満なら判断保留
 NOT_STAGE = ("pending", "new_word")  # つまずきの段階として数えないもの
 
-# 単元の名前は、国語アプリの画面に出る名前と同じにする（アプリの kinds と同じ。変えるときはアプリに合わせる）。
+# 単元の名前は、国語アプリの画面に出る名前を使う。report.json の unit_labels（アプリの教材の台帳の名前）で上書きするので、
+# ここは unit_labels がないとき（古い判定の結果）のための控え。レポート側で独自の名前を付けない。
 UNIT_NAMES = {
     "opposite": "反対語", "synonym": "類義語", "usage": "言葉の使い方", "idiom": "慣用句", "proverb": "ことわざ",
     "fourchar": "四字熟語", "threechar": "三字熟語", "wago": "和語", "meaning": "言葉の意味", "group": "仲間分け",
@@ -1097,6 +1098,13 @@ def load(path):
     return data
 
 
+def use_app_names(report):
+    """単元の名前を、アプリの台帳の名前（unit_labels）にそろえる。"""
+    for unit, label in ((report or {}).get("unit_labels") or {}).items():
+        if isinstance(label, str) and label.strip():
+            UNIT_NAMES[unit] = label.strip()
+
+
 if __name__ == "__main__":
     if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
@@ -1107,6 +1115,7 @@ if __name__ == "__main__":
             prev_data = load(sys.argv[3])
         except (OSError, ValueError) as exc:
             print(f"先週の結果を読めませんでした（比べる欄は出しません）: {exc}", file=sys.stderr)
+    use_app_names(data)
     build(data, sys.argv[2], prev_data)
     with open(sys.argv[2] + ".slack.txt", "w", encoding="utf-8") as fh:
         fh.write(slack_text(data, prev_data))
