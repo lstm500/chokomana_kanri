@@ -11,7 +11,7 @@ analysis.json は、report.json を読んだ人（または Claude）が書く�
 なくても、または一部が欠けていても PDF は作れる（欠けた部分は数字だけで自動の文にする）。
 
 構成：
-  1. 今週のまとめ（ひとことで・今週の数字・今週のつまずき）
+  1. 今週のまとめ（今週の数字・ひとことで〔今週の取り組みの判定〕・今週のつまずき）
   2. つまずき1つにつき1ページ（問題文・図・選んだ答え・何が起きているか・おうちでできること）
   3. 算数の全体像：数検（算数検定）でいうと、いまどこ？（図形アプリの記録を数検の級の内容に当てはめた目安）
   4. 次に教えること
@@ -929,32 +929,8 @@ def build(data, analysis, out):
     story = [Paragraph("算数 週次レポート", H1), GAP(2),
              Paragraph(f"今週：{md(ps, True)}〜{md(pe, True)}　／　前週：{md(data['prev_start'])}〜{md(data['prev_end'])}", SUB),
              GAP(16)]
-    hit = analysis.get("hitokoto") or []
-    if not hit:
-        hit = [f"今週は{this.get('days', 0)}日・{this.get('answers', 0)}問に取り組みました。"]
-        if items:
-            hit.append("つまずきは " + "・".join(f"「{esc(i['title'])}」" for i in items) + "。")
-    review, v_label = week_review(data)
-    vd = analysis.get("verdict") or {}
-    v_label = vd.get("label") or v_label
-    head = []
-    if v_label:
-        head = [Paragraph(f"<b>今週の取り組みの判定：{esc(v_label)}</b>", BIG)]
-        if vd.get("text"):
-            head.append(Paragraph(esc(vd["text"]), BODY))
-        head.append(GAP(6))
-    story.append(box([Paragraph("<b>ひとことで</b>", st("p", 12, 18, GREEN)), GAP(4)] + head +
-                     [Paragraph(esc(h).replace("「", "<b>「").replace("」", "」</b>"), BODY) for h in hit],
-                     LIGHT, GREEN))
-    if review:
-        cmap = {2: GREEN, 1: colors.HexColor("#8a6d1a"), 0: ACCENT}
-        story += [GAP(8), grid([["観点", "今週の事実", "判定"]] + [[a, esc(b), MARK[m]] for a, b, m in review],
-                               [34 * mm, WIDTH - 50 * mm, 16 * mm],
-                               extra=[("TEXTCOLOR", (2, i), (2, i), cmap[m]) for i, (_, _, m) in enumerate(review, start=1)]
-                               + [("ALIGN", (2, 0), (2, -1), "CENTER")]),
-                  GAP(4), Paragraph("判定は数字だけで機械的に出しています（○＝よい、△＝どちらとも言えない、×＝よくない）。"
-                                    "正確さは同じ級どうしで比べ、定着はその場の解き直しを数えず別の日の最初の答えで見ます。", SMALL)]
-    story += [GAP(18), Paragraph("今週の数字", H2)]
+    # 今週の数字（いちばん上に置く）
+    story += [Paragraph("今週の数字", H2)]
     tl = [(f"{this.get('days', 0)}日", f"学習した日<br/>（前週 {prev.get('days', 0)}日）")]
     if top:
         L = levels[top]
@@ -970,6 +946,32 @@ def build(data, analysis, out):
     if ex.get("sessions"):
         story += [GAP(6), Paragraph(f"※お休みモードの時間帯（20時〜翌6時）に始めた{ex['sessions']}回（{ex.get('answers', 0)}問）は、"
                                     "保護者の確認とみなして除外しています。", SMALL)]
+    hit = analysis.get("hitokoto") or []
+    if not hit:
+        hit = [f"今週は{this.get('days', 0)}日・{this.get('answers', 0)}問に取り組みました。"]
+        if items:
+            hit.append("つまずきは " + "・".join(f"「{esc(i['title'])}」" for i in items) + "。")
+    review, v_label = week_review(data)
+    vd = analysis.get("verdict") or {}
+    v_label = vd.get("label") or v_label
+    head = []
+    if v_label:
+        head = [Paragraph(f"<b>今週の取り組みの判定：{esc(v_label)}</b>", BIG)]
+        if vd.get("text"):
+            head.append(Paragraph(esc(vd["text"]), BODY))
+        head.append(GAP(6))
+    story.append(GAP(16))
+    story.append(box([Paragraph("<b>ひとことで</b>", st("p", 12, 18, GREEN)), GAP(4)] + head +
+                     [Paragraph(esc(h).replace("「", "<b>「").replace("」", "」</b>"), BODY) for h in hit],
+                     LIGHT, GREEN))
+    if review:
+        cmap = {2: GREEN, 1: colors.HexColor("#8a6d1a"), 0: ACCENT}
+        story += [GAP(8), grid([["観点", "今週の事実", "判定"]] + [[a, esc(b), MARK[m]] for a, b, m in review],
+                               [34 * mm, WIDTH - 50 * mm, 16 * mm],
+                               extra=[("TEXTCOLOR", (2, i), (2, i), cmap[m]) for i, (_, _, m) in enumerate(review, start=1)]
+                               + [("ALIGN", (2, 0), (2, -1), "CENTER")]),
+                  GAP(4), Paragraph("判定は数字だけで機械的に出しています（○＝よい、△＝どちらとも言えない、×＝よくない）。"
+                                    "正確さは同じ級どうしで比べ、定着はその場の解き直しを数えず別の日の最初の答えで見ます。", SMALL)]
     # 学年別チャレンジ（図形チャレンジと同じく、単元ごとの今週・前週の正答率）
     if grade_rows:
         tbl = [["単元", "今週", "正答率", "前週の正答率"]]
