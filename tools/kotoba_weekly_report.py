@@ -1010,7 +1010,7 @@ def build(report, out, prev_report=None):
     render()
 
 
-TREND_WORD = {"◎": "◎ 大きく改善", "○": "○ 改善", "△": "△ 悪化", "×": "× 大きく悪化", "－": "－ 同じ"}
+TREND_WORD = {"◎": "◎ 改善", "○": "○ 改善", "△": "△ 悪化", "×": "× 悪化", "－": "－ 同じ"}  # ◎・×は大きな変化
 
 
 def compact_story(report, out, prev_report, temp):
@@ -1033,11 +1033,12 @@ def compact_story(report, out, prev_report, temp):
         rows.append([UNIT_NAMES.get(u["unit"], u["unit"]), f"{u.get('answers_7d', 0)}問", f"{u['answers']}問・{pct(u['correct'], u['answers'])}",
                      cause_title(d) if d and d["kind"] != "hold" else factor_info(u["unit"], top["factor"])["name"] if top else "判断保留",
                      TREND_WORD[t["mark"]] if t and t.get("mark") else ""])
-    story += [Paragraph("単元ごとの真の原因", S["h1"]), table(rows, [24 * mm, 14 * mm, 28 * mm, 78 * mm, 26 * mm])]
+    story += [Paragraph("単元ごとの真の原因", S["h1"]), table(rows, [24 * mm, 14 * mm, 28 * mm, 86 * mm, 18 * mm])]
     others = report.get("other_units") or []
     if others:
         story.append(Paragraph("誤答が少なく判定していない単元（直近4週）：" + "／".join(
-            f"{UNIT_NAMES.get(o['unit'], o['unit'])} {o['answers']}問・{pct(o['correct'], o['answers'])}" for o in others), S["note"]))
+            f"{UNIT_NAMES.get(o['unit'], o['unit'])} {o['answers']}問・{pct(o['correct'], o['answers'])}" for o in others)
+            + "　　先週から：◎＝大きく改善、○＝改善、△＝悪化、×＝大きく悪化、空欄＝比べられない", S["note"]))
     idx = 0
     for u in units:
         d = diags.get(u["unit"])
