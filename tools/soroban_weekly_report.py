@@ -225,7 +225,8 @@ def unit_rank(unit):
 
 def assess(sm):
     """今週の取り組みの判定（きびしめ）。全体の誤答率は解く単元が変わると動くので、
-    正確さは「前週も今週も10問以上解いた単元」だけで比べ、偶然の範囲をこえたときだけ変化とする。"""
+    正確さは「今週10問以上、その前の3週間に15問以上解いた単元」だけで比べ、偶然の範囲をこえたときだけ変化とする。
+    （前週だけと比べると、集計の区切りが1日ずれただけで判定が変わるため、その前の3週間をまとめて比べる）"""
     use = sm["use"]
     this = [r for r in use if r["wk"] == "this"]
     prev = [r for r in use if r["wk"] == "prev"]
@@ -234,16 +235,18 @@ def assess(sm):
     by = {}
     for r in use:
         by.setdefault(r["unit"], {"this": [], "prev": [], "base": []})[r["wk"]].append(r)
+    for v in by.values():
+        v["past"] = v["prev"] + v["base"]
     # 1) 正確さ：同じ単元どうしで比べる（今週の解答数で重みづけ。Cochran-Mantel-Haenszel 検定）
-    common = [u for u, v in by.items() if len(v["this"]) >= 10 and len(v["prev"]) >= 10]
+    common = [u for u, v in by.items() if len(v["this"]) >= 10 and len(v["past"]) >= 15]
     acc = {"dir": None}
     if common:
         n1 = sum(len(by[u]["this"]) for u in common)
         e1 = sum(not r["ok"] for u in common for r in by[u]["this"])
-        std = sum(len(by[u]["this"]) * sum(not r["ok"] for r in by[u]["prev"]) / len(by[u]["prev"]) for u in common)
+        std = sum(len(by[u]["this"]) * sum(not r["ok"] for r in by[u]["past"]) / len(by[u]["past"]) for u in common)
         a = ex = var = 0.0
         for u in common:
-            t, q = by[u]["this"], by[u]["prev"]
+            t, q = by[u]["this"], by[u]["past"]
             m, n = sum(not r["ok"] for r in t + q), len(t) + len(q)
             a += sum(not r["ok"] for r in t)
             ex += len(t) * m / n
@@ -252,13 +255,13 @@ def assess(sm):
         rt, rp = e1 / n1 * 100, std / n1 * 100
         clear = chi >= 2.71 and abs(rt - rp) >= 5          # 偶然では10回に1回も起きない差
         acc = {"dir": ("up" if rt < rp else "down") if clear else "same", "this": rt, "prev": rp, "n": n1}
-    # 2) 内容のレベル：直近4週間で解いていなかった、番号が上の単元にどれだけ進んだか
+    # 2) 内容のレベル：その前の3週間にほとんど解いていなかった（15問未満）、番号が上の単元にどれだけ進んだか
     before = {}
     for u, v in by.items():
         k = unit_rank(u)
-        if k and (v["prev"] or v["base"]):
+        if k and len(v["past"]) >= 15:
             before[k[0]] = max(before.get(k[0], 0), k[1])
-    new = [u for u, v in by.items() if v["this"] and not v["prev"] and not v["base"]
+    new = [u for u, v in by.items() if v["this"] and len(v["past"]) < 15
            and unit_rank(u) and unit_rank(u)[1] > before.get(unit_rank(u)[0], 0)]
     nn = sum(len(by[u]["this"]) for u in new)
     ne = sum(not r["ok"] for u in new for r in by[u]["this"])
@@ -266,14 +269,14 @@ def assess(sm):
     def load(rs):
         return sum(r["opp"]["carry_forgot"] + r["opp"]["five"] for r in rs) / len(rs)
     lt, lp = load(this), load(prev)
-    level = {"dir": "up" if nn >= 0.15 * len(this) else "down" if lt <= lp * 0.85 else "same",
+    level = {"dir": "up" if nn >= 0.15 * len(this) else "same",
              "new": sorted(new, key=lambda u: -len(by[u]["this"])), "n": nn, "share": nn / len(this) * 100,
              "rate": ne / nn * 100 if nn else None, "load_this": lt, "load_prev": lp}
     # 3) 速さ（同じ単元の、正解までの時間の中央値）と量
     ratios, weights = [], []
     for u in common:
         t = [r["latency_ms"] for r in by[u]["this"] if r["ok"] and r.get("latency_ms")]
-        q = [r["latency_ms"] for r in by[u]["prev"] if r["ok"] and r.get("latency_ms")]
+        q = [r["latency_ms"] for r in by[u]["past"] if r["ok"] and r.get("latency_ms")]
         if len(t) >= 5 and len(q) >= 5:
             ratios.append(statistics.median(t) / statistics.median(q))
             weights.append(len(t))
@@ -299,15 +302,15 @@ def assess(sm):
         verdict, tone = ("一部に意味があった（先には進んだが、まだ身についていない）", "mid") if unsettled \
             else ("意味があった（むずかしい内容に進み、正確さを保った）", "good")
     elif a is None:
-        verdict, tone = "判定できない（前週と同じ単元を解いていない）", "mid"
+        verdict, tone = "判定できない（これまでと同じ単元を解いていない）", "mid"
     else:
         verdict, tone = "伸びは確認できない", "bad"
     lines = []
     if a is None:
-        lines.append("正確さ：前週も今週も10問以上解いた単元がなく、比べられません")
+        lines.append("正確さ：その前の3週間にも十分に解いた単元がなく、比べられません")
     else:
         word = {"up": "はっきり下がりました", "down": "はっきり上がりました", "same": "差は偶然の範囲です"}[a]
-        lines.append(f"正確さ（前週と同じ単元だけで比較・{acc['n']}問）：誤答率 "
+        lines.append(f"正確さ（同じ単元を、その前の3週間と比較・{acc['n']}問）：誤答率 "
                      + red(f"{acc['prev']:.0f}% → {acc['this']:.0f}%。{word}"))
     if lv == "up":
         names = "・".join(u.split("｜")[0].replace("初級・", "") for u in level["new"][:2])
@@ -315,8 +318,7 @@ def assess(sm):
                      + (red(f"その誤答率は{level['rate']:.0f}%で、まだ身についていません") if unsettled
                         else f"その誤答率は{level['rate']:.0f}%です"))
     else:
-        word = "下がりました" if lv == "down" else "変わっていません"
-        lines.append(f"内容のレベル：{red(word)}（新しい単元なし。補数を使う動きは1問あたり {lp:.1f}回 → {lt:.1f}回）")
+        lines.append(f"内容のレベル：{red('変わっていません')}（新しく進んだ単元はありません）")
     tail = f"解答 {len(prev)}問 → {len(this)}問（学習 {days['prev']}日 → {days['this']}日）"
     if speed is not None:
         pc = abs(1 - speed) * 100
