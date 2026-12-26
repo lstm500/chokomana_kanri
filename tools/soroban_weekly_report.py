@@ -311,7 +311,7 @@ def assess(sm):
                      + red(f"{acc['prev']:.0f}% → {acc['this']:.0f}%。{word}"))
     if lv == "up":
         names = "・".join(u.split("｜")[0].replace("初級・", "") for u in level["new"][:2])
-        lines.append(f"内容のレベル：{red('上がりました')}。新しい単元（{names}{' など' if len(level['new']) > 2 else ''}）が解答の{level['share']:.0f}%。"
+        lines.append(f"内容のレベル：{red('上がりました')}。新しい単元（{names}{'など' if len(level['new']) > 2 else ''}）が解答の{level['share']:.0f}%。"
                      + (red(f"その誤答率は{level['rate']:.0f}%で、まだ身についていません") if unsettled
                         else f"その誤答率は{level['rate']:.0f}%です"))
     else:
@@ -487,7 +487,8 @@ def set_scale(sc):
         for k in ("spaceBefore", "spaceAfter"):
             if k in kw:
                 kw[k] *= sc
-        return ParagraphStyle(name, fontName="JP", fontSize=size * sc, leading=lead * sc, **kw)
+        # wordWrap="CJK"：日本語を行の端まで詰めて折り返す（指定しないと空白の位置でしか折り返さず、行が途中で切れる）
+        return ParagraphStyle(name, fontName="JP", fontSize=size * sc, leading=lead * sc, wordWrap="CJK", **kw)
 
     S.update({
         "title": ps("title", 19, 25, textColor=GREEN),
