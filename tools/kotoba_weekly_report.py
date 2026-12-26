@@ -1102,6 +1102,35 @@ def load(path):
     return data
 
 
+STUDY_STAGES, STUDY_WORDS = 3, 5  # 親と学習しようリストの候補：単元ごとに多い段階を3つまで、段階ごとに5語まで
+STUDY_CHUNK = 12  # 取り込み用のファイル1つに入れる件数
+
+
+def study_candidates(report, report_key):
+    """親と学習しようリストに入れる問題（候補をふくむ）。
+    一覧に出るのは「単元×段階」ごとに1問だけで、残りは候補として裏に入る（保存先のトリガーがまとめる）。
+    「一緒にやった」を押した翌日以降に、候補から1問ずつ一覧に補充される（cm_parent_study_refill_v1）。"""
+    import parent_study
+    items, seen = [], set()
+    for u in report.get("units", []):
+        name = UNIT_NAMES.get(u["unit"], u["unit"])
+        facs = sorted((f for f in u.get("factors", []) if f["factor"] != "pending"), key=lambda f: -f["n"])[:STUDY_STAGES]
+        for f in facs:
+            info = factor_info(u["unit"], f["factor"])
+            tips = "。".join(t.rstrip("。") for t in info.get("tips") or []) or KIND_TASK.get(KIND_OF.get(f["factor"], "skill"), ("",))[0]
+            for e in ((u.get("examples") or {}).get(f["factor"]) or [])[:STUDY_WORDS]:
+                qid = e.get("question_id")
+                if not qid or qid in seen or not parent_study.plain(e.get("correct")):  # 正しい答えが分からない問題は、教えにくいので載せない
+                    continue
+                seen.add(qid)
+                word, sub = parent_study.plain(e.get("word")), SUB_NAMES.get(e.get("sub"), "")
+                items.append({"item_key": qid, "question_id": qid, "unit": "国語・" + name, "gap": info.get("name"),
+                              "prompt": f"「{word}」" + (f"（{sub}）" if sub else ""),
+                              "wrong": parent_study.plain(e.get("chosen")) or "（答えなし）", "right": parent_study.plain(e.get("correct")),
+                              "how": (f"「{word}」で：" + tips + "。") if tips else "", "at": e.get("at")})
+    return parent_study.doc("kotoba", report_key, report.get("period_end"), items)
+
+
 def use_app_names(report):
     """単元の名前を、アプリの台帳の名前（unit_labels）にそろえる。"""
     for unit, label in ((report or {}).get("unit_labels") or {}).items():
@@ -1124,7 +1153,15 @@ if __name__ == "__main__":
     with open(sys.argv[2] + ".slack.txt", "w", encoding="utf-8") as fh:
         fh.write(slack_text(data, prev_data))
     print(sys.argv[2])
-    # 親と学習しようリスト用（みまもりに取り込む）
+    # 親と学習しようリスト用（みまもりに取り込む。一覧に出る問題と、その裏の候補）
+    # 取り込みは定期実行がSQLに貼って行うので、1回に貼る量を小さくするため STUDY_CHUNK 件ずつのファイルにも分ける
+    # （<PDF>.parent_study.1.json, .2.json, …）。全部入りの <PDF>.parent_study.json も残す。
+    import glob
     import parent_study
-    parent_study.write(sys.argv[2] + ".parent_study.json", parent_study.from_kotoba(
-        data, os.path.basename(sys.argv[2]).removesuffix(".pdf"), UNIT_NAMES, SUB_NAMES, bottleneck, factor_info))
+    base = sys.argv[2] + ".parent_study"
+    study = study_candidates(data, os.path.basename(sys.argv[2]).removesuffix(".pdf"))
+    for old in glob.glob(glob.escape(base) + ".[0-9]*.json"):
+        os.remove(old)
+    parent_study.write(base + ".json", study)
+    for n, i in enumerate(range(0, len(study["items"]), STUDY_CHUNK), 1):
+        parent_study.write(f"{base}.{n}.json", {**study, "items": study["items"][i:i + STUDY_CHUNK]})
