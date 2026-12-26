@@ -30,6 +30,8 @@ analysis.json の形：
   "weak": [{"title": "見た目で答える", "text": "…"}],
   "next": [{"title": "1. 箱の形（10級）", "why": "なぜこの課題を出すのか", "know": "教えること", "how": "教え方", "sign": "できたかの目安"}],
   "sonotsugi": ["その次1", "その次2"],
+  （tsumazuki には "home_units": ["geometry.bridge_grid"] も書ける。アプリで先に解く「土台の問題」の種類で、
+   親と学習しようリストに入り、「教えた」を押した翌日の「きょうやること」の算数-復習に出る。書かなければ自動で選ぶ。）
   "follow": [{"family": "geometry.grid_turn", "text": "先週のつまずきのうち、今週のつまずきに入らなかったもののその後"}]
 }
 "verdict": {"label": "効果はまだ見えない", "text": "今週の取り組みに意味があったかの、きびしめの判定（1〜2文）"} も書ける
@@ -787,6 +789,42 @@ def history(fam, data):
     return "first", text, tr
 
 
+def home_done(data):
+    """先週のレポートの課題（親と学習しようリストに入れた項目）が、今週の期間内に実行されたか。
+    返り値：(出した件数, 教えた件数, 教えた記録のない項目の名前)。実行＝みまもりの「教えた」の記録。"""
+    items = (data.get("last_report") or {}).get("items") or []
+    end = data.get("period_end") or "9999"
+    done = [x for x in items if x.get("taught_on") and x["taught_on"] <= end]
+    rest = [re.sub(r"^土台：", "", str(x.get("gap") or "")) for x in items if x not in done and not x.get("dismissed")]
+    return len(items), len(done), rest
+
+
+def foundation_items(data, analysis, items):
+    """親と学習しようリストに入れる「土台の問題」。つまずきごとに、analysis の home_units（アプリで先に解く種類）、
+    なければ遡っていちばん手前のつまずき（2つまで）。全体で3つまで。問題は report.json の samples から1問ずつ。"""
+    samples = data.get("samples") or {}
+    skip = {short(i["family"]) for i in items}
+    out = []
+    for it in items:
+        chain = prereq_chain(it["family"], data, it.get("prereq"))
+        states = {s_["key"]: (s_, why) for _, s_, why in chain}
+        fams = [short(str(f)) for f in it.get("home_units") or []] or [b["key"] for b in bottlenecks(chain)][:2]
+        for f in fams:
+            smp = samples.get(f)
+            if not smp or f in skip or f.startswith("calc.") or len(out) >= 3:
+                continue
+            skip.add(f)
+            s_, why = states.get(f) or (state_of(f, data), "")
+            how = (f"「{it['title']}」のもとになる内容です" + (f"（{why}）" if why else "") + f"。アプリの記録：{short_state(s_)}。"
+                   "問題を一緒に解き、どう考えたかを子どもに説明させてから「教えた」を押します。"
+                   "翌日の「きょうやること」の算数-復習に、同じ種類の問題が出ます。")
+            out.append({"item_key": smp["question_id"], "question_id": smp["question_id"],
+                        "unit": "図形・" + str(s_["label"]), "gap": f"土台：{s_['label']}（{it['title']}のもと）",
+                        "prompt": smp.get("prompt") or "", "wrong": "（土台の確認）", "right": smp.get("right") or "",
+                        "how": how, "at": f"{data.get('period_end')}T21:00:00+09:00"})
+    return out
+
+
 def follow_rows(data, analysis, items):
     """先週のレポートのつまずきのうち、今週のつまずきに入らなかったもののその後。"""
     shown = {short(i["family"]) for i in items}
@@ -797,7 +835,7 @@ def follow_rows(data, analysis, items):
         if not fam or fam in shown:
             continue
         tr = trend_of(fam, data)
-        taught = f"（みまもりに{md(x['taught_on'])}「教えた」の記録あり）" if x.get("taught_on") else ""
+        taught = f"（みまもりに{md(x['taught_on'])}「教えた」の記録あり）" if x.get("taught_on") else "（教えた記録なし＝未実施）"
         auto = {"down": f"まちがいは「{tr['num']}」に減りました。おうちでの取り組みの効果が出ている可能性があります{taught}。",
                 "up": f"増えています（{tr['num']}）。先週の取り組みを続けてください{taught}。",
                 "flat": f"ほぼ変わっていません（{tr['num']}）。先週の取り組みを続けてください{taught}。",
@@ -933,6 +971,12 @@ def week_review(data):
         rest = [targets[f] for f in targets if f not in done]
         rows.append(("弱点への取り組み", f"先週のつまずき・弱い項目{len(targets)}個のうち、今週解いたのは{len(done)}個（{q}問）"
                      + (f"。解いていない：{'、'.join(str(r) for r in rest[:4])}" if rest else ""), m))
+    # 6) 家庭での実行（先週のレポートの課題を、みまもりで「教えた」にしたか）
+    n_all, n_done, rest = home_done(data)
+    if n_all:
+        m = 2 if n_done == n_all else 1 if n_done * 2 >= n_all else 0
+        rows.append(("家庭での実行", f"先週の課題{n_all}件のうち、教えた記録は{n_done}件"
+                     + (f"。未実施：{'、'.join(rest[:4])}" if rest else ""), m))
     score = sum(m for _, _, m in rows) / len(rows) if rows else None
     label = next((lab for th, lab in VERDICTS if score is not None and score >= th), None)
     return rows, label
@@ -1071,6 +1115,10 @@ def build(data, analysis, out):
         head = [Paragraph(f'<b>今週の取り組みの判定：<font color="{RED}">{esc(v_label)}</font></b>', BIG)]
         if vd.get("text"):
             head.append(Paragraph(em(vd["text"]), BODY))
+        n_all, n_done, rest = home_done(data)
+        if n_all and rest:
+            head.append(Paragraph(f'<font color="{RED}"><b>先週の課題{n_all}件のうち{len(rest)}件は、教えた記録がありません（未実施）：'
+                                  f'{esc("、".join(rest[:4]))}</b></font>', BODY))
         head.append(GAP(6))
     story.append(GAP(16))
     story.append(box([Paragraph("<b>ひとことで</b>", st("p", 12, 18, GREEN)), GAP(4)] + head +
@@ -1215,6 +1263,9 @@ def slack_text(data, items, here, top, label=None):
     v_label = label or week_review(data)[1]
     if v_label:
         lines.append(f"今週の取り組みの判定：{v_label}")
+    n_all, n_done, rest = home_done(data)
+    if n_all:
+        lines.append(f"先週の課題の実行：{n_all}件中{n_done}件" + (f"（未実施：{'、'.join(rest[:3])}）" if rest else ""))
     g_rows = [L for d, L in levels.items() if d in (data.get("grade_labels") or {}) and L.get("this_n")]
     if g_rows:
         n_, ok_ = sum(L["this_n"] for L in g_rows), sum(L.get("this_ok") or 0 for L in g_rows)
@@ -1256,8 +1307,10 @@ def main():
     ps = dict(analysis)
     ps["tsumazuki"] = [dict(t, home=(t.get("home") or "") + (f"（理由：{t['home_why']}）" if t.get("home_why") else ""))
                        for t in analysis.get("tsumazuki") or []]
-    parent_study.write(sys.argv[3] + ".parent_study.json", parent_study.from_zukei(
-        data, ps, os.path.basename(sys.argv[3]).removesuffix(".pdf")))
+    doc_ = parent_study.from_zukei(data, ps, os.path.basename(sys.argv[3]).removesuffix(".pdf"))
+    # 土台の問題もリストに入れる（「教えた」を押すと、翌日の「きょうやること」の算数-復習に同じ種類の問題が出る）。
+    doc_["items"] += foundation_items(data, analysis, items)
+    parent_study.write(sys.argv[3] + ".parent_study.json", doc_)
 
 
 if __name__ == "__main__":
