@@ -29,8 +29,14 @@ analysis.json の形：
   ],
   "weak": [{"title": "見た目で答える", "text": "…"}],
   "next": [{"title": "1. 箱の形（10級）", "why": "なぜこの課題を出すのか", "know": "教えること", "how": "教え方", "sign": "できたかの目安"}],
-  "sonotsugi": ["その次1", "その次2"]
+  "sonotsugi": ["その次1", "その次2"],
+  "follow": [{"family": "geometry.grid_turn", "text": "先週のつまずきのうち、今週のつまずきに入らなかったもののその後"}]
 }
+"verdict": {"label": "効果はまだ見えない", "text": "今週の取り組みに意味があったかの、きびしめの判定（1〜2文）"} も書ける
+（label を書かなければ、下の week_review() の観点ごとの判定から自動で決める）。
+tsumazuki には "last_week"（先週とくらべてどうか・先週の対策を踏まえた見直し）と
+"stage"（"first"＝はじめて / "next"＝減ったので次の段階 / "alt"＝増えた・変わらないのでやり方を変える）も書ける。
+書かないときは、先週と今週の誤答の数（report.json の skills）と先週のレポート（last_report）から自動で文を作る。
 prereq を書かないときは、下の PREREQ（前提の対応表）から自動で表を作る。
 前提の状態だけを先に見たいとき：
     python3 tools/zukei_weekly_report.py --prereq report.json
@@ -82,6 +88,7 @@ G, O, BL = "#247968", "#c2571a", "#4a7fc1"
 FS = 20  # 図の中の文字（PDFで約13pt相当）
 
 LEVEL_NAMES = OrderedDict([("beginner", "初級"), ("foundation", "基礎級"), ("pre_intermediate", "準中級"),
+                           ("preintermediate", "準中級"),  # アプリの記録ではこのつづり
                            ("intermediate", "中級"), ("advanced", "上級"), ("expert", "特級"), ("master", "名人")])
 
 # 数検（算数検定）の各級の「検定の内容」のうち図形の項目に、図形アプリの問題の種類を当てはめたもの。
@@ -96,7 +103,9 @@ SUKEN = [
 ]
 GOOD, WEAK, MIN_N = 0.85, 0.70, 5  # 直近15回の正答率：85%以上＝できている、70%未満＝弱い、その間＝もう少し
 
-ANALYSIS_KEYS = ("hitokoto", "tsumazuki", "weak", "next", "sonotsugi")
+ANALYSIS_KEYS = ("hitokoto", "tsumazuki", "weak", "next", "sonotsugi", "follow", "verdict")
+STAGE_HEAD = {"first": "おうちでできること", "next": "おうちでできること（次の段階）", "alt": "おうちでできること（やり方を変えます）"}
+TREND_NOTE = {"up": "先週より増加", "down": "先週より減少", "flat": "先週とほぼ同じ"}
 
 # 前提（もとになる内容）の対応表。左の種類を解くのに必要な種類と、なぜ必要かを、近いものから順に並べる。
 # つまずきの原因が理解不足のとき、ここを遡って「どこまではできていて、どこからできていないか」を確かめる。
@@ -663,14 +672,108 @@ def prereq_table(chain):
     return grid(rows, [50 * mm, 68 * mm, 58 * mm], extra=style)
 
 
+def trend_of(fam, data):
+    """先週→今週の誤答（最初の答え）。返り値：tr＝up / down / flat / new（先週は出題なし）/ none（今週は出題なし）/ few（数が少なく比べられない）。
+    増減は、解いた数にたいする誤答の割合で見る（解いた数が週でちがうため）。"""
+    s = next((x for x in data.get("skills") or [] if short(x["family"]) == short(fam)), None) or {}
+    pn, tn = s.get("prev_n") or 0, s.get("this_n") or 0
+    pe, te = pn - (s.get("prev_ok") or 0), tn - (s.get("this_ok") or 0)
+    num = f"先週 {pn}問中{pe}回 → 今週 {tn}問中{te}回"
+    if not pn and not tn:
+        tr, num = "none", "先週も今週も出題なし"
+    elif not pn:
+        tr, num = "new", f"先週は出題なし → 今週 {tn}問中{te}回"
+    elif not tn:
+        tr, num = "none", f"先週 {pn}問中{pe}回 → 今週は出題なし"
+    elif min(pn, tn) < 3:
+        tr = "few"
+    elif max(pe, te) < 2:
+        tr = "flat"
+    else:
+        p, t = pe / pn, te / tn
+        # 割合が25%以上、かつ15ポイント以上動いたときだけ「増えた・減った」とする（数が少ない週のゆれを除く）。
+        tr = "flat" if abs(t - p) < 0.15 else "down" if t <= p * 0.75 else "up" if (t >= p * 1.25 or p == 0) else "flat"
+    return {"tr": tr, "num": num, "prev_n": pn, "prev_err": pe, "this_n": tn, "this_err": te}
+
+
+def last_item(fam, data):
+    """先週のレポートで同じ種類をつまずきに取り上げていれば、その項目（gap・how・taught_on）。"""
+    for x in (data.get("last_report") or {}).get("items") or []:
+        if short(str(x.get("family") or "")) == short(fam):
+            return x
+    return None
+
+
+def history(fam, data):
+    """先週とくらべた文と、対策の段階（first / next / alt）。増えているときは、そのことを最初に書く。"""
+    tr = trend_of(fam, data)
+    last = last_item(fam, data)
+    num = tr["num"]
+    taught = f"みまもりに{md(last['taught_on'])}「教えた」の記録があります" if last and last.get("taught_on") else ""
+    if last:
+        if tr["tr"] == "down":
+            return "next", (f"先週のレポートでも取り上げたつまずきです。まちがいは「{num}」に減っており、"
+                            "おうちでの取り組みの効果が出ている可能性があります" + (f"（{taught}）" if taught else "")
+                            + "。今週は次の段階に進みます。"), tr
+        if tr["tr"] == "up":
+            tail = (f"{taught}が、先週のやり方だけでは足りない可能性があるので、やり方を変えます。" if taught else
+                    "みまもりに「教えた」の記録がまだありません。先週の内容に取り組めたかを確かめたうえで、やり方を見直します。")
+            return "alt", f"先週より増えています（{num}）。先週のレポートでも取り上げたつまずきです。{tail}", tr
+        if tr["tr"] == "flat":
+            return "alt", (f"先週のレポートでも取り上げ、ほぼ変わっていません（{num}）。" + (f"{taught}。" if taught else "")
+                           + "やり方を変えてみます。"), tr
+        return "first", f"先週のレポートでも取り上げました（{num}）。数が少なく、増減はまだ比べられません。", tr
+    text = {"up": f"先週より増えています（{num}）。", "down": f"先週より減っています（{num}）。",
+            "flat": f"先週とほぼ同じです（{num}）。", "new": f"今週はじめて出た内容です（{num}）。",
+            "few": f"{num}。数が少なく、増減はまだ比べられません。", "none": ""}[tr["tr"]]
+    return "first", text, tr
+
+
+def follow_rows(data, analysis, items):
+    """先週のレポートのつまずきのうち、今週のつまずきに入らなかったもののその後。"""
+    shown = {short(i["family"]) for i in items}
+    given = {short(str(f.get("family") or "")): f.get("text") for f in analysis.get("follow") or []}
+    rows = []
+    for x in (data.get("last_report") or {}).get("items") or []:
+        fam = short(str(x.get("family") or ""))
+        if not fam or fam in shown:
+            continue
+        tr = trend_of(fam, data)
+        taught = f"（みまもりに{md(x['taught_on'])}「教えた」の記録あり）" if x.get("taught_on") else ""
+        auto = {"down": f"まちがいは「{tr['num']}」に減りました。おうちでの取り組みの効果が出ている可能性があります{taught}。",
+                "up": f"増えています（{tr['num']}）。先週の取り組みを続けてください{taught}。",
+                "flat": f"ほぼ変わっていません（{tr['num']}）。先週の取り組みを続けてください{taught}。",
+                "none": f"{tr['num']}。変化はまだ確かめられていません{taught}。",
+                "few": f"{tr['num']}。数が少なく、増減はまだ比べられません{taught}。",
+                "new": f"{tr['num']}{taught}。"}[tr["tr"]]
+        rows.append((x.get("gap") or state_of(fam, data)["label"], given.get(fam) or auto))
+    return rows
+
+
 def print_prereq(data):
     """--prereq：今週2回以上間違えた種類ごとに、前提を遡った状態を表示する（analysis.json を書く前の確認用）。"""
     by = Counter(e["family"] for e in data.get("errors") or [])
+    last = data.get("last_report")
+    if last is None:
+        print("【先週のレポート】last_report がありません（データ取得のSQLを確認）\n")
+    else:
+        print(f"【先週のレポート（{last.get('report_key')}）で取り上げたつまずき】" + ("" if last.get("items") else "なし"))
+        for x in last.get("items") or []:
+            tr = trend_of(str(x.get("family")), data)
+            print(f"  - {x.get('gap')}（{x.get('family')}）：{tr['num']}［{TREND_NOTE.get(tr['tr'], tr['tr'])}］"
+                  f"／教えた記録：{x.get('taught_on') or 'なし'}／先週の教え方：{x.get('how')}")
+        if last.get("home_log"):
+            print("  家庭での取り組みの記録（前週水曜〜今週火曜）：" + "、".join(
+                f"{h.get('gap')}（{'教えた ' + h['taught_on'] if h.get('taught_on') else '解けた ' + str(h.get('solved_on'))}）"
+                for h in last["home_log"]))
+        print()
     labels = {e["family"]: e.get("label") for e in data.get("errors") or []}
     for fam, n in by.most_common():
         if n < 2:
             continue
         own = state_of(fam, data)
+        stage, htext, _ = history(fam, data)
+        print(f"   先週とくらべて：{htext or '（比べる記録なし）'}［対策の段階：{stage}］")
         print(f"■ {labels.get(fam) or short(fam)}（{fam}）今週の誤答{n}回／{own['text']}")
         chain = prereq_chain(fam, data)
         if not chain:
@@ -681,6 +784,100 @@ def print_prereq(data):
         if bn:
             print("   → いちばん手前のつまずき：" + "、".join(f"{b['label']}（{JUDGE[b['judge']]}）" for b in bn))
         print()
+
+
+MARK = {2: "○", 1: "△", 0: "×"}
+# 観点の平均点（○＝2・△＝1・×＝0）から全体の判定を決める。きびしめ：ほとんどが○でないと「効果が出ている」にしない。
+VERDICTS = [(1.6, "効果が出ている"), (1.2, "一部は効果が出ている"), (0.6, "効果はまだ見えない"), (0.0, "見直しが必要")]
+
+
+def week_review(data):
+    """今週の取り組みに意味があったかを、数字だけで観点ごとに判定する（きびしめ）。
+    返り値：([(観点, 今週の事実, 2/1/0)], 全体の判定)。2＝○、1＝△、0＝×。"""
+    summ = data.get("summary") or {}
+    this, prev = summ.get("this") or {}, summ.get("prev") or {}
+    grades = data.get("grade_labels") or {}
+    lv = [L for L in data.get("levels") or [] if L["diff"] in LEVEL_NAMES]
+    rows = []
+    # 1) 量
+    tn, pn, td, pd_ = this.get("answers") or 0, prev.get("answers") or 0, this.get("days") or 0, prev.get("days") or 0
+    if pn:
+        m = 2 if (td >= pd_ - 1 and tn >= pn * 0.8) else 0 if (tn < pn * 0.5 or td <= pd_ - 3) else 1
+        rows.append(("量", f"{td}日・{tn}問（先週 {pd_}日・{pn}問）", m))
+    # 2) レベル（解いた問題の級が上がったか）
+    names = list(OrderedDict.fromkeys(LEVEL_NAMES.values()))
+    rank = {d: names.index(n) for d, n in LEVEL_NAMES.items()}
+
+    def spread(key):
+        c = Counter()
+        for L in lv:
+            c[LEVEL_NAMES[L["diff"]]] += L.get(key) or 0
+        tot = sum(c.values())
+        avg = sum(names.index(n) * v for n, v in c.items()) / tot if tot else None
+        return avg, "・".join(f"{n}{c[n]}問" for n in names if c[n])
+    at, tt = spread("this_n")
+    ap, tp = spread("prev_n")
+    if at is not None and ap is not None:
+        m = 2 if at - ap >= 0.3 else 0 if at - ap <= -0.3 else 1
+        word = {2: "級が上がった", 1: "級は同じ", 0: "級が下がった"}[m]
+        rows.append(("レベル", f"{word}：{tt}（先週 {tp}）", m))
+    # 3) 正確さ（同じ級どうしで比べる。新しい級は、できている目安85%・弱い目安70%で見る）
+    same = [L for L in lv if (L.get("this_n") or 0) >= 10 and (L.get("prev_n") or 0) >= 10]
+    new = [L for L in lv if (L.get("this_n") or 0) >= 10 and (L.get("prev_n") or 0) < 10]
+    parts, marks = [], []
+    if same:
+        t = sum(L["this_ok"] for L in same) / sum(L["this_n"] for L in same)
+        p_ = sum(L["prev_ok"] for L in same) / sum(L["prev_n"] for L in same)
+        marks.append(2 if t - p_ >= 0.05 else 0 if t - p_ <= -0.05 else 1)
+        nm = "・".join(dict.fromkeys(LEVEL_NAMES[L["diff"]] for L in same))
+        parts.append(f"先週と同じ級（{nm}）は{round(t * 100)}%（先週{round(p_ * 100)}%）で"
+                     + {2: "上がった", 1: "横ばい", 0: "下がった"}[marks[-1]])
+    for L in sorted(new, key=lambda L: rank[L["diff"]]):
+        r = L["this_ok"] / L["this_n"]
+        marks.append(2 if r >= GOOD else 1 if r >= WEAK else 0)
+        parts.append(f"新しく解いた{LEVEL_NAMES[L['diff']]}は{round(r * 100)}%で、"
+                     + ("できている目安（85%）に届いた" if r >= GOOD else "できている目安（85%）に届いていない"))
+    if parts:
+        rows.append(("正確さ", "。".join(parts), min(marks)))
+    # 4) 定着（一度まちがえた問題を、別の日に解いた最初の答え。その場の解き直しは数えない）
+    by_q = OrderedDict()
+    for a in sorted(data.get("answers") or [], key=lambda a: a.get("at") or ""):
+        by_q.setdefault(a.get("question_id"), []).append(a)
+    n_re = ok_re = 0
+    for seq in by_q.values():
+        for i, a in enumerate(seq):
+            if not a.get("ok"):
+                later = [b for b in seq[i + 1:] if (b.get("at") or "")[:5] != (a.get("at") or "")[:5]]
+                if later:
+                    n_re += 1
+                    ok_re += 1 if later[0].get("ok") else 0
+                break
+    if n_re >= 3:
+        r = ok_re / n_re
+        rows.append(("定着", f"一度まちがえた問題を別の日にもう一度解いた{n_re}問のうち、最初の答えで正解は{ok_re}問", 2 if r >= 0.7 else 1 if r >= 0.5 else 0))
+    # 5) 弱点への取り組み（先週のレポートのつまずきと、数検の表で「弱い」項目を、今週解いたか）
+    skills = {short(x["family"]): x for x in data.get("skills") or []}
+    targets = OrderedDict()
+    for x in (data.get("last_report") or {}).get("items") or []:
+        targets[short(str(x.get("family") or ""))] = x.get("gap")
+    for _, fams in SUKEN:
+        for f in fams:
+            x = skills.get(f)
+            if x and (x.get("recent15_n") or 0) >= MIN_N and not x.get("this_n") and x["recent15_ok"] / x["recent15_n"] < WEAK:
+                targets.setdefault(f, x.get("label") or f)
+            elif x and (x.get("this_n") or 0) and (x.get("prev_n") or 0) >= MIN_N and x["prev_ok"] / x["prev_n"] < WEAK:
+                targets.setdefault(f, x.get("label") or f)
+    targets.pop("", None)
+    if targets:
+        done = [f for f in targets if (skills.get(f) or {}).get("this_n")]
+        q = sum(skills[f]["this_n"] for f in done)
+        m = 2 if len(done) == len(targets) else 1 if len(done) * 2 >= len(targets) else 0
+        rest = [targets[f] for f in targets if f not in done]
+        rows.append(("弱点への取り組み", f"先週のつまずき・弱い項目{len(targets)}個のうち、今週解いたのは{len(done)}個（{q}問）"
+                     + (f"。解いていない：{'、'.join(str(r) for r in rest[:4])}" if rest else ""), m))
+    score = sum(m for _, _, m in rows) / len(rows) if rows else None
+    label = next((lab for th, lab in VERDICTS if score is not None and score >= th), None)
+    return rows, label
 
 
 def pick_tsumazuki(data, analysis):
@@ -737,9 +934,26 @@ def build(data, analysis, out):
         hit = [f"今週は{this.get('days', 0)}日・{this.get('answers', 0)}問に取り組みました。"]
         if items:
             hit.append("つまずきは " + "・".join(f"「{esc(i['title'])}」" for i in items) + "。")
-    story.append(box([Paragraph("<b>ひとことで</b>", st("p", 12, 18, GREEN)), GAP(4)] +
+    review, v_label = week_review(data)
+    vd = analysis.get("verdict") or {}
+    v_label = vd.get("label") or v_label
+    head = []
+    if v_label:
+        head = [Paragraph(f"<b>今週の取り組みの判定：{esc(v_label)}</b>", BIG)]
+        if vd.get("text"):
+            head.append(Paragraph(esc(vd["text"]), BODY))
+        head.append(GAP(6))
+    story.append(box([Paragraph("<b>ひとことで</b>", st("p", 12, 18, GREEN)), GAP(4)] + head +
                      [Paragraph(esc(h).replace("「", "<b>「").replace("」", "」</b>"), BODY) for h in hit],
                      LIGHT, GREEN))
+    if review:
+        cmap = {2: GREEN, 1: colors.HexColor("#8a6d1a"), 0: ACCENT}
+        story += [GAP(8), grid([["観点", "今週の事実", "判定"]] + [[a, esc(b), MARK[m]] for a, b, m in review],
+                               [34 * mm, WIDTH - 50 * mm, 16 * mm],
+                               extra=[("TEXTCOLOR", (2, i), (2, i), cmap[m]) for i, (_, _, m) in enumerate(review, start=1)]
+                               + [("ALIGN", (2, 0), (2, -1), "CENTER")]),
+                  GAP(4), Paragraph("判定は数字だけで機械的に出しています（○＝よい、△＝どちらとも言えない、×＝よくない）。"
+                                    "正確さは同じ級どうしで比べ、定着はその場の解き直しを数えず別の日の最初の答えで見ます。", SMALL)]
     story += [GAP(18), Paragraph("今週の数字", H2)]
     tl = [(f"{this.get('days', 0)}日", f"学習した日<br/>（前週 {prev.get('days', 0)}日）")]
     if top:
@@ -767,8 +981,14 @@ def build(data, analysis, out):
     if items:
         story += [GAP(20), Paragraph("今週のつまずき", H2)]
         story.append(two_col([(f"{nums[i]} {it['title']}",
-                               (esc(it.get("summary") or "") + f"（今週{len(it['errors'])}回）"))
+                               (("<b>先週より増えています。</b>" if history(it["family"], data)[2]["tr"] == "up" else "")
+                                + esc(it.get("summary") or "") + "（" + "・".join(
+                                   x for x in (f"今週{len(it['errors'])}回", TREND_NOTE.get(history(it["family"], data)[2]["tr"])) if x) + "）"))
                               for i, it in enumerate(items)]))
+
+    fr = follow_rows(data, analysis, items)
+    if fr:
+        story += [GAP(18), KeepTogether([Paragraph("先週のつまずきのその後", H2), two_col([(a, esc(b)) for a, b in fr])])]
 
     # つまずきごとの節（ページで区切らず続けて流し、図と説明はまとまりごとに同じページに置く）
     for i, it in enumerate(items):
@@ -818,7 +1038,10 @@ def build(data, analysis, out):
             story += [KeepTogether(blk + [GAP(4), NOTE()]), GAP(10)]
             head = []
         story += head
-        story += [GAP(8), two_col([("原因の種類", esc(it.get("kind"))), ("何が起きているか", esc(it.get("what")))])]
+        stage, htext, _ = history(fam, data)
+        stage = it.get("stage") if it.get("stage") in STAGE_HEAD else stage
+        story += [GAP(8), two_col([("先週とくらべて", esc(it.get("last_week") or htext)),
+                                   ("原因の種類", esc(it.get("kind"))), ("何が起きているか", esc(it.get("what")))])]
         # 前提（もとになる内容）を遡って、アプリの記録で状態を確かめた表
         chain = prereq_chain(fam, data, it.get("prereq"))
         if chain:
@@ -833,7 +1056,7 @@ def build(data, analysis, out):
                 Paragraph("直近15回の正答率で判定。└ は、できていない内容のさらにもとになる内容。"
                           "「まだ解いていない」は、アプリに記録がなく確かめられていない内容。", SMALL)]),
                 GAP(6), two_col([("真の原因（いちばん手前のつまずき）", esc(bn))])]
-        story += [GAP(6), two_col([("おうちでできること", esc(it.get("home"))), ("なぜこの課題か", esc(it.get("home_why")))])]
+        story += [GAP(6), two_col([(STAGE_HEAD[stage], esc(it.get("home"))), ("なぜこの課題か", esc(it.get("home_why")))])]
 
     # 数検での位置
     rows, here = suken_table(data.get("skills") or [])
@@ -947,7 +1170,7 @@ def build_fit(data, analysis, out):
     return res, (best[1], best[2]), res[3]
 
 
-def slack_text(data, items, here, top):
+def slack_text(data, items, here, top, label=None):
     summ = data.get("summary") or {}
     this, prev = summ.get("this") or {}, summ.get("prev") or {}
     levels = {l["diff"]: l for l in data.get("levels") or []}
@@ -956,12 +1179,17 @@ def slack_text(data, items, here, top):
     if top:
         L = levels[top]
         lines.append(f"{level_name(top)}の正答率 {pct(L['this_ok'], L['this_n'])}（前週 {pct(L.get('prev_ok', 0), L.get('prev_n', 0))}）")
+    v_label = label or week_review(data)[1]
+    if v_label:
+        lines.append(f"今週の取り組みの判定：{v_label}")
     g_rows = [L for d, L in levels.items() if d in (data.get("grade_labels") or {}) and L.get("this_n")]
     if g_rows:
         n_, ok_ = sum(L["this_n"] for L in g_rows), sum(L.get("this_ok") or 0 for L in g_rows)
         lines.append(f"学年別チャレンジ {n_}問・正答率 {pct(ok_, n_)}")
     if items:
-        lines.append("つまずき：" + "、".join(f"{i['title']}（{len(i['errors'])}回）" for i in items))
+        lines.append("つまずき：" + "、".join(
+            f"{i['title']}（" + "・".join(x for x in (f"{len(i['errors'])}回", TREND_NOTE.get(history(i["family"], data)[2]["tr"])) if x) + "）"
+            for i in items))
     if here:
         lines.append(f"数検でいうと：図形は{here.split('（')[0]}の途中")
     lines.append("詳しくは添付のPDFをご覧ください（Dropboxにも保存済み）")
@@ -985,7 +1213,7 @@ def main():
     (items, here, top, _), sc, fills = build_fit(data, analysis, sys.argv[3])
     print("文字・図の倍率", sc, "ページの埋まり", [round(f, 2) for f in fills])
     with open(sys.argv[3] + ".slack.txt", "w", encoding="utf-8") as fh:
-        fh.write(slack_text(data, items, here, top))
+        fh.write(slack_text(data, items, here, top, (analysis.get("verdict") or {}).get("label")))
     print(sys.argv[3])
     # 親と学習しようリスト用（みまもりに取り込む）
     # 教え方の後ろに「なぜこの課題か」を添える（みまもりでも理由が読めるように）。
