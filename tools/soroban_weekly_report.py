@@ -212,6 +212,11 @@ def summarize(report):
     return out
 
 
+def red(text):
+    """判定の中の重要な箇所（結論と決め手の数字）を赤字にする。"""
+    return f'<font color="#c62828">{text}</font>'
+
+
 def unit_rank(unit):
     """単元名から（足し算か引き算か, 番号）を取り出す（例：「初級・足し算7｜…」→ ("足し算", 7)）。番号がなければ None。"""
     m = re.search(r"(足し算|引き算)([0-9]+)｜", unit or "")
@@ -302,18 +307,21 @@ def assess(sm):
         lines.append("正確さ：前週も今週も10問以上解いた単元がなく、比べられません")
     else:
         word = {"up": "はっきり下がりました", "down": "はっきり上がりました", "same": "差は偶然の範囲です"}[a]
-        lines.append(f"正確さ（前週と同じ単元だけで比較・{acc['n']}問）：誤答率 {acc['prev']:.0f}% → <b>{acc['this']:.0f}%</b>。{word}")
+        lines.append(f"正確さ（前週と同じ単元だけで比較・{acc['n']}問）：誤答率 "
+                     + red(f"{acc['prev']:.0f}% → {acc['this']:.0f}%。{word}"))
     if lv == "up":
         names = "・".join(u.split("｜")[0].replace("初級・", "") for u in level["new"][:2])
-        lines.append(f"内容のレベル：上がりました。新しい単元（{names}{' など' if len(level['new']) > 2 else ''}）が解答の{level['share']:.0f}%。"
-                     f"その誤答率は <b>{level['rate']:.0f}%</b>" + ("で、まだ身についていません" if unsettled else "です"))
+        lines.append(f"内容のレベル：{red('上がりました')}。新しい単元（{names}{' など' if len(level['new']) > 2 else ''}）が解答の{level['share']:.0f}%。"
+                     + (red(f"その誤答率は{level['rate']:.0f}%で、まだ身についていません") if unsettled
+                        else f"その誤答率は{level['rate']:.0f}%です"))
     else:
         word = "下がりました" if lv == "down" else "変わっていません"
-        lines.append(f"内容のレベル：{word}（新しい単元なし。補数を使う動きは1問あたり {lp:.1f}回 → {lt:.1f}回）")
+        lines.append(f"内容のレベル：{red(word)}（新しい単元なし。補数を使う動きは1問あたり {lp:.1f}回 → {lt:.1f}回）")
     tail = f"解答 {len(prev)}問 → {len(this)}問（学習 {days['prev']}日 → {days['this']}日）"
     if speed is not None:
         pc = abs(1 - speed) * 100
-        tail += f"。同じ単元の正解までの時間は{'ほぼ同じ' if pc < 10 else f'約{pc:.0f}%' + ('短く' if speed < 1 else '長く') + 'なりました'}"
+        tail += "。同じ単元の正解までの時間は" + ("ほぼ同じ" if pc < 10 else
+                                       red(f"約{pc:.0f}%{'短く' if speed < 1 else '長く'}なりました"))
     lines.append("量と速さ：" + tail)
     return {"verdict": verdict, "tone": tone, "lines": lines, "acc": acc, "level": level, "raw_clear": raw_clear}
 
@@ -587,7 +595,7 @@ def build_once(report, sm, out):
         col = {"good": GREEN, "mid": ACCENT, "bad": colors.HexColor("#b3261e")}[a["tone"]]
         big = ParagraphStyle("verdict", parent=S["big"], textColor=col, fontSize=S["big"].fontSize * 0.9)
         story += [KeepTogether([Paragraph("今週の取り組みの判定", S["h1"]),
-                  boxed([Paragraph(f"<b>{a['verdict']}</b>", big)] + [Paragraph("・" + x, S["body"]) for x in a["lines"]],
+                  boxed([Paragraph(re.sub(r"（(.+)）$", lambda m: red("（" + m.group(1) + "）"), a["verdict"]), big)] + [Paragraph("・" + x, S["body"]) for x in a["lines"]],
                         bg=colors.white, border=col)])]
 
     # いまのボトルネック
