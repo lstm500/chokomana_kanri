@@ -11,8 +11,8 @@ analysis.json は、report.json を読んだ人（または Claude）が書く�
 なくても、または一部が欠けていても PDF は作れる（欠けた部分は数字だけで自動の文にする）。
 
 構成：
-  1. 今週のまとめ（今週の数字・ひとことで〔今週の取り組みの判定〕・今週のつまずき）
-  2. つまずき1つにつき1ページ（問題文・図・選んだ答え・何が起きているか・おうちでできること）
+  1. 今週のまとめ（今週の数字・ひとことで〔今週の取り組みの判定〕・判定の表）
+  2. つまずきごとのカード（問題と答え・先週から・原因・土台の状態・真の原因・おうちで）、先週のつまずきのその後、弱点
   3. 算数の全体像：数検（算数検定）でいうと、いまどこ？（図形アプリの記録を数検の級の内容に当てはめた目安）
   4. 次に教えること
 
@@ -60,7 +60,7 @@ from reportlab.lib.units import mm  # noqa: E402
 from reportlab.pdfbase import pdfmetrics  # noqa: E402
 from reportlab.pdfbase.ttfonts import TTFont  # noqa: E402
 from reportlab.platypus import (  # noqa: E402
-    CondPageBreak, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    CondPageBreak, Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
 FONT_CANDIDATES = [
@@ -962,6 +962,60 @@ def group_by_question(errs):
     return sorted(g.values(), key=lambda v: -len(v))
 
 
+def tsumazuki_card(title, it, data, workdir, img_stem):
+    """つまずき1つを、1枚の枠（問題と答え・先週から・原因・土台の状態・真の原因・おうちで）にまとめる。"""
+    fam = it["family"]
+    groups = group_by_question(it["errors"])
+    g = groups[0]
+    q = g[0]
+    stage, htext, tr = history(fam, data)
+    stage = it.get("stage") if it.get("stage") in STAGE_HEAD else stage
+    # 問題と答え（形を選ぶ問題・回した図だけ、小さい図をつける）
+    qa = [Paragraph(esc(q.get("prompt")) + f"<br/><font color='#c2571a'>{chosen_line(g, fam)}</font>", CELL)]
+    w = (WIDTH - 30 * mm) * 0.72
+    if short(fam) == "grid_turn" and turn_info(q):
+        img = os.path.join(workdir, f"{img_stem}_0.png")
+        card_turn(img, g)
+        qa.append(Image(img, width=w, height=w * 0.37))
+    elif short(fam) in ("solid_print", "rectangle_test", "equal_sides", "block_view", "tile_compare"):
+        solid = (q.get("params") or {}).get("object") if short(fam) == "solid_print" else None
+        img = os.path.join(workdir, f"{img_stem}_0.png")
+        card_choices(img, g, solid)
+        qa.append(Image(img, width=w, height=w * 0.36))
+    rows = [("問題と答え", qa), ("先週から", Paragraph(esc(it.get("last_week") or htext), CELL))]
+    cause = "　".join(x for x in (f"<b>{esc(it['kind'])}</b>" if it.get("kind") else "", esc(it.get("what"))) if x)
+    if cause:
+        rows.append(("原因", Paragraph(cause, CELL)))
+    chain = prereq_chain(fam, data, it.get("prereq"))
+    if chain:
+        col = {"mid": "#8a6d1a", "weak": "#c2571a"}
+        bad = [f"<font color='{col.get(s_['judge'], '#6b7a75')}'>{esc(s_['label'])}＝{esc(short_state(s_))}</font>"
+               for _, s_, _ in chain if s_["judge"] != "good"]
+        good = [f"{esc(s_['label'])}（{s_['n15']}回中{s_['ok15']}回）" for _, s_, _ in chain if s_["judge"] == "good"]
+        txt = ("<b>できていない・未確認：</b>" + "、".join(bad) if bad else "") + ("<br/>" if bad and good else "") \
+            + (f"<font color='#247968'><b>できている：</b>{'、'.join(good)}</font>" if good else "")
+        rows.append(("土台の状態", Paragraph(txt, CELL)))
+        bn = it.get("bottleneck")
+        if not bn:
+            b = bottlenecks(chain)
+            bn = ("、".join(f"{x['label']}（{JUDGE[x['judge']]}）" for x in b) if b
+                  else "土台はどれもできています。この内容そのものの練習が必要です。")
+        rows.append(("真の原因", Paragraph(em(bn), CELL)))
+    if it.get("home"):
+        home = esc(it.get("home")) + (f"<br/><font color='#6b7a75'>理由：{esc(it['home_why'])}</font>" if it.get("home_why") else "")
+        rows.append((STAGE_HEAD[stage].replace("おうちでできること", "おうちで").replace("（", "<br/>（"), Paragraph(home, CELL)))
+    note = "・".join(x for x in (f"今週{len(it['errors'])}回", TREND_NOTE.get(tr["tr"])) if x)
+    data_ = [[Paragraph(f"<b>{esc(title)}</b>　<font size='{10 * SC:.1f}'>{note}</font>", st("ch", 12.5, 18, colors.white)), ""]]
+    data_ += [[Paragraph(f"<b>{a}</b>", st("cl", 11, 16, GREEN)), b] for a, b in rows]
+    t = Table(data_, colWidths=[26 * mm, WIDTH - 26 * mm])
+    t.setStyle(TableStyle([("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 0), (-1, 0), GREEN),
+                           ("BOX", (0, 0), (-1, -1), 1, GREEN), ("LINEBELOW", (0, 1), (-1, -2), 0.4, LINE),
+                           ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                           ("TOPPADDING", (0, 0), (-1, -1), 5 * SC), ("BOTTOMPADDING", (0, 0), (-1, -1), 5 * SC)]))
+    return KeepTogether([t])
+
+
 # ------------------------------------------------------------------ PDF
 def build(data, analysis, out):
     workdir = os.path.dirname(os.path.abspath(out))
@@ -1038,87 +1092,44 @@ def build(data, analysis, out):
                         pct(L.get("prev_ok") or 0, L.get("prev_n") or 0)])
         story += [GAP(18), KeepTogether([Paragraph("学年別チャレンジ", H2), GAP(4),
                                          grid(tbl, [80 * mm, 28 * mm, 34 * mm, 34 * mm])])]
+    # つまずきごとのカード（1つを1枚の枠にまとめ、ページをまたがない）。そのあとに、先週のつまずきのその後・弱点。
     if items:
-        story += [GAP(20), Paragraph("今週のつまずき", H2)]
-        story.append(two_col([(f"{nums[i]} {it['title']}",
-                               (("<b>先週より増えています。</b>" if history(it["family"], data)[2]["tr"] == "up" else "")
-                                + esc(it.get("summary") or "") + "（" + "・".join(
-                                   x for x in (f"今週{len(it['errors'])}回", TREND_NOTE.get(history(it["family"], data)[2]["tr"])) if x) + "）"))
-                              for i, it in enumerate(items)]))
-
+        story += [PageBreak(), Paragraph("つまずきごとの原因と対策", H2), GAP(2)]
+        for i, it in enumerate(items):
+            story += [tsumazuki_card(f"{nums[i]} {it['title']}", it, data, workdir, f"{stem}_card{i}"), GAP(10)]
     fr = follow_rows(data, analysis, items)
     if fr:
-        story += [GAP(18), KeepTogether([Paragraph("先週のつまずきのその後", H2), two_col([(a, esc(b)) for a, b in fr])])]
+        story += [GAP(6), KeepTogether([Paragraph("先週のつまずきのその後", H2), two_col([(a, esc(b)) for a, b in fr], 44)])]
+    weak_txt = analysis.get("weak") or []
+    if weak_txt:
+        story += [GAP(10), KeepTogether([Paragraph("いまの弱点を一言でいうと", H2),
+                                         two_col([(w.get("title"), esc(w.get("text"))) for w in weak_txt], 44)])]
 
-    # つまずきごとの節（ページで区切らず続けて流し、図と説明はまとまりごとに同じページに置く）
-    for i, it in enumerate(items):
-        fam = it["family"]
-        groups = group_by_question(it["errors"])
-        story += SECTION()
-        head = [Paragraph(f"{nums[i]} {esc(it['title'])}", H2)]
-        same_prompt = len({g[0].get("prompt") for g in groups[:2]}) == 1
-        if short(fam) == "grid_turn":
-            shown = [g for g in groups if turn_info(g[0])][:2]
-            if shown:
-                head += [box([Paragraph(f"<b>問題</b>　{esc(shown[0][0].get('prompt'))}", BODY)], QBG, LINE), GAP(8)]
-                for j, g in enumerate(shown):
-                    img = os.path.join(workdir, f"{stem}_card{i}_{j}.png")
-                    card_turn(img, g)
-                    blk = []
-                    if len(shown) > 1:
-                        blk.append(Paragraph(f"<b>{j + 1}問目</b>" + ("" if same_prompt else f"　{esc(g[0].get('prompt'))}"), BODY))
-                    blk += [IMG(img, 0.37), Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY)]
-                    blk += [GAP(4), NOTE()] if j == len(shown) - 1 else [GAP(10)]
-                    story.append(KeepTogether(head + blk) if j == 0 else KeepTogether(blk))
-                head = []
-        elif fam.startswith("geometry.grade."):
-            # 学年別チャレンジ：図は出さず、問題文と答え（書いた答え・選んだ答え）を並べる。
-            g = groups[0]
-            q = g[0]
-            blk = head + [box([Paragraph(f"<b>問題</b>　{esc(q.get('prompt'))}", BODY)], QBG, LINE), GAP(6),
-                          Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY)]
-            for g2 in groups[1:2]:
-                blk += [GAP(4), Paragraph(f"ほかの問題：{esc(g2[0].get('prompt'))}<br/>"
-                                          f"<font color='#c2571a'>{chosen_line(g2, fam)}</font>", BODY)]
-            story += [KeepTogether(blk), GAP(10)]
+    # 次に教えること
+    nexts = analysis.get("next") or []
+    if nexts:
+        story.append(GAP(10))
+        head = [Paragraph("次に教えること（上から順に）", H2), GAP(4)]
+        for n_ in nexts[:3]:
+            rws = [[Paragraph(f"<b>{esc(n_.get('title'))}</b>", st("n", 12, 18, colors.white)), ""]]
+            todo = "　".join(x for x in (n_.get("know"), n_.get("how")) if x)
+            for k, v in [("なぜ", n_.get("why")), ("やること", todo), ("目安", n_.get("sign"))]:
+                if v:
+                    rws.append([Paragraph(f"<b>{k}</b>", LBL), Paragraph(esc(v), BODY)])
+            t = Table(rws, colWidths=[24 * mm, WIDTH - 24 * mm])
+            t.setStyle(TableStyle([("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 0), (-1, 0), GREEN),
+                                   ("BOX", (0, 0), (-1, -1), 1, GREEN), ("LINEBELOW", (0, 1), (-1, -2), 0.4, LINE),
+                                   ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                   ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                                   ("TOPPADDING", (0, 0), (-1, -1), 5 * SC), ("BOTTOMPADDING", (0, 0), (-1, -1), 5 * SC)]))
+            story += [KeepTogether(head + [t]), GAP(6)]
             head = []
-        else:
-            g = groups[0]
-            q = g[0]
-            solid = (q.get("params") or {}).get("object") if short(fam) == "solid_print" else None
-            img = os.path.join(workdir, f"{stem}_card{i}_0.png")
-            card_choices(img, g, solid)
-            tall = solid or short(fam) in ("rectangle_test", "equal_sides", "block_view", "tile_compare")
-            blk = head + [box([Paragraph(f"<b>問題</b>　{esc(q.get('prompt'))}", BODY)], QBG, LINE), GAP(8),
-                          IMG(img, 0.36 if tall else 0.28), GAP(6),
-                          Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY)]
-            for g2 in groups[1:2]:
-                blk += [GAP(4), Paragraph(f"ほかの問題：{esc(g2[0].get('prompt'))}<br/>"
-                                          f"<font color='#c2571a'>{chosen_line(g2, fam)}</font>", BODY)]
-            story += [KeepTogether(blk + [GAP(4), NOTE()]), GAP(10)]
-            head = []
-        story += head
-        stage, htext, _ = history(fam, data)
-        stage = it.get("stage") if it.get("stage") in STAGE_HEAD else stage
-        cause = "　".join(x for x in (f"<b>{esc(it['kind'])}</b>" if it.get("kind") else "", esc(it.get("what"))) if x)
-        story += [GAP(6), two_col([("先週とくらべて", esc(it.get("last_week") or htext)), ("原因", cause)], 34)]
-        # 前提（もとになる内容）を遡って、アプリの記録で状態を確かめた表
-        chain = prereq_chain(fam, data, it.get("prereq"))
-        if chain:
-            bn = it.get("bottleneck")
-            if not bn:
-                b = bottlenecks(chain)
-                bn = ("、".join(f"{x['label']}（{JUDGE[x['judge']]}）" for x in b) if b
-                      else "前提はどれもできています。この内容そのものの練習が必要です。")
-            story += [GAP(6), KeepTogether([
-                Paragraph("もとになる内容は身についているか（直近15回）", st("ph", 12, 20, GREEN)), GAP(3)] + prereq_table(chain)),
-                GAP(4), two_col([("真の原因", em(bn))], 34)]
-        home = esc(it.get("home")) + (f"<br/><font color='#6b7a75'>理由：{esc(it['home_why'])}</font>" if it.get("home_why") else "")
-        story += [GAP(4), two_col([(STAGE_HEAD[stage].replace("おうちでできること", "おうちで"), home)], 34)]
-
+        if analysis.get("sonotsugi"):
+            story.append(Paragraph("<font color='#247968'><b>その次：</b></font>"
+                                   + "　".join(esc(s) for s in analysis["sonotsugi"][:2]), CELL))
     # 数検での位置
     rows, here = suken_table(data.get("skills") or [])
-    story += SECTION()
+    story.append(GAP(14))
     blk = [Paragraph("算数の全体像：数検（算数検定）でいうと、いまどこ？", H2), GAP(4)]
     if here:
         weak_here = next(r[3] for r in rows if r[0] == here)
@@ -1141,39 +1152,10 @@ def build(data, analysis, out):
     style += [("TEXTCOLOR", (1, 1), (1, -1), GREEN), ("TEXTCOLOR", (2, 1), (2, -1), colors.HexColor("#8a6d1a")),
               ("TEXTCOLOR", (3, 1), (3, -1), ACCENT)]
     blk += [grid(tbl, [32 * mm, 66 * mm, 38 * mm, 40 * mm], extra=style), GAP(6), Paragraph(
-        "上ほど上の級。数検の各級の内容（日本数学検定協会）のうち図形の項目に、図形アプリの記録を当てはめた目安。"
-        f"直近15回の正答率が{int(GOOD * 100)}%以上＝できている、{int(WEAK * 100)}%未満＝弱い（{MIN_N}回未満は表に出さない）。"
-        "8級の角の大きさ・面積・展開図は、図形アプリの準中級・中級で扱う。計算・時計・単位・グラフ・文章題は図形アプリでは測っていない。",
+        f"数検の各級の図形の項目に、アプリの記録を当てはめた目安（直近15回の正答率{int(GOOD * 100)}%以上＝できている、{int(WEAK * 100)}%未満＝弱い）。",
         SMALL)]
     story.append(KeepTogether(blk))
-    weak_txt = analysis.get("weak") or []
-    if weak_txt:
-        story += [GAP(18), KeepTogether([Paragraph("いまの弱点を一言でいうと", H2),
-                                         two_col([(w.get("title"), esc(w.get("text"))) for w in weak_txt])])]
-
-    # 次に教えること
-    nexts = analysis.get("next") or []
-    if nexts:
-        story += SECTION()
-        head = [Paragraph("次に教えること（上から順に）", H2), GAP(4)]
-        for n_ in nexts[:3]:
-            rws = [[Paragraph(f"<b>{esc(n_.get('title'))}</b>", st("n", 12, 18, colors.white)), ""]]
-            todo = "　".join(x for x in (n_.get("know"), n_.get("how")) if x)
-            for k, v in [("なぜ", n_.get("why")), ("やること", todo), ("目安", n_.get("sign"))]:
-                if v:
-                    rws.append([Paragraph(f"<b>{k}</b>", LBL), Paragraph(esc(v), BODY)])
-            t = Table(rws, colWidths=[24 * mm, WIDTH - 24 * mm])
-            t.setStyle(TableStyle([("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 0), (-1, 0), GREEN),
-                                   ("BOX", (0, 0), (-1, -1), 1, GREEN), ("LINEBELOW", (0, 1), (-1, -2), 0.4, LINE),
-                                   ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                                   ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-                                   ("TOPPADDING", (0, 0), (-1, -1), 5 * SC), ("BOTTOMPADDING", (0, 0), (-1, -1), 5 * SC)]))
-            story += [KeepTogether(head + [t]), GAP(10)]
-            head = []
-        if analysis.get("sonotsugi"):
-            story.append(KeepTogether([Paragraph("その次", H2)] +
-                                      [Paragraph("・" + esc(s), BODY) for s in analysis["sonotsugi"][:3]]))
-    story += [GAP(14), Paragraph(
+    story += [GAP(8), Paragraph(
         "注記：正答率は各問題の最初の答えで計算。つまずきの理由は、問題と選んだ答えからの推定で断定ではありません。"
         "数検の位置は図形アプリの記録からの目安で、検定の合否を予想するものではありません。", SMALL)]
 
@@ -1204,28 +1186,21 @@ class FillDoc(SimpleDocTemplate):
 
 
 def build_fit(data, analysis, out):
-    """文字と余白の倍率を変えて何回か作り、ほとんど空いたページが出ない倍率を選ぶ。
-    基準：最後のページ以外は75%以上、最後のページは30%以上埋まる。満たす組み合わせのうち、文字がいちばん大きく、
-    次に図がいちばん大きいものを選ぶ（文字は0.9倍まで、図は0.76倍まで）。
-    満たす倍率がなければ、空いたページが最も少ないもの。"""
+    """文字と余白の倍率を変えて何回か作り、ページ数がいちばん少なくなる倍率を選ぶ（同じなら文字が大きいほう）。
+    ページは「1：今週のまとめ」「2〜：つまずきごとのカード」「最後：全体像と次に教えること」で区切ってあるので、
+    まとめや最後のページがはみ出して1ページ増える倍率は選ばれない。"""
     global IMK
+    IMK = 1.0
     best = None
-    for sc in (1.1, 1.05, 1.0, 0.95, 0.9):
-        for k in (1.0, 0.88, 0.76):
-            set_scale(sc)
-            IMK = k
-            res = build(data, analysis, out)
-            fills = res[3]
-            bad = sum(1 for f in fills[:-1] if f < 0.75) + (1 if fills and fills[-1] < 0.30 else 0)
-            key = (bad, len(fills), -sc, -k)
-            if best is None or key < best[0]:
-                best = (key, sc, k)
-            if bad == 0:
-                return res, (sc, k), fills
+    for sc in (1.05, 1.0, 0.95, 0.9, 0.85):
+        set_scale(sc)
+        fills = build(data, analysis, out)[3]
+        key = (len(fills), 1 if fills and fills[-1] < 0.12 else 0, -sc)
+        if best is None or key < best[0]:
+            best = (key, sc)
     set_scale(best[1])
-    IMK = best[2]
     res = build(data, analysis, out)
-    return res, (best[1], best[2]), res[3]
+    return res, (best[1], 1.0), res[3]
 
 
 def slack_text(data, items, here, top, label=None):
