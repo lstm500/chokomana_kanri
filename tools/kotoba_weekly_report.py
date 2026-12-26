@@ -330,6 +330,7 @@ FACTOR_NEXT = {
                      "アプリの分類（中級）はいったん止め、カードや身の回りの言葉で「うごき・ようす・名前」の仲間分けを先にする。言い分けられるようになってから再開する"),
     "meaning_missing": ("意味の問題を続け、正解できた言葉から場面・穴埋めに戻す", "場面・穴埋めはいったん止め、意味の問題だけにしぼる"),
 }
+CHANGE_BIG = 15  # 誤答の割合の差がこのポイント以上なら「大きく」改善・悪化（◎・×）
 CHANGE_POINTS, CHANGE_MIN_ANSWERS = 5, 5  # 割合の差がこのポイント未満なら「ほぼ同じ」。その週の解答がこれ未満なら比べない
 
 
@@ -375,6 +376,7 @@ def compare(u, d, prev_report):
         r_now, r_prev = now_row["r5_ok"] / now_row["r5_n"] * 100, old_row["r5_ok"] / old_row["r5_n"] * 100
         figure = f"先週の原因だった「{name}」の直近5回の正答率：{r_prev:.0f}%→{r_now:.0f}%"
         status = "down" if r_now - r_prev >= 20 else "up" if r_prev - r_now >= 20 else "flat"
+        big_change = abs(r_now - r_prev) >= 40  # 直近5回で2問分以上の差
         worse = "先週より悪くなっています"
     else:
         if a_now < CHANGE_MIN_ANSWERS or a_prev < CHANGE_MIN_ANSWERS:
@@ -384,6 +386,7 @@ def compare(u, d, prev_report):
         r_now, r_prev = e_now / a_now * 100, e_prev / a_prev * 100
         figure = f"「{KINDS[kind]}」の誤答：先週{a_prev}問中{e_prev}問→今週{a_now}問中{e_now}問"
         status = "up" if r_now - r_prev >= CHANGE_POINTS else "down" if r_prev - r_now >= CHANGE_POINTS else "flat"
+        big_change = abs(r_now - r_prev) >= CHANGE_BIG
         worse = "先週より誤答が増えています"
     if status == "up":
         text = f"<b>{red(worse)}</b>（{figure}）。やり方を変えます。"
@@ -391,7 +394,9 @@ def compare(u, d, prev_report):
         text = f"先週より良くなりました（{figure}）。ご家庭での取り組みが効いている可能性があります。"
     else:
         text = f"先週とほぼ同じです（{figure}）。"
-    out = {**base, "status": status, "text": text}
+    # 一覧に出す評価：◎＝大きく改善、○＝改善、△＝悪化、×＝大きく悪化
+    mark = {"down": "◎" if big_change else "○", "up": "×" if big_change else "△", "flat": "－"}[status]
+    out = {**base, "status": status, "text": text, "mark": mark}
     if same and kind in KIND_NEXT:
         go_on, change = FACTOR_NEXT.get(d.get("root_factor"), KIND_NEXT[kind])
         if status == "down":
@@ -852,7 +857,8 @@ def slack_text(report, prev_report=None):
     ups = [UNIT_NAMES.get(u["unit"], u["unit"]) for u, t in trends if t and t["status"] == "up"]
     downs = [UNIT_NAMES.get(u["unit"], u["unit"]) for u, t in trends if t and t["status"] == "down"]
     if ups or downs:
-        lines.append("先週から：" + "／".join(x for x in ("誤答が増えた＝" + "・".join(ups) if ups else "", "誤答が減った＝" + "・".join(downs) if downs else "") if x))
+        lines.append("先週から：" + "／".join(f"{UNIT_NAMES.get(u['unit'], u['unit'])} {t['mark']}" for u, t in trends if t and t.get("mark") in ("◎", "○", "△", "×"))
+                     + "（◎○＝改善、△×＝悪化）")
     return "\n".join(lines)
 
 
@@ -1004,7 +1010,7 @@ def build(report, out, prev_report=None):
     render()
 
 
-TREND_MARK = {"up": "↑ 悪化", "down": "↓ 改善", "flat": "→ 同じ", "unknown": "－"}
+TREND_WORD = {"◎": "◎ 大きく改善", "○": "○ 改善", "△": "△ 悪化", "×": "× 大きく悪化", "－": "－ 同じ"}
 
 
 def compact_story(report, out, prev_report, temp):
@@ -1026,8 +1032,8 @@ def compact_story(report, out, prev_report, temp):
         top = bottleneck(u)
         rows.append([UNIT_NAMES.get(u["unit"], u["unit"]), f"{u.get('answers_7d', 0)}問", f"{u['answers']}問・{pct(u['correct'], u['answers'])}",
                      cause_title(d) if d and d["kind"] != "hold" else factor_info(u["unit"], top["factor"])["name"] if top else "判断保留",
-                     TREND_MARK[t["status"]] if t else "－"])
-    story += [Paragraph("単元ごとの真の原因", S["h1"]), table(rows, [24 * mm, 14 * mm, 28 * mm, 86 * mm, 18 * mm])]
+                     TREND_WORD[t["mark"]] if t and t.get("mark") else ""])
+    story += [Paragraph("単元ごとの真の原因", S["h1"]), table(rows, [24 * mm, 14 * mm, 28 * mm, 78 * mm, 26 * mm])]
     others = report.get("other_units") or []
     if others:
         story.append(Paragraph("誤答が少なく判定していない単元（直近4週）：" + "／".join(
@@ -1042,7 +1048,7 @@ def compact_story(report, out, prev_report, temp):
         name = UNIT_NAMES.get(u["unit"], u["unit"])
         inner = [Paragraph(f"<b>{cause_title(d)}</b>", S["big2"])]
         if t:
-            inner.append(Paragraph("<b>先週から：</b>" + t["text"], S["text"]))
+            inner.append(Paragraph("<b>先週から：</b>" + (t["mark"] + " " if t.get("mark") and t["mark"] != "－" else "") + t["text"], S["text"]))
         inner.append(Paragraph(d["cause"] + (f"次に多いのは「{KINDS[d['second'][1]]}」（{d['second'][0]}問）です。" if d["second"] else ""), S["text"]))
         if d["rows"]:
             inner.append(Paragraph("<b>前提の状態：</b>" + "／".join(
