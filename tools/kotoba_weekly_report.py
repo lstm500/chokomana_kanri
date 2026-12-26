@@ -333,6 +333,11 @@ FACTOR_NEXT = {
 CHANGE_POINTS, CHANGE_MIN_ANSWERS = 5, 5  # 割合の差がこのポイント未満なら「ほぼ同じ」。その週の解答がこれ未満なら比べない
 
 
+def red(text):
+    """判定の中の重要な箇所（結論と決め手の数字）を赤字にする。"""
+    return f'<font color="#c62828">{text}</font>'
+
+
 def week_kinds(u):
     """その週（直近7日）の誤答を、原因の種類ごとに数える。"""
     out = {}
@@ -366,34 +371,26 @@ def compare(u, d, prev_report):
         old_row = next((r for r in prev_report.get("skills", []) if (r["unit"], r["sub"], r["level"]) == key), None)
         name = skill_label(key)
         if not now_row or not old_row or now_row["n_all"] == old_row["n_all"]:
-            return {**base, "status": "unknown",
-                    "text": f"先週の真の原因は「{cause_title(pd)}」でした。今週は「{name}」を解いていないため、変わったかどうかは判断できません。{keep}"}
+            return {**base, "status": "unknown", "text": f"今週は「{name}」を解いていないので、先週と比べられません。{keep}"}
         r_now, r_prev = now_row["r5_ok"] / now_row["r5_n"] * 100, old_row["r5_ok"] / old_row["r5_n"] * 100
-        figure = f"手前の「{name}」の直近5回の正答率は、先週{r_prev:.0f}% → 今週{r_now:.0f}%"
+        figure = f"先週の原因だった「{name}」の直近5回の正答率：{r_prev:.0f}%→{r_now:.0f}%"
         status = "down" if r_now - r_prev >= 20 else "up" if r_prev - r_now >= 20 else "flat"
-        if status == "up":
-            text = f"<b>先週より悪くなっています。</b>{figure}。先週の課題では足りていない可能性があるので、やり方を変えます。"
-        elif status == "down":
-            text = f"{figure}に上がりました。先週からのご家庭での取り組みが、効果を上げている可能性があります。"
-        else:
-            text = f"{figure}で、ほぼ変わっていません。"
+        worse = "先週より悪くなっています"
     else:
         if a_now < CHANGE_MIN_ANSWERS or a_prev < CHANGE_MIN_ANSWERS:
-            which = "今週" if a_now < CHANGE_MIN_ANSWERS else "先週"
             return {**base, "status": "unknown",
-                    "text": f"先週の真の原因は「{cause_title(pd)}」でした。{which}はこの単元をほとんど解いていないため"
-                            f"（先週{a_prev}問・今週{a_now}問）、誤答が増えたか減ったかは判断できません。{keep}"}
+                    "text": f"解いた数が少なく（先週{a_prev}問・今週{a_now}問）、先週と比べられません。{keep}"}
         e_now, e_prev = week_kinds(u).get(kind, 0), week_kinds(pu).get(kind, 0)
         r_now, r_prev = e_now / a_now * 100, e_prev / a_prev * 100
-        figure = f"「{KINDS[kind]}」の誤答は、先週{a_prev}問中{e_prev}問（{r_prev:.0f}%）→ 今週{a_now}問中{e_now}問（{r_now:.0f}%）"
+        figure = f"「{KINDS[kind]}」の誤答：先週{a_prev}問中{e_prev}問→今週{a_now}問中{e_now}問"
         status = "up" if r_now - r_prev >= CHANGE_POINTS else "down" if r_prev - r_now >= CHANGE_POINTS else "flat"
-        if status == "up":
-            text = f"<b>先週より誤答が増えています。</b>{figure}。先週の課題では足りていない可能性があるので、やり方を変えます。"
-        elif status == "down":
-            text = f"{figure}に減りました。先週からのご家庭での取り組みが、効果を上げている可能性があります。"
-        else:
-            text = f"{figure}で、ほぼ変わっていません。"
-    text = f"先週の真の原因は「{cause_title(pd)}」でした。" + text if status != "up" else text + f"（先週の真の原因：{cause_title(pd)}）"
+        worse = "先週より誤答が増えています"
+    if status == "up":
+        text = f"<b>{red(worse)}</b>（{figure}）。やり方を変えます。"
+    elif status == "down":
+        text = f"先週より良くなりました（{figure}）。ご家庭での取り組みが効いている可能性があります。"
+    else:
+        text = f"先週とほぼ同じです（{figure}）。"
     out = {**base, "status": status, "text": text}
     if same and kind in KIND_NEXT:
         go_on, change = FACTOR_NEXT.get(d.get("root_factor"), KIND_NEXT[kind])
@@ -405,7 +402,7 @@ def compare(u, d, prev_report):
             out["why"] = ("先週の課題を続けても誤答が" + ("増えている" if status == "up" else "減っていない")
                           + "ので、同じ助言をくり返さず、やり方を変えるためです。" + d["why"])
     elif not same:
-        out["text"] += f"今週の真の原因は「{cause_title(d)}」に変わったので、課題も入れかえます。"
+        out["text"] += "真の原因が先週から変わったので、課題も入れかえます。"
     return out
 
 
@@ -560,7 +557,9 @@ S = {
     "h2": ParagraphStyle("h2", fontName="JP", fontSize=10.5, leading=14, spaceAfter=2),
     "body": ParagraphStyle("body", fontName="JP", fontSize=10, leading=15),
     "big": ParagraphStyle("big", fontName="JP", fontSize=14, leading=19, textColor=ACCENT),
-    "cell": ParagraphStyle("cell", fontName="JP", fontSize=8.6, leading=11.5, wordWrap="CJK"),
+    "cell": ParagraphStyle("cell", fontName="JP", fontSize=9, leading=12, wordWrap="CJK"),
+    "text": ParagraphStyle("text", fontName="JP", fontSize=9.6, leading=13.5, wordWrap="CJK"),
+    "big2": ParagraphStyle("big2", fontName="JP", fontSize=12, leading=16, textColor=ACCENT, wordWrap="CJK", spaceAfter=2),
     "note": ParagraphStyle("note", fontName="JP", fontSize=8, leading=11.5, textColor=GRAY),
     "flow": ParagraphStyle("flow", fontName="JP", fontSize=8.8, leading=12, textColor=GRAY),
 }
@@ -728,11 +727,6 @@ def examples_table(u, top, heading=True):
 
 
 # ── 今週の取り組みの判定（きびしめ。そろばんの週次レポート soroban_weekly_report.py の assess と同じ考え方・同じ言い方）──
-def red(text):
-    """判定の中の重要な箇所（結論と決め手の数字）を赤字にする。"""
-    return f'<font color="#c62828">{text}</font>'
-
-
 def effort_review(report):
     """今週の取り組みの判定。全体の誤答率は解く単元や級が変わると動くので、正確さは
     「前週も今週も10問以上解いた単元・級」だけで比べ、偶然の範囲をこえたときだけ変化とする。
@@ -874,9 +868,28 @@ def build(report, out, prev_report=None):
         Paragraph("国語（ことば）つまずきレポート", S["title"]),
         Paragraph(f"今週：{wstart}〜{end}　／　つまずきの判定：直近4週（{start}〜{end}）　／　作成："
                   f"{datetime.now(timezone(timedelta(hours=9))):%Y/%m/%d %H:%M}", S["sub"]),
-        Spacer(1, 4 * mm),
+        Spacer(1, 2 * mm),
     ]
 
+    def render():
+        def footer(canvas, doc):
+            canvas.setFont("JP", 8)
+            canvas.setFillColor(GRAY)
+            canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"ちょこまな 国語（ことば）　{doc.page}")
+
+        SimpleDocTemplate(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=15 * mm,
+                          bottomMargin=15 * mm, title=f"国語（ことば）つまずきレポート（{wstart}〜{end}）").build(
+            story, onFirstPage=footer, onLaterPages=footer)
+        for p in temp:
+            if os.path.exists(p):
+                os.remove(p)
+
+    if report.get("skills") and any(diagnose(report, u) for u in units):
+        story += compact_story(report, out, prev_report, temp)
+        render()
+        return
+
+    # ここから下は、古い判定（v1・v2）の結果を渡されたときの形。
     tops = [(u, bottleneck(u)) for u in units]
     points = []
     review = effort_review(report)
@@ -988,17 +1001,81 @@ def build(report, out, prev_report=None):
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
         story += [Paragraph("そのほかの単元（誤答が少なく判定していない・直近4週）", S["h1"]), t]
 
-    def footer(canvas, doc):
-        canvas.setFont("JP", 8)
-        canvas.setFillColor(GRAY)
-        canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"ちょこまな 国語（ことば）　{doc.page}")
+    render()
 
-    SimpleDocTemplate(out, pagesize=A4, leftMargin=20 * mm, rightMargin=20 * mm, topMargin=15 * mm,
-                      bottomMargin=15 * mm, title=f"国語（ことば）つまずきレポート（{wstart}〜{end}）").build(
-        story, onFirstPage=footer, onLaterPages=footer)
-    for p in temp:
-        if os.path.exists(p):
-            os.remove(p)
+
+TREND_MARK = {"up": "↑ 悪化", "down": "↓ 改善", "flat": "→ 同じ", "unknown": "－"}
+
+
+def compact_story(report, out, prev_report, temp):
+    """コンパクト版（v3 の結果のとき）。1ページ目＝判定と一覧。今週解いた単元だけ、真の原因・課題・グラフ・実例を出す。"""
+    units = report.get("units", [])
+    review = effort_review(report)
+    diags = {u["unit"]: diagnose(report, u) for u in units}
+    trends = {u["unit"]: compare({**u, "_skills": report.get("skills") or []}, diags[u["unit"]], prev_report) for u in units}
+    story = []
+    if review:
+        col = {"good": GREEN, "mid": ACCENT, "bad": colors.HexColor("#b3261e")}[review["tone"]]
+        big = ParagraphStyle("verdict", parent=S["big"], textColor=col, wordWrap="CJK")
+        head = re.sub(r"（(.+)）$", lambda m: red("（" + m.group(1) + "）"), review["verdict"])
+        story += [Paragraph("今週の取り組みの判定", S["h1"]),
+                  boxed([Paragraph(head, big)] + [Paragraph("・" + x, S["text"]) for x in review["lines"]], bg=colors.white, border=col)]
+    rows = [["単元", "今週", "直近4週", "真の原因", "先週から"]]
+    for u in units:
+        d, t = diags.get(u["unit"]), trends.get(u["unit"])
+        top = bottleneck(u)
+        rows.append([UNIT_NAMES.get(u["unit"], u["unit"]), f"{u.get('answers_7d', 0)}問", f"{u['answers']}問・{pct(u['correct'], u['answers'])}",
+                     cause_title(d) if d and d["kind"] != "hold" else factor_info(u["unit"], top["factor"])["name"] if top else "判断保留",
+                     TREND_MARK[t["status"]] if t else "－"])
+    story += [Paragraph("単元ごとの真の原因", S["h1"]), table(rows, [24 * mm, 14 * mm, 28 * mm, 86 * mm, 18 * mm])]
+    others = report.get("other_units") or []
+    if others:
+        story.append(Paragraph("誤答が少なく判定していない単元（直近4週）：" + "／".join(
+            f"{UNIT_NAMES.get(o['unit'], o['unit'])} {o['answers']}問・{pct(o['correct'], o['answers'])}" for o in others), S["note"]))
+    idx = 0
+    for u in units:
+        d = diags.get(u["unit"])
+        if not d or not u.get("answers_7d"):
+            continue  # 今週解いていない単元は、一覧だけ（先週から変わる材料がないため）
+        idx += 1
+        t, top = trends.get(u["unit"]), bottleneck(u)
+        name = UNIT_NAMES.get(u["unit"], u["unit"])
+        inner = [Paragraph(f"<b>{cause_title(d)}</b>", S["big2"])]
+        if t:
+            inner.append(Paragraph("<b>先週から：</b>" + t["text"], S["text"]))
+        inner.append(Paragraph(d["cause"] + (f"次に多いのは「{KINDS[d['second'][1]]}」（{d['second'][0]}問）です。" if d["second"] else ""), S["text"]))
+        if d["rows"]:
+            inner.append(Paragraph("<b>前提の状態：</b>" + "／".join(
+                f"{skill_label(n['key'])}＝" + (red(STATE_NAMES[n["state"]]) if n["state"] in ("weak", "unstable") else STATE_NAMES[n["state"]])
+                + (f"（直近5回{pct(n['row']['r5_ok'], n['row']['r5_n'])}）" if n["row"] and n["row"].get("n_all") else "") for n in d["rows"]), S["text"]))
+        task, why = (t["task"], t["why"]) if t and t.get("task") else (d["task"], d["why"])
+        if task:
+            inner += [Spacer(1, 1 * mm), Paragraph(f"<b>{'今週の課題（先週から変更）' if t and t.get('task') else '課題'}：</b>{task}", S["text"]),
+                      Paragraph(f"<b>なぜ：</b>{why}", S["text"])]
+        left_w, right_w = 112 * mm, WIDTH - 112 * mm - 3 * mm
+        left = boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=6, width=left_w)
+        path = f"{out}.unit{idx}.png"
+        chart = stage_chart(u, path, right_w / mm / 25.4, highlight=top["factor"] if top else None)
+        if chart:
+            temp.append(path)
+            body = Table([[left, chart]], colWidths=[left_w + 3 * mm, right_w])
+            body.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                      ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0),
+                                      ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+        else:
+            body = left
+        head = Paragraph(f"{idx}. {name}　<font size=9 color='#6b7a75'>直近4週{u['answers']}問・正答率{pct(u['correct'], u['answers'])}"
+                         f"・誤答{d['wrong']}問（今週{u['answers_7d']}問）</font>", S["h1"])
+        block = [head, body]
+        exs = ((u.get("examples") or {}).get(top["factor"], []) if top else [])[:2]
+        if exs:
+            ex_rows = [["まちがえた問題の例", "選んだ答え", "正しい答え", "根拠"]]
+            for e in exs:
+                sub = SUB_NAMES.get(e.get("sub"), "")
+                ex_rows.append([f"{e.get('word') or ''}" + (f"（{sub}）" if sub else ""), e.get("chosen") or "－", e.get("correct") or "－", e.get("evidence") or "－"])
+            block.append(table(ex_rows, [36 * mm, 40 * mm, 44 * mm, 50 * mm]))
+        story += [KeepTogether(block), Spacer(1, 2 * mm)]
+    return story
 
 
 def load(path):
