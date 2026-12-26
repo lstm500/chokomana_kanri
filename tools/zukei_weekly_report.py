@@ -225,6 +225,45 @@ def IMG(path, ratio):
     return Image(path, width=w, height=w * ratio)
 
 
+RED = "#c62828"
+
+
+def em(text):
+    """**…** で囲んだ箇所（結論と決め手の数字）を赤い太字にする。"""
+    return re.sub(r"\*\*(.+?)\*\*", lambda m: f'<font color="{RED}"><b>{m.group(1)}</b></font>', esc(text))
+
+
+# 読む負荷を下げるための、文の長さの目安（字）。超えたら main() が知らせる。
+LIMITS = {"verdict.text": 130, "hitokoto": 90, "summary": 60, "last_week": 80, "kind": 40, "what": 130, "bottleneck": 130,
+          "home": 150, "home_why": 80, "weak.text": 90, "next.why": 80, "next.know": 50, "next.how": 90, "next.sign": 50,
+          "sonotsugi": 60, "follow.text": 70}
+
+
+def too_long(analysis):
+    out = []
+
+    def chk(key, where, text):
+        n = len(str(text or "").replace("**", ""))
+        if n > LIMITS[key]:
+            out.append(f"{where}：{n}字（目安 {LIMITS[key]}字まで）")
+    chk("verdict.text", "verdict.text", (analysis.get("verdict") or {}).get("text"))
+    for i, h in enumerate(analysis.get("hitokoto") or []):
+        chk("hitokoto", f"hitokoto[{i}]", h)
+    for i, t in enumerate(analysis.get("tsumazuki") or []):
+        for k in ("summary", "last_week", "kind", "what", "bottleneck", "home", "home_why"):
+            chk(k, f"tsumazuki[{i}].{k}", t.get(k))
+    for i, w in enumerate(analysis.get("weak") or []):
+        chk("weak.text", f"weak[{i}].text", w.get("text"))
+    for i, n_ in enumerate(analysis.get("next") or []):
+        for k in ("why", "know", "how", "sign"):
+            chk("next." + k, f"next[{i}].{k}", n_.get(k))
+    for i, x in enumerate(analysis.get("sonotsugi") or []):
+        chk("sonotsugi", f"sonotsugi[{i}]", x)
+    for i, f in enumerate(analysis.get("follow") or []):
+        chk("follow.text", f"follow[{i}].text", f.get("text"))
+    return out
+
+
 def esc(s):
     return (str(s or "")).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -261,15 +300,16 @@ def grid(rows, widths, extra=()):
     return t
 
 
-def two_col(rows):
+def two_col(rows, left=48):
     """rows の右側は、呼ぶ側でエスケープ済みの文（<br/> などのタグを使える）。"""
     rows = [(a, b) for a, b in rows if b]
     if not rows:
         return GAP(1)
     data = [[Paragraph(f"<b>{esc(a)}</b>", st("tl2", 12, 20, GREEN)), Paragraph(b, BODY)] for a, b in rows]
-    t = Table(data, colWidths=[48 * mm, WIDTH - 48 * mm])
+    pad = (9 if left >= 48 else 6) * SC
+    t = Table(data, colWidths=[left * mm, WIDTH - left * mm])
     t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -2), 0.5, LINE),
-                           ("TOPPADDING", (0, 0), (-1, -1), 9 * SC), ("BOTTOMPADDING", (0, 0), (-1, -1), 9 * SC)]))
+                           ("TOPPADDING", (0, 0), (-1, -1), pad), ("BOTTOMPADDING", (0, 0), (-1, -1), pad)]))
     return t
 
 
@@ -662,14 +702,32 @@ def bottlenecks(chain):
     return out
 
 
+def short_state(st_):
+    if st_["judge"] in ("unseen",):
+        return JUDGE["unseen"]
+    return f"{JUDGE[st_['judge']]}（{st_['n15']}回中{st_['ok15']}回）"
+
+
 def prereq_table(chain):
-    rows = [["もとになる内容", "なぜ必要か", "アプリでの状態"]]
+    """コンパクトな表：できていない前提だけを行にし、できている前提は下の1行にまとめる。"""
+    rows = [["もとになる内容（なぜ必要か）", "アプリでの状態"]]
     style = []
-    for i, (d, st_, why) in enumerate(chain, start=1):
-        rows.append([("　" * d + ("└ " if d else "")) + esc(st_["label"]), esc(why), esc(st_["text"])])
-        col = {"good": GREEN, "mid": colors.HexColor("#8a6d1a"), "weak": ACCENT}.get(st_["judge"], GRAY)
-        style.append(("TEXTCOLOR", (2, i), (2, i), col))
-    return grid(rows, [50 * mm, 68 * mm, 58 * mm], extra=style)
+    good = []
+    for d, st_, why in chain:
+        if st_["judge"] == "good":
+            good.append(f"{st_['label']}（{st_['n15']}回中{st_['ok15']}回）")
+            continue
+        rows.append([("　" * d + ("└ " if d else "")) + f"<b>{esc(st_['label'])}</b>"
+                     + (f"<font size='{9.5 * SC:.1f}' color='#6b7a75'>　{esc(why)}</font>" if why and d == 0 else ""),
+                     esc(short_state(st_))])
+        col = {"mid": colors.HexColor("#8a6d1a"), "weak": ACCENT}.get(st_["judge"], GRAY)
+        style.append(("TEXTCOLOR", (1, len(rows) - 1), (1, len(rows) - 1), col))
+    out = []
+    if len(rows) > 1:
+        out.append(grid(rows, [WIDTH - 52 * mm, 52 * mm], extra=style))
+    if good:
+        out += [GAP(3), Paragraph(f"<font color='#247968'><b>できている：</b></font>" + esc("、".join(good)), CELL)]
+    return out
 
 
 def trend_of(fam, data):
@@ -956,13 +1014,13 @@ def build(data, analysis, out):
     v_label = vd.get("label") or v_label
     head = []
     if v_label:
-        head = [Paragraph(f"<b>今週の取り組みの判定：{esc(v_label)}</b>", BIG)]
+        head = [Paragraph(f'<b>今週の取り組みの判定：<font color="{RED}">{esc(v_label)}</font></b>', BIG)]
         if vd.get("text"):
-            head.append(Paragraph(esc(vd["text"]), BODY))
+            head.append(Paragraph(em(vd["text"]), BODY))
         head.append(GAP(6))
     story.append(GAP(16))
     story.append(box([Paragraph("<b>ひとことで</b>", st("p", 12, 18, GREEN)), GAP(4)] + head +
-                     [Paragraph(esc(h).replace("「", "<b>「").replace("」", "」</b>"), BODY) for h in hit],
+                     [Paragraph(em(h).replace("「", "<b>「").replace("」", "」</b>"), BODY) for h in hit],
                      LIGHT, GREEN))
     if review:
         cmap = {2: GREEN, 1: colors.HexColor("#8a6d1a"), 0: ACCENT}
@@ -1019,7 +1077,7 @@ def build(data, analysis, out):
             q = g[0]
             blk = head + [box([Paragraph(f"<b>問題</b>　{esc(q.get('prompt'))}", BODY)], QBG, LINE), GAP(6),
                           Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY)]
-            for g2 in groups[1:3]:
+            for g2 in groups[1:2]:
                 blk += [GAP(4), Paragraph(f"ほかの問題：{esc(g2[0].get('prompt'))}<br/>"
                                           f"<font color='#c2571a'>{chosen_line(g2, fam)}</font>", BODY)]
             story += [KeepTogether(blk), GAP(10)]
@@ -1034,7 +1092,7 @@ def build(data, analysis, out):
             blk = head + [box([Paragraph(f"<b>問題</b>　{esc(q.get('prompt'))}", BODY)], QBG, LINE), GAP(8),
                           IMG(img, 0.36 if tall else 0.28), GAP(6),
                           Paragraph(f"<font color='#c2571a'>{chosen_line(g, fam)}</font>", BODY)]
-            for g2 in groups[1:3]:
+            for g2 in groups[1:2]:
                 blk += [GAP(4), Paragraph(f"ほかの問題：{esc(g2[0].get('prompt'))}<br/>"
                                           f"<font color='#c2571a'>{chosen_line(g2, fam)}</font>", BODY)]
             story += [KeepTogether(blk + [GAP(4), NOTE()]), GAP(10)]
@@ -1042,8 +1100,8 @@ def build(data, analysis, out):
         story += head
         stage, htext, _ = history(fam, data)
         stage = it.get("stage") if it.get("stage") in STAGE_HEAD else stage
-        story += [GAP(8), two_col([("先週とくらべて", esc(it.get("last_week") or htext)),
-                                   ("原因の種類", esc(it.get("kind"))), ("何が起きているか", esc(it.get("what")))])]
+        cause = "　".join(x for x in (f"<b>{esc(it['kind'])}</b>" if it.get("kind") else "", esc(it.get("what"))) if x)
+        story += [GAP(6), two_col([("先週とくらべて", esc(it.get("last_week") or htext)), ("原因", cause)], 34)]
         # 前提（もとになる内容）を遡って、アプリの記録で状態を確かめた表
         chain = prereq_chain(fam, data, it.get("prereq"))
         if chain:
@@ -1052,13 +1110,11 @@ def build(data, analysis, out):
                 b = bottlenecks(chain)
                 bn = ("、".join(f"{x['label']}（{JUDGE[x['judge']]}）" for x in b) if b
                       else "前提はどれもできています。この内容そのものの練習が必要です。")
-            story += [GAP(10), KeepTogether([
-                Paragraph("もとになる内容は身についているか（遡って確認）", st("ph", 12, 20, GREEN)), GAP(4),
-                prereq_table(chain), GAP(4),
-                Paragraph("直近15回の正答率で判定。└ は、できていない内容のさらにもとになる内容。"
-                          "「まだ解いていない」は、アプリに記録がなく確かめられていない内容。", SMALL)]),
-                GAP(6), two_col([("真の原因（いちばん手前のつまずき）", esc(bn))])]
-        story += [GAP(6), two_col([(STAGE_HEAD[stage], esc(it.get("home"))), ("なぜこの課題か", esc(it.get("home_why")))])]
+            story += [GAP(6), KeepTogether([
+                Paragraph("もとになる内容は身についているか（直近15回）", st("ph", 12, 20, GREEN)), GAP(3)] + prereq_table(chain)),
+                GAP(4), two_col([("真の原因", em(bn))], 34)]
+        home = esc(it.get("home")) + (f"<br/><font color='#6b7a75'>理由：{esc(it['home_why'])}</font>" if it.get("home_why") else "")
+        story += [GAP(4), two_col([(STAGE_HEAD[stage].replace("おうちでできること", "おうちで"), home)], 34)]
 
     # 数検での位置
     rows, here = suken_table(data.get("skills") or [])
@@ -1102,11 +1158,11 @@ def build(data, analysis, out):
         head = [Paragraph("次に教えること（上から順に）", H2), GAP(4)]
         for n_ in nexts[:3]:
             rws = [[Paragraph(f"<b>{esc(n_.get('title'))}</b>", st("n", 12, 18, colors.white)), ""]]
-            for k, v in [("なぜこの課題か", n_.get("why")), ("教えること", n_.get("know")), ("教え方", n_.get("how")),
-                         ("できたかの目安", n_.get("sign"))]:
+            todo = "　".join(x for x in (n_.get("know"), n_.get("how")) if x)
+            for k, v in [("なぜ", n_.get("why")), ("やること", todo), ("目安", n_.get("sign"))]:
                 if v:
                     rws.append([Paragraph(f"<b>{k}</b>", LBL), Paragraph(esc(v), BODY)])
-            t = Table(rws, colWidths=[42 * mm, WIDTH - 42 * mm])
+            t = Table(rws, colWidths=[24 * mm, WIDTH - 24 * mm])
             t.setStyle(TableStyle([("SPAN", (0, 0), (-1, 0)), ("BACKGROUND", (0, 0), (-1, 0), GREEN),
                                    ("BOX", (0, 0), (-1, -1), 1, GREEN), ("LINEBELOW", (0, 1), (-1, -2), 0.4, LINE),
                                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -1212,6 +1268,8 @@ def main():
         with open(sys.argv[2], encoding="utf-8") as fh:
             analysis = json.load(fh)
     analysis = {k: analysis.get(k) for k in ANALYSIS_KEYS}
+    for w in too_long(analysis):
+        print("長すぎます（短く書き直す）", w)
     (items, here, top, _), sc, fills = build_fit(data, analysis, sys.argv[3])
     print("文字・図の倍率", sc, "ページの埋まり", [round(f, 2) for f in fills])
     with open(sys.argv[3] + ".slack.txt", "w", encoding="utf-8") as fh:
