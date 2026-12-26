@@ -8,6 +8,12 @@ report.json は Supabase の
 の結果（JSON）をそのまま保存したもの（tools/save_sql_json.py で取り出せる）。
 原因の推定は tools/soroban_cause.py（ルール soroban-cause-v3）。
 
+方針：
+  - 目的は、子どもの力を伸ばすための「家庭での親子の学習」のPDCAを回すこと。
+    Check＝今週の取り組みの判定と先週の対策の結果 → Act/Plan＝いまのボトルネックと対策 → Do＝おうちでできること →
+    次の Check＝「来週の確認」に書いた数字（このミスが25%以上減ったか）を翌週のレポートで判定する。
+  - 客観的な事実を書く。よく見せるための言い回しはしない（差が偶然の範囲ならそう書く。未達成は未達成と書く）。
+
 書き出すもの：
     out.pdf                    レポート（今週の誤答が0問のときは作らない）
     out.pdf.slack.txt          Slack に投稿する本文
@@ -357,18 +363,24 @@ def history(sm, sub):
     tr, p, t = trend(sm, sub)
     num = f"解答100問あたり 約{p:.1f}問 → 約{t:.1f}問" if tr else ""
     lines, stage = [], "first"
+
+    def result(direction, before, after):
+        """先週の対策の結果：基準（解答100問あたりで25%以上の減少）を達成したか。"""
+        if direction is None:
+            return ""
+        return f"基準（25%以上の減少＝約{before * 0.75:.1f}問以下）は{'達成' if after <= before * 0.75 else '未達成'}です。"
     if prev_sub == sub and tr:
         if tr == "down":
             stage = "next"
-            lines.append(f"先週のレポートでも同じ原因がボトルネックでした。{num}に減っており、おうちでの取り組みの効果が出ている可能性があります。"
-                         "今週は次の段階に進みます。")
+            lines.append(f"先週のレポートでも同じ原因がボトルネックでした。{num}に減りました。{result(tr, p, t)}"
+                         "おうちでの取り組みの効果が出ている可能性があります。今週は次の段階に進みます。")
         elif tr == "up":
             stage = "alt"
-            lines.append(f"先週より増えています（{num}）。先週のレポートでも同じ原因がボトルネックでした。"
+            lines.append(f"先週より増えています（{num}）。{result(tr, p, t)}先週のレポートでも同じ原因がボトルネックでした。"
                          "先週のやり方だけでは足りない可能性があるので、やり方を変えます。")
         else:
             stage = "alt"
-            lines.append(f"先週のレポートでも同じ原因がボトルネックで、ほぼ変わっていません（{num}）。やり方を変えてみます。")
+            lines.append(f"先週のレポートでも同じ原因がボトルネックで、ほぼ変わっていません（{num}）。{result(tr, p, t)}やり方を変えます。")
     else:
         if tr == "up":
             lines.append(f"「{name}」は先週より増えています（{num}）。")
@@ -377,12 +389,15 @@ def history(sm, sub):
             pname = SUBS[prev_sub]["name"].split("（")[0]
             pnum = f"解答100問あたり 約{pp:.1f}問 → 約{pt:.1f}問" if ptr else ""
             if ptr == "down":
-                lines.append(f"先週のボトルネック「{pname}」は減りました（{pnum}）。おうちでの取り組みの効果が出ている可能性があります。")
+                lines.append(f"先週のボトルネック「{pname}」は減りました（{pnum}）。{result(ptr, pp, pt)}おうちでの取り組みの効果が出ている可能性があります。")
             elif ptr == "up":
-                lines.insert(0, f"先週のボトルネック「{pname}」も増えています（{pnum}）。先週の取り組みも続けてください。")
+                lines.insert(0, f"先週のボトルネック「{pname}」も増えています（{pnum}）。{result(ptr, pp, pt)}先週の取り組みも続けてください。")
             elif ptr == "flat":
-                lines.append(f"先週のボトルネック「{pname}」はほぼ変わっていません（{pnum}）。先週の取り組みも続けてください。")
-    return {"stage": stage, "history": lines, "trend": tr, "prev_sub": prev_sub}
+                lines.append(f"先週のボトルネック「{pname}」はほぼ変わっていません（{pnum}）。{result(ptr, pp, pt)}先週の取り組みも続けてください。")
+    now = per100(sm["weeks"]["this"], sub)
+    check = (f"このミスが解答100問あたり 約{now * 0.75:.1f}問以下（今週 約{now:.1f}問）になれば、対策の効果があったと判定します"
+             if now and sm["weeks"]["this"]["n"] >= 20 else "")
+    return {"stage": stage, "history": lines, "trend": tr, "prev_sub": prev_sub, "check": check}
 
 
 def pairs(use, sub):
@@ -622,6 +637,8 @@ def build_once(report, sm, out):
             inner += [GAP(2) if sm["history"] else GAP(0), Paragraph(f"<b>{STAGE_HEAD[sm['stage']]}</b>", S["body"])]
             inner += [Paragraph("・" + t, S["body"]) for t in tips]
             inner += [Paragraph(f"<b>できたかの目安</b>：{goal}", S["body"])]
+            if sm["check"]:
+                inner += [Paragraph(f"<b>来週の確認</b>：{sm['check']}", S["body"])]
         story += [boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=11), GAP(3)]
         order = ["input", "carry", "bead", "focus", "unknown"]
         items = [(GROUPS[k]["short"], round(tw["groups"].get(k, 0), 1), round(pw["groups"].get(k, 0), 1))
