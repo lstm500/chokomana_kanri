@@ -605,13 +605,13 @@ def build_once(report, sm, out):
         points.append(f"一番多い原因：<b>{SUBS[sub]['name']}</b>（{approx(tw['subs'][sub])}）")
     if by_err and by_err[0]["e_this"]:
         points.append(f"誤答が一番多い単元：<b>{by_err[0]['unit']}</b>（{by_err[0]['e_this']}問）")
-    story += [KeepTogether([Paragraph("今週のポイント", S["h1"]),
-              boxed(Paragraph("<br/>".join("・" + p for p in points), S["body"]))])]
-
+    # 「今週のポイント」の枠は出さない（2ページに収めるため。中身は、判定・ボトルネック・単元の表と重なる）
     story += [KeepTogether([Paragraph("今週と前週", S["h1"]),
               table([["項目", "今週", "前週"], ["解答数（足し算・引き算）", f"{rt}問", f"{rp}問"],
                      ["誤答数", f"{et}問", f"{ep}問"], ["誤答率", pct(et, rt), pct(ep, rp)]],
                     [70 * mm, 50 * mm, 50 * mm], number_cols=(1, 2))])]
+    if sm["assess"] and not sm["assess"]["raw_clear"] and rt and rp:
+        story.append(Paragraph("※全体の誤答率の差は偶然の範囲です（解いた単元の入れかわりの影響もふくみます）。", S["note"]))
 
     # 今週の取り組みの判定（きびしめ）
     if sm["assess"]:
