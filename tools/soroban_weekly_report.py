@@ -117,6 +117,44 @@ SUBS = {
 }
 SURE = [(0.7, "高"), (0.4, "中"), (0.0, "低")]
 
+# 先週のレポートと同じ原因がボトルネックのときの対策（同じ助言をくり返さない）
+#   next：ミスが減っているとき（支えを少しずつ外す・次の段階へ）
+#   alt ：ミスが増えている・変わらないとき（やり方を変える）
+STAGE_TIPS = {
+    "skip": {"next": ["指でおさえるのをやめ、目だけで次の数を追う（抜けたら指に戻す）",
+                      "声は小さく、または心の中で読む。入れ終わったら「いくつ入れた？」を自分で言う"],
+             "alt": ["問題の数を紙でかくし、1つずつ見せながら入れる（1つ入れたら紙をずらす）",
+                     "1回の問題数を半分にして、1問ごとに親が「何を入れた？」と聞く"]},
+    "double": {"next": ["指をずらすのをやめ、入れた数を目で追う（2回入れが出たら指に戻す）",
+                        "入れ終わったら「いくつ入れた？」と自分で数を言う"],
+               "alt": ["入れ終わった数を紙でかくしていく", "親が数を1つずつ読み上げ、子どもは入れるだけにする"]},
+    "sign": {"next": ["声に出すのをやめ、記号を指さすだけにする", "足し算と引き算がまざる単元を1日6問だけ続ける"],
+             "alt": ["引く数に、始める前にえんぴつで丸をつける", "親が「たす8、ひく3」と読み上げ、子どもは入れるだけにする"]},
+    "read": {"next": ["区切って読むのを心の中でやる", "十の位を指ささずに入れる（読みちがいが出たら戻す）"],
+             "alt": ["2けたの数を読むだけの練習を1日10こ（そろばんは使わない）", "数の一の位を指でかくし、十の位→一の位の順に見せる"]},
+    "comp": {"next": ["{pairs}を声に出さずに1日3回ずつ。止まらずにできたら、アプリの「初級・足し算5｜2桁・繰り上がりあり」で同じ動きを確かめる",
+                      "「補数名人」は続け、10の補数を1秒で言えるかを見る"],
+             "alt": ["そろばんを動かす前に、口だけで10の補数（「7の友だちは3」）を10回言う。言えてから{pairs}を動かす",
+                     "{pairs}を、はらう珠を親が指さして見せてから、同じ動きをまねさせる（1日3回）"]},
+    "carry1": {"next": ["声に出すのをやめ、「はらう→上の位に1」を続けて動かす（{pairs}を1日3回）",
+                        "アプリの「初級・足し算5｜2桁・繰り上がりあり」を12問"],
+               "alt": ["順番を逆にする：先に上の位に1を入れてから、のこりをはらう（{pairs}）",
+                       "くり上がるたびに、親が「上は？」と一言だけ声をかける"]},
+    "five": {"next": ["{pairs}を声に出さずに1日3回ずつ。止まらずにできたら2けたの問題で確かめる",
+                      "「補数名人」で5の補数を1秒で言えるかを見る"],
+             "alt": ["そろばんを動かす前に、口だけで5の補数（「4の友だちは1」）を10回言う。言えてから{pairs}を動かす",
+                     "5の珠と1の珠を同時に動かさず、「5を入れる→のこりをはらう」と2つに分けてゆっくり動かす"]},
+    "one": {"next": ["数を言うのは3問に1回にへらす（ずれが出たら毎回に戻す）", "同じ単元で、止まる回数をへらして続ける"],
+            "alt": ["入れる前に、入れる珠の数を指で数えてから一度に動かす", "1けたの数を置いて読むだけの練習を1日10こ（置く→数を言う）"]},
+    "write": {"next": ["声に出さず、目でそろばんと入力を見くらべてから決定をおす", "見直しを自分から始められたかだけを見る"],
+              "alt": ["答えを先に紙に書き、それを見て入力する", "決定をおす前に、親に答えを言ってからおす"]},
+    "lost": {"next": ["合図なしで、自分で「全部入れた」と言ってから答える", "ご破算にした回数を数え、へっているかを見る"],
+             "alt": ["数が少ない単元（数が2つ・3つ）に1つ戻して12問", "問題を紙でかくし、1つずつ見せながら入れる"]},
+    "rush": {"next": ["問題数を元に戻し、急いだ誤答が出たらまたへらす", "終わったあとに「いちばんゆっくりやった問題」を聞く"],
+             "alt": ["学習の時間帯を変える（疲れていない時間に）", "答える前に、そろばんの答えを声に出すことを約束にする"]},
+}
+STAGE_HEAD = {"first": "おうちでできること", "next": "おうちでできること（次の段階）", "alt": "おうちでできること（やり方を変えます）"}
+
 
 def rows_of(report):
     keys = ("at", "wk", "unit", "terms", "ops", "answer", "given", "ok", "latency_ms", "status")
@@ -163,11 +201,69 @@ def summarize(report):
         clear = sum(r["groups"].get(top, 0) for r in tw["errors"] if r["groups"].get(top, 0) >= 0.8)
         out.update(top=top, sub=sub, sure=next(lab for th, lab in SURE if clear / known[top] >= th))
         out["pairs"] = pairs(use, sub)
+        out.update(history(out, sub))
         out["evidence"] = evidence(use, total, sub)
         ex = sorted((r for r in tw["errors"] if r["subs"].get(sub, 0) >= 0.3),
                     key=lambda r: (round(r["subs"][sub], 1), r["at"]), reverse=True)
         out["examples"] = ex[:3]
     return out
+
+
+def per100(week, sub):
+    return week["subs"].get(sub, 0) / week["n"] * 100 if week["n"] else None
+
+
+def trend(sm, sub):
+    """先週→今週の、解答100問あたりのミスの数。返り値：(up / down / flat / None, 先週, 今週)"""
+    tw, pw = sm["weeks"]["this"], sm["weeks"]["prev"]
+    t, p = per100(tw, sub), per100(pw, sub)
+    if t is None or p is None or pw["n"] < 20 or tw["n"] < 20:
+        return None, p, t
+    if max(tw["subs"].get(sub, 0), pw["subs"].get(sub, 0)) < 1.5:
+        return "flat", p, t
+    return ("down" if t <= p * 0.75 else "up" if t >= p * 1.25 else "flat"), p, t
+
+
+def history(sm, sub):
+    """先週のレポートを踏まえた文と、対策の段階（first=はじめて / next=次の段階 / alt=やり方を変える）。
+    先週のボトルネックは、同じルールで前週の7日間から出す（先週のレポートと同じ出し方）。"""
+    pw = sm["weeks"]["prev"]
+    known = {k: v for k, v in pw["groups"].items() if k != "unknown" and v > 0}
+    prev_sub = None
+    if known and pw["n"] >= 20:
+        ptop = max(known, key=known.get)
+        subs = {k: v for k, v in pw["subs"].items() if sc.SUB_GROUP[k] == ptop}
+        prev_sub = max(subs, key=subs.get)
+    name = SUBS[sub]["name"].split("（")[0]
+    tr, p, t = trend(sm, sub)
+    num = f"解答100問あたり 約{p:.1f}問 → 約{t:.1f}問" if tr else ""
+    lines, stage = [], "first"
+    if prev_sub == sub and tr:
+        if tr == "down":
+            stage = "next"
+            lines.append(f"先週のレポートでも同じ原因がボトルネックでした。{num}に減っており、おうちでの取り組みの効果が出ている可能性があります。"
+                         "今週は次の段階に進みます。")
+        elif tr == "up":
+            stage = "alt"
+            lines.append(f"先週より増えています（{num}）。先週のレポートでも同じ原因がボトルネックでした。"
+                         "先週のやり方だけでは足りない可能性があるので、やり方を変えます。")
+        else:
+            stage = "alt"
+            lines.append(f"先週のレポートでも同じ原因がボトルネックで、ほぼ変わっていません（{num}）。やり方を変えてみます。")
+    else:
+        if tr == "up":
+            lines.append(f"「{name}」は先週より増えています（{num}）。")
+        if prev_sub and prev_sub != sub:
+            ptr, pp, pt = trend(sm, prev_sub)
+            pname = SUBS[prev_sub]["name"].split("（")[0]
+            pnum = f"解答100問あたり 約{pp:.1f}問 → 約{pt:.1f}問" if ptr else ""
+            if ptr == "down":
+                lines.append(f"先週のボトルネック「{pname}」は減りました（{pnum}）。おうちでの取り組みの効果が出ている可能性があります。")
+            elif ptr == "up":
+                lines.insert(0, f"先週のボトルネック「{pname}」も増えています（{pnum}）。先週の取り組みも続けてください。")
+            elif ptr == "flat":
+                lines.append(f"先週のボトルネック「{pname}」はほぼ変わっていません（{pnum}）。先週の取り組みも続けてください。")
+    return {"stage": stage, "history": lines, "trend": tr, "prev_sub": prev_sub}
 
 
 def pairs(use, sub):
@@ -199,11 +295,11 @@ def say_text(ps):
     return f"「{a}を足す＝{10 - a}をはらって10を入れる」" if add else f"「{a}を引く＝10をはらって{10 - a}を入れる」"
 
 
-def tips_of(sub, ps, example_term=None):
+def tips_of(sub, ps, stage="first"):
     info = SUBS[sub]
-    read = "ごじゅう・きゅう"
-    fill = {"pairs": pair_text(ps) if ps else "", "say": say_text(ps) if ps else "", "read": read}
-    return [t.format(**fill) for t in info["tips"]], info["goal"].format(**fill)
+    fill = {"pairs": pair_text(ps) if ps else "", "say": say_text(ps) if ps else ""}
+    tips = STAGE_TIPS.get(sub, {}).get(stage) or info["tips"]
+    return [t.format(**fill) for t in tips], info["goal"].format(**fill)
 
 
 def evidence(use, total, sub):
@@ -380,7 +476,7 @@ def build_once(report, sm, out):
     if top:
         g, gp = tw["groups"][top], pw["groups"].get(top, 0)
         info = SUBS[sub]
-        tips, goal = tips_of(sub, sm["pairs"])
+        tips, goal = tips_of(sub, sm["pairs"], sm["stage"])
         inner = [Paragraph(f"<b>{GROUPS[top]['name']}</b>", S["big"]),
                  Paragraph(f"今週の誤答{et}問のうち <b>{share(g, et)}%</b>（{approx(g)}）がこの分類と推定されます"
                            f"（前週 {share(gp, ep)}%）。推定の確かさ：<b>{sm['sure']}</b>", S["body"]),
@@ -392,7 +488,8 @@ def build_once(report, sm, out):
             inner.insert(2, Paragraph(f"次に多い「{GROUPS[rest[0]]['short']}」（{approx(tw['groups'][rest[0]])}）との差は小さく、"
                                       "来週入れかわることがあります。", S["body"]))
         if tips:
-            inner += [GAP(2), Paragraph("<b>おうちでできること</b>", S["body"])]
+            inner += [GAP(2)] + [Paragraph(h, S["body"]) for h in sm["history"]]
+            inner += [GAP(2) if sm["history"] else GAP(0), Paragraph(f"<b>{STAGE_HEAD[sm['stage']]}</b>", S["body"])]
             inner += [Paragraph("・" + t, S["body"]) for t in tips]
             inner += [Paragraph(f"<b>できたかの目安</b>：{goal}", S["body"])]
         story += [boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=11), GAP(3)]
@@ -529,11 +626,13 @@ def slack_text(report, sm):
         return "\n".join(lines + ["今週は集計対象の誤答はありませんでした"])
     lines.append(f"誤答率 {pct(tw['e'], tw['n'])}（前週 {pct(pw['e'], pw['n'])}）※足し算・引き算")
     if sm["top"]:
-        tips, _ = tips_of(sm["sub"], sm["pairs"])
+        tips, _ = tips_of(sm["sub"], sm["pairs"], sm["stage"])
         lines.append(f"いまのボトルネック：{GROUPS[sm['top']]['short']}｜{SUBS[sm['sub']]['name']}"
                      f"（誤答の約{share(tw['groups'][sm['top']], tw['e'])}%・推定の確かさ：{sm['sure']}）")
         if tips:
-            lines.append(f"おうちで：{tips[0]}")
+            note = {"up": "先週より増加", "down": "先週より減少", "flat": "先週とほぼ同じ"}.get(sm["trend"])
+            head = "・".join(x for x in (note, {"next": "次の段階", "alt": "やり方を変えます"}.get(sm["stage"])) if x)
+            lines.append(f"おうちで{'（' + head + '）' if head else ''}：{tips[0]}")
     else:
         lines.append("いまのボトルネック：今週は原因をしぼれる誤答がありませんでした")
     return "\n".join(lines)
@@ -544,7 +643,7 @@ def study_examples(sm):
     if not sm["top"]:
         return []
     sub = sm["sub"]
-    tips, goal = tips_of(sub, sm["pairs"])
+    tips, goal = tips_of(sub, sm["pairs"], sm["stage"])
     out = []
     for e in sm["examples"]:
         if e["given"] is None:
