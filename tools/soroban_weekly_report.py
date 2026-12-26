@@ -15,6 +15,8 @@ report.json は Supabase の
 """
 import json
 import os
+import re
+import statistics
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -188,6 +190,7 @@ def summarize(report):
                     u["subs"][k] = u["subs"].get(k, 0) + v
                 for k, v in r["groups"].items():
                     u["groups"][k] = u["groups"].get(k, 0) + v
+    out["assess"] = assess(out)
     for o in report.get("other_units") or []:
         out["units"][o["unit"]] = dict(o, subs={}, groups={}, other=True)
     # いまのボトルネック：今週の重みが最大の分類と、その中でいちばん多い細かい原因
@@ -207,6 +210,112 @@ def summarize(report):
                     key=lambda r: (round(r["subs"][sub], 1), r["at"]), reverse=True)
         out["examples"] = ex[:3]
     return out
+
+
+def unit_rank(unit):
+    """単元名から（足し算か引き算か, 番号）を取り出す（例：「初級・足し算7｜…」→ ("足し算", 7)）。番号がなければ None。"""
+    m = re.search(r"(足し算|引き算)([0-9]+)｜", unit or "")
+    return (m.group(1), int(m.group(2))) if m else None
+
+
+def assess(sm):
+    """今週の取り組みの判定（きびしめ）。全体の誤答率は解く単元が変わると動くので、
+    正確さは「前週も今週も10問以上解いた単元」だけで比べ、偶然の範囲をこえたときだけ変化とする。"""
+    use = sm["use"]
+    this = [r for r in use if r["wk"] == "this"]
+    prev = [r for r in use if r["wk"] == "prev"]
+    if len(this) < 20 or len(prev) < 20:
+        return None
+    by = {}
+    for r in use:
+        by.setdefault(r["unit"], {"this": [], "prev": [], "base": []})[r["wk"]].append(r)
+    # 1) 正確さ：同じ単元どうしで比べる（今週の解答数で重みづけ。Cochran-Mantel-Haenszel 検定）
+    common = [u for u, v in by.items() if len(v["this"]) >= 10 and len(v["prev"]) >= 10]
+    acc = {"dir": None}
+    if common:
+        n1 = sum(len(by[u]["this"]) for u in common)
+        e1 = sum(not r["ok"] for u in common for r in by[u]["this"])
+        std = sum(len(by[u]["this"]) * sum(not r["ok"] for r in by[u]["prev"]) / len(by[u]["prev"]) for u in common)
+        a = ex = var = 0.0
+        for u in common:
+            t, q = by[u]["this"], by[u]["prev"]
+            m, n = sum(not r["ok"] for r in t + q), len(t) + len(q)
+            a += sum(not r["ok"] for r in t)
+            ex += len(t) * m / n
+            var += len(t) * len(q) * m * (n - m) / (n * n * (n - 1))
+        chi = (max(0.0, abs(a - ex) - 0.5) ** 2 / var) if var else 0.0
+        rt, rp = e1 / n1 * 100, std / n1 * 100
+        clear = chi >= 2.71 and abs(rt - rp) >= 5          # 偶然では10回に1回も起きない差
+        acc = {"dir": ("up" if rt < rp else "down") if clear else "same", "this": rt, "prev": rp, "n": n1}
+    # 2) 内容のレベル：直近4週間で解いていなかった、番号が上の単元にどれだけ進んだか
+    before = {}
+    for u, v in by.items():
+        k = unit_rank(u)
+        if k and (v["prev"] or v["base"]):
+            before[k[0]] = max(before.get(k[0], 0), k[1])
+    new = [u for u, v in by.items() if v["this"] and not v["prev"] and not v["base"]
+           and unit_rank(u) and unit_rank(u)[1] > before.get(unit_rank(u)[0], 0)]
+    nn = sum(len(by[u]["this"]) for u in new)
+    ne = sum(not r["ok"] for u in new for r in by[u]["this"])
+
+    def load(rs):
+        return sum(r["opp"]["carry_forgot"] + r["opp"]["five"] for r in rs) / len(rs)
+    lt, lp = load(this), load(prev)
+    level = {"dir": "up" if nn >= 0.15 * len(this) else "down" if lt <= lp * 0.85 else "same",
+             "new": sorted(new, key=lambda u: -len(by[u]["this"])), "n": nn, "share": nn / len(this) * 100,
+             "rate": ne / nn * 100 if nn else None, "load_this": lt, "load_prev": lp}
+    # 3) 速さ（同じ単元の、正解までの時間の中央値）と量
+    ratios, weights = [], []
+    for u in common:
+        t = [r["latency_ms"] for r in by[u]["this"] if r["ok"] and r.get("latency_ms")]
+        q = [r["latency_ms"] for r in by[u]["prev"] if r["ok"] and r.get("latency_ms")]
+        if len(t) >= 5 and len(q) >= 5:
+            ratios.append(statistics.median(t) / statistics.median(q))
+            weights.append(len(t))
+    speed = sum(r * w for r, w in zip(ratios, weights)) / sum(weights) if weights else None
+    days = {wk: len({r["at"][:5] for r in rs}) for wk, rs in (("this", this), ("prev", prev))}
+    # 全体の誤答率の差が偶然の範囲かどうか
+    et, ep = sum(not r["ok"] for r in this), sum(not r["ok"] for r in prev)
+    pool = (et + ep) / (len(this) + len(prev))
+    se = (pool * (1 - pool) * (1 / len(this) + 1 / len(prev))) ** 0.5
+    raw_clear = bool(se) and abs(et / len(this) - ep / len(prev)) / se >= 1.64
+    # 判定
+    a, lv = acc["dir"], level["dir"]
+    unsettled = lv == "up" and level["rate"] is not None and level["rate"] >= 25
+    if a == "up" and lv != "down":
+        verdict, tone = "意味があった" + ("（ただし、新しい単元はまだ身についていない）" if unsettled else ""), "good"
+    elif a == "up":
+        verdict, tone = "一部に意味があった（正確さは上がったが、内容はやさしくなった）", "mid"
+    elif a == "down" and lv == "up":
+        verdict, tone = "判断は保留（むずかしくした分、誤答が増えた）", "mid"
+    elif a == "down":
+        verdict, tone = "後退している", "bad"
+    elif lv == "up":
+        verdict, tone = ("一部に意味があった（先には進んだが、まだ身についていない）", "mid") if unsettled \
+            else ("意味があった（むずかしい内容に進み、正確さを保った）", "good")
+    elif a is None:
+        verdict, tone = "判定できない（前週と同じ単元を解いていない）", "mid"
+    else:
+        verdict, tone = "伸びは確認できない", "bad"
+    lines = []
+    if a is None:
+        lines.append("正確さ：前週も今週も10問以上解いた単元がなく、比べられません")
+    else:
+        word = {"up": "はっきり下がりました", "down": "はっきり上がりました", "same": "差は偶然の範囲です"}[a]
+        lines.append(f"正確さ（前週と同じ単元だけで比較・{acc['n']}問）：誤答率 {acc['prev']:.0f}% → <b>{acc['this']:.0f}%</b>。{word}")
+    if lv == "up":
+        names = "・".join(u.split("｜")[0].replace("初級・", "") for u in level["new"][:2])
+        lines.append(f"内容のレベル：上がりました。新しい単元（{names}{' など' if len(level['new']) > 2 else ''}）が解答の{level['share']:.0f}%。"
+                     f"その誤答率は <b>{level['rate']:.0f}%</b>" + ("で、まだ身についていません" if unsettled else "です"))
+    else:
+        word = "下がりました" if lv == "down" else "変わっていません"
+        lines.append(f"内容のレベル：{word}（新しい単元なし。補数を使う動きは1問あたり {lp:.1f}回 → {lt:.1f}回）")
+    tail = f"解答 {len(prev)}問 → {len(this)}問（学習 {days['prev']}日 → {days['this']}日）"
+    if speed is not None:
+        pc = abs(1 - speed) * 100
+        tail += f"。同じ単元の正解までの時間は{'ほぼ同じ' if pc < 10 else f'約{pc:.0f}%' + ('短く' if speed < 1 else '長く') + 'なりました'}"
+    lines.append("量と速さ：" + tail)
+    return {"verdict": verdict, "tone": tone, "lines": lines, "acc": acc, "level": level, "raw_clear": raw_clear}
 
 
 def per100(week, sub):
@@ -456,7 +565,8 @@ def build_once(report, sm, out):
     if rt and rp:
         diff = et / rt * 100 - ep / rp * 100
         points.append(f"誤答率は {pct(ep, rp)} → <b>{pct(et, rt)}</b>（{abs(diff):.1f}ポイント"
-                      f"{'下がりました' if diff < 0 else '上がりました'}）")
+                      f"{'下がりました' if diff < 0 else '上がりました'}"
+                      + ("" if not sm["assess"] or sm["assess"]["raw_clear"] else "。ただし差は偶然の範囲") + "）")
     elif rt:
         points.append(f"誤答率は <b>{pct(et, rt)}</b>（前週は解答なし）")
     if top:
@@ -470,6 +580,15 @@ def build_once(report, sm, out):
               table([["項目", "今週", "前週"], ["解答数（足し算・引き算）", f"{rt}問", f"{rp}問"],
                      ["誤答数", f"{et}問", f"{ep}問"], ["誤答率", pct(et, rt), pct(ep, rp)]],
                     [70 * mm, 50 * mm, 50 * mm], number_cols=(1, 2))])]
+
+    # 今週の取り組みの判定（きびしめ）
+    if sm["assess"]:
+        a = sm["assess"]
+        col = {"good": GREEN, "mid": ACCENT, "bad": colors.HexColor("#b3261e")}[a["tone"]]
+        big = ParagraphStyle("verdict", parent=S["big"], textColor=col, fontSize=S["big"].fontSize * 0.9)
+        story += [KeepTogether([Paragraph("今週の取り組みの判定", S["h1"]),
+                  boxed([Paragraph(f"<b>{a['verdict']}</b>", big)] + [Paragraph("・" + x, S["body"]) for x in a["lines"]],
+                        bg=colors.white, border=col)])]
 
     # いまのボトルネック
     story.append(Paragraph("いまのボトルネック", S["h1"]))
@@ -624,7 +743,8 @@ def slack_text(report, sm):
     lines = [f"そろばん ミスの傾向（{md(report['period_start'])}〜{md(report['period_end'])}）"]
     if not tw["e"]:
         return "\n".join(lines + ["今週は集計対象の誤答はありませんでした"])
-    lines.append(f"誤答率 {pct(tw['e'], tw['n'])}（前週 {pct(pw['e'], pw['n'])}）※足し算・引き算")
+    lines.append(f"誤答率 {pct(tw['e'], tw['n'])}（前週 {pct(pw['e'], pw['n'])}）※足し算・引き算"
+                 + (f"｜今週の判定：{sm['assess']['verdict']}" if sm["assess"] else ""))
     if sm["top"]:
         tips, _ = tips_of(sm["sub"], sm["pairs"], sm["stage"])
         lines.append(f"いまのボトルネック：{GROUPS[sm['top']]['short']}｜{SUBS[sm['sub']]['name']}"
