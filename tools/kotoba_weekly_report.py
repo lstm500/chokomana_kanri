@@ -1,7 +1,7 @@
 """国語（ことば）つまずきレポート 週次PDF（A4・最大4ページ程度）。
 
 使い方:
-    python3 tools/kotoba_weekly_report.py report.json out.pdf
+    python3 tools/kotoba_weekly_report.py report.json out.pdf [report_prev.json]
     （Slack投稿用の要約を out.pdf.slack.txt にも書き出す）
 
 report.json は Supabase の
@@ -19,6 +19,11 @@ SQLの控えは chokomana_kokugo_kotoba/db/kotoba_unit_diagnosis_v3.sql）。
 前提（PREREQ_RULES。教材の中身から人が決めた仮の対応）を遡り、アプリの記録（skills）で状態を確かめる。
 判定の線（直近5回の正答率 80%以上＝身についている、60%未満＝つまずき、5問未満＝記録が少ない）は、
 算数・そろばんの prereq_trace.py と同じ。
+
+先週からの変化（2026-12-26）：report_prev.json（同じ関数を7日前の時点で呼んだ結果。
+    select public.cm_kotoba_weekly_report_v3('<profile_id>', now() - interval '7 days');）を渡すと、
+先週の真の原因の誤答が今週どう変わったか（その単元で解いた数に対する割合）を比べ、増えていればまずそれを書き、
+減っていれば家庭での取り組みが効いている可能性に触れたうえで、課題を先週の結果に合わせて言いかえる（KIND_NEXT）。
 """
 import json
 import os
@@ -301,6 +306,104 @@ KIND_TASK = {
 }
 
 
+# 先週と同じ原因が続いたときの課題。（減ったとき＝次の段階へ進める, 減らなかったとき＝やり方を変える）
+KIND_NEXT = {
+    "knowledge": ("同じ教え方を続け、覚えた言葉を会話の中で1日1回使う段階へ進める",
+                  "一度に教える言葉を1日2〜3語にしぼり、教えた翌日に同じ言葉を必ずもう一度出す"),
+    "prereq": ("手前の内容の練習を続け、直近5回80%以上になったら、止めていた問題を少しずつ戻す",
+               "いまの問題をいったん止めて、手前の内容だけにしぼる。それでも変わらなければ、さらに手前を確かめる"),
+    "question": ("問いの言い直しを続け、声に出さず頭の中で言い直す段階へ進める",
+                 "親が問いを読み、子どもが「何をさがすか」を声に出して言えてから、選択肢を見せる"),
+    "usage": ("子どもが作った場面や文を、その日の会話や日記で1回使う段階へ進める",
+              "子どもに場面を作らせる前に、親が場面を2つ示し、どちらで使うかを選ばせる"),
+    "retain": ("復習の間隔を、数日から1週間に広げる", "復習の間隔を短くし、教えた翌日と3日後の2回、同じ言葉を出す"),
+    "text": ("読み上げなしで解く問題を少しずつ増やす", "まず親と一緒に問題文を声に出して読み、読めない字に印をつけてから解く"),
+    "skill": ("同じやり方で、少し長い文章に進む", "答えを選ぶ前に、根拠になる文を指で示させる"),
+}
+FACTOR_NEXT = {
+    "grammar_term": ("「うごき・ようす・名前」の言い分けを続け、アプリの分類（中級）を1日に数問だけ戻す",
+                     "アプリの分類（中級）はいったん止め、カードや身の回りの言葉で「うごき・ようす・名前」の仲間分けを先にする。言い分けられるようになってから再開する"),
+    "meaning_missing": ("意味の問題を続け、正解できた言葉から場面・穴埋めに戻す", "場面・穴埋めはいったん止め、意味の問題だけにしぼる"),
+}
+CHANGE_POINTS, CHANGE_MIN_ANSWERS = 5, 5  # 割合の差がこのポイント未満なら「ほぼ同じ」。その週の解答がこれ未満なら比べない
+
+
+def week_kinds(u):
+    """その週（直近7日）の誤答を、原因の種類ごとに数える。"""
+    out = {}
+    for f in u.get("factors", []):
+        k = KIND_OF.get(f["factor"], "skill")
+        out[k] = out.get(k, 0) + (f.get("n7") or 0)
+    return out
+
+
+def report_skills(u):
+    return u.get("_skills") or []
+
+
+def compare(u, d, prev_report):
+    """先週の真の原因の誤答が、今週どう変わったか。比べられないときは None。"""
+    if not prev_report or not d:
+        return None
+    pu = next((x for x in prev_report.get("units", []) if x["unit"] == u["unit"]), None)
+    pd = diagnose(prev_report, pu) if pu else None
+    if not pd or pd["kind"] in ("hold", "check"):
+        return None
+    kind = pd["kind"]
+    a_now, a_prev = u.get("answers_7d") or 0, pu.get("answers_7d") or 0
+    same = d["kind"] == kind and d["short"].split("」")[0] == pd["short"].split("」")[0]
+    base = {"prev_title": cause_title(pd), "kind": kind, "same": same, "task": None, "why": None}
+    keep = "課題は先週のまま続けます。" if same else ""
+    if pd.get("root_key"):
+        # 先週の真の原因が「手前の内容」だったときは、その内容の直近5回の正答率で比べる。
+        key = pd["root_key"]
+        now_row = next((r for r in report_skills(u) if (r["unit"], r["sub"], r["level"]) == key), None)
+        old_row = next((r for r in prev_report.get("skills", []) if (r["unit"], r["sub"], r["level"]) == key), None)
+        name = skill_label(key)
+        if not now_row or not old_row or now_row["n_all"] == old_row["n_all"]:
+            return {**base, "status": "unknown",
+                    "text": f"先週の真の原因は「{cause_title(pd)}」でした。今週は「{name}」を解いていないため、変わったかどうかは判断できません。{keep}"}
+        r_now, r_prev = now_row["r5_ok"] / now_row["r5_n"] * 100, old_row["r5_ok"] / old_row["r5_n"] * 100
+        figure = f"手前の「{name}」の直近5回の正答率は、先週{r_prev:.0f}% → 今週{r_now:.0f}%"
+        status = "down" if r_now - r_prev >= 20 else "up" if r_prev - r_now >= 20 else "flat"
+        if status == "up":
+            text = f"<b>先週より悪くなっています。</b>{figure}。先週の課題では足りていない可能性があるので、やり方を変えます。"
+        elif status == "down":
+            text = f"{figure}に上がりました。先週からのご家庭での取り組みが、効果を上げている可能性があります。"
+        else:
+            text = f"{figure}で、ほぼ変わっていません。"
+    else:
+        if a_now < CHANGE_MIN_ANSWERS or a_prev < CHANGE_MIN_ANSWERS:
+            which = "今週" if a_now < CHANGE_MIN_ANSWERS else "先週"
+            return {**base, "status": "unknown",
+                    "text": f"先週の真の原因は「{cause_title(pd)}」でした。{which}はこの単元をほとんど解いていないため"
+                            f"（先週{a_prev}問・今週{a_now}問）、誤答が増えたか減ったかは判断できません。{keep}"}
+        e_now, e_prev = week_kinds(u).get(kind, 0), week_kinds(pu).get(kind, 0)
+        r_now, r_prev = e_now / a_now * 100, e_prev / a_prev * 100
+        figure = f"「{KINDS[kind]}」の誤答は、先週{a_prev}問中{e_prev}問（{r_prev:.0f}%）→ 今週{a_now}問中{e_now}問（{r_now:.0f}%）"
+        status = "up" if r_now - r_prev >= CHANGE_POINTS else "down" if r_prev - r_now >= CHANGE_POINTS else "flat"
+        if status == "up":
+            text = f"<b>先週より誤答が増えています。</b>{figure}。先週の課題では足りていない可能性があるので、やり方を変えます。"
+        elif status == "down":
+            text = f"{figure}に減りました。先週からのご家庭での取り組みが、効果を上げている可能性があります。"
+        else:
+            text = f"{figure}で、ほぼ変わっていません。"
+    text = f"先週の真の原因は「{cause_title(pd)}」でした。" + text if status != "up" else text + f"（先週の真の原因：{cause_title(pd)}）"
+    out = {**base, "status": status, "text": text}
+    if same and kind in KIND_NEXT:
+        go_on, change = FACTOR_NEXT.get(d.get("root_factor"), KIND_NEXT[kind])
+        if status == "down":
+            out["task"] = go_on
+            out["why"] = "先週の課題で誤答が減っているので、同じ内容をくり返すより、一歩先へ進めるほうが力になるためです。"
+        else:
+            out["task"] = change
+            out["why"] = ("先週の課題を続けても誤答が" + ("増えている" if status == "up" else "減っていない")
+                          + "ので、同じ助言をくり返さず、やり方を変えるためです。" + d["why"])
+    elif not same:
+        out["text"] += f"今週の真の原因は「{cause_title(d)}」に変わったので、課題も入れかえます。"
+    return out
+
+
 def skill_label(key):
     unit, sub, level = key
     name = UNIT_NAMES.get(unit, unit)
@@ -391,7 +494,9 @@ def diagnose(report, u):
     tips = factor_info(u["unit"], top["factor"])["tips"] if top else []
     where = f"誤答がいちばん多いのは「{skill_label(focus)}」（直近4週の誤答{focus_row['ng4w']}問）です。"
     new = stage_counts(u)[1]
+    root_key = root_factor = None
     if roots:
+        root_key = roots[0]["key"]
         b = roots[0]
         name = skill_label(b["key"])
         kind = "prereq"
@@ -404,6 +509,7 @@ def diagnose(report, u):
         kind = "prereq"
         fac = max((f for f in u["factors"] if KIND_OF.get(f["factor"]) == "prereq"), key=lambda f: f["n"])
         info = factor_info(u["unit"], fac["factor"])
+        root_factor = fac["factor"]
         short = info["name"]
         ok_pre = [n for n in flat if n["state"] == "ok"]
         cause = (where + info["what"] + (f"手前の「{skill_label(ok_pre[0]['key'])}」は身についています（{skill_figure(ok_pre[0]['row'])}）。" if ok_pre else "")
@@ -434,7 +540,7 @@ def diagnose(report, u):
             task = "。".join(tips)
     second = ranked[1] if len(ranked) > 1 and ranked[1][0] >= 0.7 * ranked[0][0] and kind == main else None
     return {"kinds": ranked, "hold": kinds.get("hold", 0), "kind": kind, "short": short, "cause": cause, "task": task, "why": why,
-            "rows": flat, "second": second, "wrong": wrong}
+            "rows": flat, "second": second, "wrong": wrong, "root_key": root_key, "root_factor": root_factor}
 
 
 def cause_title(d):
@@ -517,9 +623,11 @@ def second_note(u, top):
     return ""
 
 
-def cause_block(d, name=""):
-    """真の原因：前提を遡った表と、課題・なぜこの課題か。"""
+def cause_block(d, name="", trend=None):
+    """真の原因：先週からの変化、前提を遡った表、課題・なぜこの課題か。"""
     inner = [Paragraph(f"<b>{name}の真の原因　{cause_title(d)}</b>", S["h2"])]
+    if trend:
+        inner += [Paragraph("<b>先週からの変化：</b>" + trend["text"], S["cell"]), Spacer(1, 1 * mm)]
     if d["rows"]:
         rows = [["もとになる内容（前提）", "なぜ要るか", "状態", "アプリの記録"]]
         for n in d["rows"]:
@@ -531,13 +639,15 @@ def cause_block(d, name=""):
     else:
         inner.append(Paragraph("この単元には、アプリの中で遡れる前提の単元がありません。", S["note"]))
     inner.append(Paragraph(d["cause"] + (f"次に多いのは「{KINDS[d['second'][1]]}」（{d['second'][0]}問）で、差はわずかです。" if d["second"] else ""), S["cell"]))
-    if d["task"]:
-        inner += [Spacer(1, 1 * mm), Paragraph(f"<b>課題：</b>{d['task']}", S["cell"]),
-                  Paragraph(f"<b>なぜこの課題か：</b>{d['why']}", S["cell"])]
+    task, why = (trend["task"], trend["why"]) if trend and trend.get("task") else (d["task"], d["why"])
+    if task:
+        label = "今週の課題（先週から変更）：" if trend and trend.get("task") else "課題："
+        inner += [Spacer(1, 1 * mm), Paragraph(f"<b>{label}</b>{task}", S["cell"]),
+                  Paragraph(f"<b>なぜこの課題か：</b>{why}", S["cell"])]
     return boxed(inner, bg=colors.white, border=GREEN, pad=6)
 
 
-def unit_block(u, out, temp, idx, big=False, diag=None):
+def unit_block(u, out, temp, idx, big=False, diag=None, prev_u=None, trend=None):
     """左：ボトルネックと対策、右：段階ごとの誤答数。"""
     wrong = u["answers"] - u["correct"]
     flow = flow_of(u["unit"])
@@ -566,9 +676,14 @@ def unit_block(u, out, temp, idx, big=False, diag=None):
                  Paragraph(f"判定できた誤答 {sum(f['n'] for f in staged)}問のうち <b>{top['n']}問</b>"
                            f"（{pct(top['n'], sum(f['n'] for f in staged))}）がこの段階です。" + second_note(u, top), S["cell"]),
                  Spacer(1, 1 * mm), Paragraph(info["what"], S["cell"])]
+        if prev_u and (prev_u.get("answers_7d") or 0) >= CHANGE_MIN_ANSWERS and (u.get("answers_7d") or 0) >= CHANGE_MIN_ANSWERS:
+            before = next((f.get("n7") or 0 for f in prev_u.get("factors", []) if f["factor"] == top["factor"]), 0)
+            inner.append(Paragraph(f"この段階の誤答：先週{prev_u['answers_7d']}問中{before}問 → 今週{u['answers_7d']}問中{top.get('n7') or 0}問", S["cell"]))
         if info["tips"]:
             inner += [Spacer(1, 1 * mm), Paragraph("<b>おうちでできること</b>", S["cell"])]
             inner += [Paragraph("・" + t, S["cell"]) for t in info["tips"]]
+            if trend and trend.get("task"):
+                inner.append(Paragraph("※ここは毎週同じ内容です。今週は、下の「今週の課題（先週から変更）」を優先してください。", S["cell"]))
         left = boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=7, width=left_w)
     else:
         reason = (f"誤答が{wrong}問と少ないため" if wrong < MIN_ERRORS
@@ -607,7 +722,7 @@ def examples_table(u, top, heading=True):
             table(rows, [36 * mm, 40 * mm, 44 * mm, 50 * mm])]
 
 
-def slack_text(report):
+def slack_text(report, prev_report=None):
     """Slack投稿の本文（短い要約）。"""
     summ = report.get("summary") or {}
     this, prev = summ.get("this", {}), summ.get("prev", {})
@@ -625,10 +740,15 @@ def slack_text(report):
             f"{UNIT_NAMES.get(u['unit'], u['unit'])}＝{factor_info(u['unit'], t['factor'])['name']}" for u, t in tops))
     else:
         lines.append("いまのボトルネック：誤答が少なく、まだ判定できる単元がありません")
+    trends = [(u, compare({**u, "_skills": report.get("skills") or []}, diagnose(report, u), prev_report)) for u in report.get("units", [])]
+    ups = [UNIT_NAMES.get(u["unit"], u["unit"]) for u, t in trends if t and t["status"] == "up"]
+    downs = [UNIT_NAMES.get(u["unit"], u["unit"]) for u, t in trends if t and t["status"] == "down"]
+    if ups or downs:
+        lines.append("先週から：" + "／".join(x for x in ("誤答が増えた＝" + "・".join(ups) if ups else "", "誤答が減った＝" + "・".join(downs) if downs else "") if x))
     return "\n".join(lines)
 
 
-def build(report, out):
+def build(report, out, prev_report=None):
     summ = report.get("summary") or {}
     this, prev = summ.get("this", {}), summ.get("prev", {})
     ra = report.get("read_aloud") or {}
@@ -649,6 +769,14 @@ def build(report, out):
         points.append(f"今週は {this['answers']}問（{this.get('units', 0)}単元）、正答率 <b>{pct(this['correct'], this['answers'])}</b>"
                       + (f"（前週 {pct(prev['correct'], prev['answers'])}）" if prev.get("answers") else ""))
     diags = {u["unit"]: diagnose(report, u) for u in units}
+    trends = {u["unit"]: compare({**u, "_skills": report.get("skills") or []}, diags[u["unit"]], prev_report) for u in units}
+    prev_units = {x["unit"]: x for x in (prev_report or {}).get("units", [])}
+    ups = [UNIT_NAMES.get(k, k) for k, t in trends.items() if t and t["status"] == "up"]
+    downs = [UNIT_NAMES.get(k, k) for k, t in trends.items() if t and t["status"] == "down"]
+    if ups:
+        points.append("<b>先週より誤答が増えた単元：" + "・".join(ups) + "</b>（先週の真の原因の誤答の割合で比較）")
+    if downs:
+        points.append("先週より誤答が減った単元：" + "・".join(downs) + "（ご家庭での取り組みが効いている可能性があります）")
     shown = 0
     for u, t in tops:
         d = diags.get(u["unit"])
@@ -703,6 +831,9 @@ def build(report, out):
         f"（直近5回の正答率が{OK_RATE}%以上＝身についている、{WEAK_RATE}%未満＝つまずき、その間＝不安定、{SKILL_MIN_N}問未満＝記録が少ない）。"
         "「単純な知識不足」はその言葉を知らないだけのもの、「前提知識不足」は手前の内容が固まっていないものです。"
         "前提の対応は、教材の中身から人が決めた仮のものです。"
+        "「先週からの変化」は、先週の時点の記録を今の判定ルールで計算し直したものと比べています（先週のPDFの表記とは異なる場合があります）。"
+        f"比べるのは、その週に単元で解いた数に対する誤答の割合で、差が{CHANGE_POINTS}ポイント未満は「ほぼ変わらない」、"
+        f"どちらかの週の解答が{CHANGE_MIN_ANSWERS}問未満なら比べません。誤答が減った理由が家庭での取り組みかどうかは、記録からは断定できません。"
         "「本人：」は、間違えたあとに子ども自身が選んだ理由です。「（入れかえの選択肢）」は、ほかの問題から借りた選択肢で、文字の記録がないものです。"
         "3〜4択のため、以前の正解が当て推量だった場合もあります。数えるのは各問題の最初の答えだけです。"
         f"誤答が{MIN_ERRORS}問未満の単元、いちばん多い段階が{MIN_FACTOR}問未満、または判定できた誤答の{MIN_SHARE * 100:.0f}%未満の単元は判断保留にしています。"
@@ -711,11 +842,11 @@ def build(report, out):
     # 単元ごとの詳細（1ページ目の残りから順に並べる。1単元は途中で分けない）
     for i, (u, t) in enumerate(tops, 1):
         d = diags.get(u["unit"])
-        flows, top = unit_block(u, out, temp, i, big=False, diag=d)
+        flows, top = unit_block(u, out, temp, i, big=False, diag=d, prev_u=prev_units.get(u["unit"]), trend=trends.get(u["unit"]))
         # 1単元は「見出し＋段階」「真の原因」「実例」の3つに分け、それぞれは途中で分けない（ページの空きを減らす）。
         story.append(KeepTogether([Paragraph(f"{i}. {UNIT_NAMES.get(u['unit'], u['unit'])}", S["h1"])] + flows))
         if d:
-            story += [Spacer(1, 1.5 * mm), cause_block(d, UNIT_NAMES.get(u["unit"], u["unit"]))]
+            story += [Spacer(1, 1.5 * mm), cause_block(d, UNIT_NAMES.get(u["unit"], u["unit"]), trends.get(u["unit"]))]
         ex = examples_table(u, top, heading=False)
         if ex:
             story.append(KeepTogether(ex))
@@ -744,19 +875,30 @@ def build(report, out):
             os.remove(p)
 
 
-if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit(__doc__)
-    with open(sys.argv[1], encoding="utf-8") as fh:
+def load(path):
+    with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
     if isinstance(data, list):  # execute_sql の結果をそのまま保存した場合
         data = data[0]
         data = next(iter(data.values())) if isinstance(data, dict) and len(data) == 1 else data
     if isinstance(data, str):
         data = json.loads(data)
-    build(data, sys.argv[2])
+    return data
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (3, 4):
+        sys.exit(__doc__)
+    data = load(sys.argv[1])
+    prev_data = None
+    if len(sys.argv) == 4:  # 先週の時点の結果。読めなくても、比べる欄を出さないだけでレポートは作る。
+        try:
+            prev_data = load(sys.argv[3])
+        except (OSError, ValueError) as exc:
+            print(f"先週の結果を読めませんでした（比べる欄は出しません）: {exc}", file=sys.stderr)
+    build(data, sys.argv[2], prev_data)
     with open(sys.argv[2] + ".slack.txt", "w", encoding="utf-8") as fh:
-        fh.write(slack_text(data))
+        fh.write(slack_text(data, prev_data))
     print(sys.argv[2])
     # 親と学習しようリスト用（みまもりに取り込む）
     import parent_study
