@@ -24,6 +24,10 @@ SQLの控えは chokomana_kokugo_kotoba/db/kotoba_unit_diagnosis_v3.sql）。
     select public.cm_kotoba_weekly_report_v3('<profile_id>', now() - interval '7 days');）を渡すと、
 先週の真の原因の誤答が今週どう変わったか（その単元で解いた数に対する割合）を比べ、増えていればまずそれを書き、
 減っていれば家庭での取り組みが効いている可能性に触れたうえで、課題を先週の結果に合わせて言いかえる（KIND_NEXT）。
+
+今週の取り組みの評価（2026-12-26）：report.json の effort・effort_cells から、量・内容のレベル・同じ条件での正答率・
+まちがえた言葉の解き直し・正解した言葉の維持などを先週と比べ、きびしめの線で ○△× を付ける（effort_review）。
+全体の正答率は、解いた単元や級が変わると上下するので、それだけでは成果と判定しない。
 """
 import json
 import os
@@ -722,6 +726,106 @@ def examples_table(u, top, heading=True):
             table(rows, [36 * mm, 40 * mm, 44 * mm, 50 * mm])]
 
 
+# ── 今週の取り組みの評価（きびしめ）──
+EFFORT_MIN = 5  # 比べるのに要る問題数
+
+
+def effort_review(report):
+    """今週の取り組みを先週と比べる。effort（v3）がないときは None。
+    戻り値：{"verdict", "good": [...], "bad": [...], "rows": [[視点, 先週, 今週, 判定], ...]}"""
+    eff = report.get("effort") or {}
+    t, p = eff.get("this"), eff.get("prev")
+    if not t or not p or not t.get("n") or not p.get("n"):
+        return None
+    cells = report.get("effort_cells") or []
+    rate = lambda ok, n: ok / n * 100 if n else None
+    show = lambda ok, n: f"{rate(ok, n):.0f}%（{n}問）" if n else "－"
+    rows, marks, good, bad = [], {}, [], []
+
+    def add(key, name, before, after, mark, note=""):
+        marks[key] = mark
+        rows.append([name, before, after, mark + (f"　{note}" if note else "")])
+
+    # 1. 量
+    m = "○" if t["n"] >= p["n"] and t["days"] >= p["days"] else "△" if t["n"] >= 0.8 * p["n"] and t["days"] >= p["days"] - 1 else "×"
+    add("volume", "量（学習した日数・解答数）", f"{p['days']}日・{p['n']}問", f"{t['days']}日・{t['n']}問", m)
+    if m == "×":
+        bad.append(f"量が減った（{p['n']}問→{t['n']}問）")
+    # 2. 内容のレベル
+    upper = lambda wk: sum(c["n"] for c in cells if c["wk"] == wk and c["level"] in ("intermediate", "advanced"))
+    up_t, up_p = rate(upper("this"), t["n"]), rate(upper("prev"), p["n"])
+    m = "○" if up_t - up_p >= 5 else "×" if up_p - up_t >= 5 else "△"
+    add("level", "内容のレベル（中級以上の割合）", f"{up_p:.0f}%", f"{up_t:.0f}%", m, "上がった" if m == "○" else "下がった" if m == "×" else "変わらず")
+    if m == "○":
+        good.append(f"中級以上の問題が{up_p:.0f}%→{up_t:.0f}%に増えた")
+    # 3. 同じ条件での正答率（先週も今週も解いた単元・級だけで比べる）
+    cur = {(c["unit"], c["level"]): c for c in cells if c["wk"] == "this"}
+    old = {(c["unit"], c["level"]): c for c in cells if c["wk"] == "prev"}
+    both = [k for k in cur if k in old and cur[k]["n"] >= 4 and old[k]["n"] >= 4]
+    if both:
+        n = sum(cur[k]["n"] for k in both)
+        now = sum(cur[k]["ok"] for k in both) / n * 100
+        was = sum(old[k]["ok"] / old[k]["n"] * cur[k]["n"] for k in both) / n * 100
+        m = "○" if now - was >= 5 else "×" if was - now >= 5 else "△"
+        add("like", "同じ単元・級での正答率", f"{was:.0f}%", f"{now:.0f}%（{n}問）", m, "上がった" if m == "○" else "下がった" if m == "×" else "ほぼ同じ")
+        (good if m == "○" else bad if m == "×" else []).append(f"同じ単元・級で比べた正答率が{was:.0f}%→{now:.0f}%")
+        for k in both:
+            a, b = cur[k]["ok"] / cur[k]["n"] * 100, old[k]["ok"] / old[k]["n"] * 100
+            if b - a >= 10 and cur[k]["n"] >= EFFORT_MIN:
+                bad.append(f"{skill_label((k[0], 'main', k[1]))}は{b:.0f}%→{a:.0f}%に下がった")
+    else:
+        add("like", "同じ単元・級での正答率", "－", "－", "－", "先週と同じ単元・級がなく、比べられない")
+        bad.append("先週と同じ単元・級を解いていないので、正答率が上がったかは確かめられない")
+    # 4. まちがえた言葉の解き直し
+    if t["retry_n"] >= EFFORT_MIN:
+        r = rate(t["retry_ok"], t["retry_n"])
+        m = "○" if r >= 70 else "×" if r < 50 else "△"
+        add("retry", "前回まちがえた言葉の解き直し", show(p["retry_ok"], p["retry_n"]), show(t["retry_ok"], t["retry_n"]), m)
+        (good if m == "○" else bad if m == "×" else []).append(f"前回まちがえた言葉の{r:.0f}%を今回は正解した")
+    else:
+        add("retry", "前回まちがえた言葉の解き直し", show(p["retry_ok"], p["retry_n"]), f"{t['retry_n']}問", "×", "解き直しが少なく、直ったか確かめられない")
+        bad.append(f"前回まちがえた言葉の解き直しが{t['retry_n']}問しかない")
+    # 5. 正解した言葉の維持
+    if t["keep_n"] >= EFFORT_MIN:
+        r = rate(t["keep_ok"], t["keep_n"])
+        m = "○" if r >= 85 else "×" if r < 75 else "△"
+        add("keep", "前回正解した言葉の維持", show(p["keep_ok"], p["keep_n"]), show(t["keep_ok"], t["keep_n"]), m)
+        if m != "○":
+            bad.append(f"前回正解した言葉の{100 - r:.0f}%を今回はまちがえた（定着がまだ弱い）")
+    else:
+        add("keep", "前回正解した言葉の維持", show(p["keep_ok"], p["keep_n"]), f"{t['keep_n']}問", "－", "復習が少なく、比べられない")
+    # 6. 新しい言葉
+    add("new", "初めて出た言葉（数・正答率）", show(p["new_ok"], p["new_n"]), show(t["new_ok"], t["new_n"]),
+        "○" if t["new_n"] > p["new_n"] else "△", "広げた" if t["new_n"] > p["new_n"] else "広げていない")
+    # 7. 自分で読む
+    tx_t, tx_p = rate(t["text_n"], t["text_n"] + t["voice_n"]), rate(p["text_n"], p["text_n"] + p["voice_n"])
+    if tx_t is not None and tx_p is not None:
+        m = "○" if tx_t - tx_p >= 5 else "×" if tx_p - tx_t >= 5 else "△"
+        add("text", "読み上げなしで解いた割合（正答率）", f"{tx_p:.0f}%（{pct(p['text_ok'], p['text_n'])}）", f"{tx_t:.0f}%（{pct(t['text_ok'], t['text_n'])}）", m,
+            "増えた" if m == "○" else "減った" if m == "×" else "変わらず")
+        if m != "○":
+            bad.append("読み上げなしで解く割合は増えていない")
+    # 8. 単元の幅（判定はしない）
+    gone = sorted({c["unit"] for c in cells if c["wk"] == "prev"} - {c["unit"] for c in cells if c["wk"] == "this"})
+    add("width", "取り組んだ単元", f"{p['units']}単元", f"{t['units']}単元", "－",
+        ("今週0問：" + "・".join(UNIT_NAMES.get(x, x) for x in gone[:5])) if gone else "")
+    if gone:
+        bad.append(f"先週解いた{len(gone)}単元は今週0問で、覚えているかを確かめていない")
+    core_bad = sum(marks.get(k) == "×" for k in ("level", "like", "retry", "keep"))
+    if marks.get("like") == "×" or core_bad >= 2:
+        verdict = "後退（今週の取り組みは、成果につながっていない）"
+    elif marks.get("like") == "○" and core_bad == 0 and marks.get("volume") != "×" and marks.get("retry") == "○":
+        verdict = "成果あり（レベルを上げても正答率が上がった）" if marks.get("level") == "○" else "成果あり（同じレベルの中で正答率が上がった）"
+    elif marks.get("like") == "－":
+        verdict = "判定できない（先週と比べられる問題を解いていない）"
+    else:
+        verdict = "横ばい（はっきりした成果とは言えない）"
+    raw_t, raw_p = rate(t["ok"], t["n"]), rate(p["ok"], p["n"])
+    if raw_t - raw_p >= 3 and marks.get("level") == "×":
+        bad.insert(0, f"全体の正答率は上がったが（{raw_p:.0f}%→{raw_t:.0f}%）、やさしい問題が増えたためで、力が付いたとは言えない")
+    return {"verdict": verdict, "good": good, "bad": bad, "rows": rows}
+
+
 def slack_text(report, prev_report=None):
     """Slack投稿の本文（短い要約）。"""
     summ = report.get("summary") or {}
@@ -729,6 +833,9 @@ def slack_text(report, prev_report=None):
     lines = [f"国語（ことば）つまずきレポート（{md(report['week_start'])}〜{md(report['period_end'])}）",
              f"今週 {this.get('answers', 0)}問・正答率 {pct(this.get('correct', 0), this.get('answers', 0))}"
              f"（前週 {pct(prev.get('correct', 0), prev.get('answers', 0))}）"]
+    review = effort_review(report)
+    if review:
+        lines.append("今週の取り組みの評価：" + review["verdict"])
     diags = [(u, diagnose(report, u)) for u in report.get("units", [])]
     diags = [(u, d) for u, d in diags if d and d["kind"] != "hold"][:3]
     tops = [(u, bottleneck(u)) for u in report.get("units", [])]
@@ -765,6 +872,13 @@ def build(report, out, prev_report=None):
 
     tops = [(u, bottleneck(u)) for u in units]
     points = []
+    review = effort_review(report)
+    if review:
+        points.append(f"<b>今週の取り組みの評価：{review['verdict']}</b>")
+        if review["good"]:
+            points.append("良かった点：" + "／".join(review["good"][:3]))
+        if review["bad"]:
+            points.append("足りない点：" + "／".join(review["bad"][:3]))
     if this.get("answers"):
         points.append(f"今週は {this['answers']}問（{this.get('units', 0)}単元）、正答率 <b>{pct(this['correct'], this['answers'])}</b>"
                       + (f"（前週 {pct(prev['correct'], prev['answers'])}）" if prev.get("answers") else ""))
@@ -773,10 +887,10 @@ def build(report, out, prev_report=None):
     prev_units = {x["unit"]: x for x in (prev_report or {}).get("units", [])}
     ups = [UNIT_NAMES.get(k, k) for k, t in trends.items() if t and t["status"] == "up"]
     downs = [UNIT_NAMES.get(k, k) for k, t in trends.items() if t and t["status"] == "down"]
-    if ups:
-        points.append("<b>先週より誤答が増えた単元：" + "・".join(ups) + "</b>（先週の真の原因の誤答の割合で比較）")
-    if downs:
-        points.append("先週より誤答が減った単元：" + "・".join(downs) + "（ご家庭での取り組みが効いている可能性があります）")
+    if ups or downs:
+        points.append("先週の真の原因の誤答：" + "／".join(x for x in (
+            "<b>増えた＝" + "・".join(ups) + "</b>" if ups else "",
+            "減った＝" + "・".join(downs) + "（ご家庭での取り組みが効いている可能性）" if downs else "") if x))
     shown = 0
     for u, t in tops:
         d = diags.get(u["unit"])
@@ -788,22 +902,29 @@ def build(report, out, prev_report=None):
             shown += 1
     v, tx = ra.get("voice", {}), ra.get("text", {})
     pair = report.get("read_aloud_paired") or {}
-    if pair.get("questions"):
-        points.append(f"同じ問題を両方の形で解いた {pair['questions']}問で比べると、正答率は読み上げあり <b>{pair['voice']:.0f}%</b>・"
-                      f"文字だけ <b>{pair['text']:.0f}%</b>（これまでの全記録）")
-    elif v.get("answers") and tx.get("answers"):
+    pair_text = (f"同じ問題を読み上げあり・文字だけの両方で解いた{pair['questions']}問で比べると、正答率は読み上げあり{pair['voice']:.0f}%・"
+                 f"文字だけ{pair['text']:.0f}%です（これまでの全記録）。") if pair.get("questions") else ""
+    if pair_text and not review:
+        points.append(pair_text)
+    elif not pair_text and v.get("answers") and tx.get("answers"):
         points.append(f"正答率は読み上げあり {pct(v['correct'], v['answers'])}・文字だけ {pct(tx['correct'], tx['answers'])}"
                       f"（直近4週、{v['answers'] + tx['answers']}問）")
     story += [Paragraph("今週のポイント", S["h1"]),
               boxed(Paragraph("<br/>".join("・" + p for p in points) or "今週は解答がありませんでした", S["body"]))]
 
-    story += [Paragraph("今週と前週", S["h1"]),
-              table([["項目", "今週", "前週"],
-                     ["解答数", f"{this.get('answers', 0)}問", f"{prev.get('answers', 0)}問"],
-                     ["正答率", pct(this.get("correct", 0), this.get("answers", 0)),
-                      pct(prev.get("correct", 0), prev.get("answers", 0))],
-                     ["取り組んだ単元", f"{this.get('units', 0)}", f"{prev.get('units', 0)}"]],
-                    [70 * mm, 50 * mm, 50 * mm], number_cols=(1, 2))]
+    if review:
+        story += [Paragraph("今週の取り組みは意味があったか（先週とくらべて）", S["h1"]),
+                  table([["視点", "先週", "今週", "判定"]] + review["rows"], [52 * mm, 32 * mm, 32 * mm, 54 * mm]),
+                  Paragraph("全体の正答率は、解いた単元や級が変わると上下するので、同じ単元・級どうしで比べています。"
+                            "「解き直し」「維持」は、同じ言葉の前回の答えと今回の答えを比べたものです。" + pair_text, S["note"])]
+    else:
+        story += [Paragraph("今週と前週", S["h1"]),
+                  table([["項目", "今週", "前週"],
+                         ["解答数", f"{this.get('answers', 0)}問", f"{prev.get('answers', 0)}問"],
+                         ["正答率", pct(this.get("correct", 0), this.get("answers", 0)),
+                          pct(prev.get("correct", 0), prev.get("answers", 0))],
+                         ["取り組んだ単元", f"{this.get('units', 0)}", f"{prev.get('units', 0)}"]],
+                        [70 * mm, 50 * mm, 50 * mm], number_cols=(1, 2))]
 
     # 単元の一覧（判定できた単元すべて）
     if units:
