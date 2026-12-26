@@ -83,8 +83,10 @@ def from_kotoba(report, report_key, unit_names, sub_names, bottleneck, factor_in
 
 
 # ── そろばん ──
-def from_soroban(period_end, report_key, examples):
-    """examples：soroban_weekly_report.py の study_examples()（ボトルネックの誤答例。教え方は問題ごと）。"""
+def from_soroban(period_end, report_key, examples, goal=None):
+    """examples：soroban_weekly_report.py の study_examples()（ボトルネックの誤答例。教え方は問題ごと）。
+    goal：復習-そろばん に入れる単元（{unit, total, per_day, gap}）。取り込み（cm_parent_study_ingest_v1）が
+    public.cm_soroban_goals に登録し、次の日から「復習-そろばん」に1日 per_day 問ずつ、合計 total 問まで出る。"""
     items = []
     for e in examples:
         terms, ops = e.get("terms") or [], e.get("ops") or []
@@ -104,7 +106,10 @@ def from_soroban(period_end, report_key, examples):
             "how": e.get("how") or "",
             "at": jst_iso(e.get("at"), period_end),
         })
-    return doc("soroban", report_key, period_end, items)
+    out = doc("soroban", report_key, period_end, items)
+    if goal and items:
+        out["goal"] = goal
+    return out
 
 
 def from_soroban_v2(report, report_key, groups_info, formula):

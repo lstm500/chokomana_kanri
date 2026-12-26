@@ -211,6 +211,12 @@ def summarize(report):
         out.update(top=top, sub=sub, sure=next(lab for th, lab in SURE if clear / known[top] >= th))
         out["pairs"] = pairs(use, sub)
         out.update(history(out, sub))
+        # 復習-そろばん に入れる単元：今週、この原因の誤答がいちばん多い単元（同じなら解答の多いほう）。1日3問・合計12問。
+        cand = [u for u in out["units"].values() if not u.get("other") and u["subs"].get(sub, 0) > 0]
+        out["goal"] = None
+        if cand:
+            u = max(cand, key=lambda u: (round(u["subs"][sub], 1), u["n_this"]))
+            out["goal"] = {"unit": u["unit"], "total": 12, "per_day": 3, "gap": SUBS[sub]["name"]}
         out["evidence"] = evidence(use, total, sub)
         ex = sorted((r for r in tw["errors"] if r["subs"].get(sub, 0) >= 0.3),
                     key=lambda r: (round(r["subs"][sub], 1), r["at"]), reverse=True)
@@ -637,6 +643,10 @@ def build_once(report, sm, out):
             inner += [GAP(2) if sm["history"] else GAP(0), Paragraph(f"<b>{STAGE_HEAD[sm['stage']]}</b>", S["body"])]
             inner += [Paragraph("・" + t, S["body"]) for t in tips]
             inner += [Paragraph(f"<b>できたかの目安</b>：{goal}", S["body"])]
+            if sm.get("goal"):
+                gl = sm["goal"]
+                inner += [Paragraph(f"<b>アプリの復習</b>：「きょう やること」の「復習-そろばん」に、この原因が多い単元"
+                                    f"「{gl['unit']}」を1日{gl['per_day']}問ずつ（合計{gl['total']}問）入れます", S["body"])]
             if sm["check"]:
                 inner += [Paragraph(f"<b>来週の確認</b>：{sm['check']}", S["body"])]
         story += [boxed(inner, bg=ACCENT_BG, border=ACCENT, pad=11), GAP(3)]
@@ -818,7 +828,8 @@ if __name__ == "__main__":
     with open(sys.argv[2] + ".slack.txt", "w", encoding="utf-8") as fh:
         fh.write(slack_text(data, summary))
     parent_study.write(sys.argv[2] + ".parent_study.json",
-                       parent_study.from_soroban(data.get("period_end"), key, study_examples(summary)))
+                       parent_study.from_soroban(data.get("period_end"), key, study_examples(summary),
+                                                 goal=summary.get("goal")))
     if not summary["weeks"]["this"]["e"]:
         print("NO_ERRORS 今週は集計対象の誤答がないため、PDFは作りません")
         sys.exit(0)
