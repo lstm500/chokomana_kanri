@@ -2396,12 +2396,14 @@ function timelineMedal(medal) {
   // 2026-12-25：メダルの横に「正解数/問題数」と、適当に答えたと見られる数（わかるときだけ）を出す。
   if (medal.correct_count != null && medal.total_count != null) {
     const guessed = guessCounts.get(String(medal.attempt_id || '').toLowerCase());
-    // 2026-12-28：速すぎる回答（正誤は問わない）にその場で注意を出した回数。2回以上の回はメダルの色が1段階下がる（検定は対象外）。
+    // 2026-12-28：アプリがその場で「速すぎる」と判定して注意を出した回答（正誤は問わない）は、その時点で「適当」に数える（保存先が合算して返す）。
+    // 同じ回に2回以上あるとメダルの色が1段階下がる（検定は対象外）。
     const haste = hasteCounts.get(String(medal.attempt_id || '').toLowerCase());
-    const score = textNode('span', '正解' + medal.correct_count + '/' + medal.total_count + '問' + (guessed != null ? '・適当' + guessed + '問' : '')
-      + (haste ? '・速すぎ注意' + haste.warned + '回' + (haste.lowered ? '（メダル1段階下げ）' : '') : ''), 'medal-score');
-    if (guessed > 0 || haste) score.dataset.guess = '1';
-    if (guessed != null || haste) score.title = '適当＝最初の答えがまちがいで、ふだん正解するときの半分より短い時間で答えた問題の数（目安）。速すぎ注意＝正誤に関わらず、その速さの回答にアプリがその場で注意を出した回数。同じ回に2回以上でメダルが1段階下がる。';
+    const guessedAll = haste ? Math.max(guessed || 0, haste.warned) : guessed;
+    const score = textNode('span', '正解' + medal.correct_count + '/' + medal.total_count + '問' + (guessedAll != null ? '・適当' + guessedAll + '問' : '')
+      + (haste && haste.lowered ? '（メダル1段階下げ）' : ''), 'medal-score');
+    if (guessedAll > 0) score.dataset.guess = '1';
+    if (guessedAll != null) score.title = '適当＝ふだん正解するときの半分より短い時間で答えた問題の数。アプリがその場で判定して注意を出した回答（正誤は問わない）と、最初の答えがまちがいだった速い回答を数える。同じ回に注意が2回以上でメダルが1段階下がる。';
     title.append(score);
   }
   body.append(title);
