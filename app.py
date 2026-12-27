@@ -2362,10 +2362,12 @@ const MEDAL_SYMBOL={gold:'🥇',silver:'🥈',bronze:'🥉'},MEDAL_NAME={gold:'�
 // 学習1回ごとの「適当に答えたと見られる問題の数」。保存先（chokomana-watch-answers）で数える。わからない回は null。
 const ANSWERS_API = API.replace('/chokomana-watch', '/chokomana-watch-answers');
 const guessCounts = new Map();
+// 2026-12-28：学習1回ごとの「速すぎる回答への注意」の回数と、その回のメダルが1段階下がったか（同じ保存先が返す。rule: haste-v1）。
+const hasteCounts = new Map();
 let guessOwner = '', guessBusy = false;
 async function loadGuessCounts() {
   const owner = token;
-  if (guessOwner !== owner) { guessCounts.clear(); guessOwner = owner; }
+  if (guessOwner !== owner) { guessCounts.clear(); hasteCounts.clear(); guessOwner = owner; }
   if (guessBusy || !state) return;
   const ids = [...new Set((state.medals || []).map(m => String(m.attempt_id || '').toLowerCase())
     .filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) && !guessCounts.has(id)))].slice(0, 300);
@@ -2375,7 +2377,10 @@ async function loadGuessCounts() {
     const { rows } = await api('attempt_answers', { attempts: ids }, ANSWERS_API);
     if (token !== owner) return;
     for (const id of ids) guessCounts.set(id, null);
-    for (const row of rows || []) guessCounts.set(String(row.attempt_id).toLowerCase(), row.guessed ?? null);
+    for (const row of rows || []) {
+      guessCounts.set(String(row.attempt_id).toLowerCase(), row.guessed ?? null);
+      if (row.warned > 0) hasteCounts.set(String(row.attempt_id).toLowerCase(), { warned: row.warned, lowered: !!row.lowered });
+    }
     if (page === 'home' && state) { renderHome(); renderTodayPlan(); }
   } catch {} finally { guessBusy = false; }
 }
@@ -2391,9 +2396,12 @@ function timelineMedal(medal) {
   // 2026-12-25：メダルの横に「正解数/問題数」と、適当に答えたと見られる数（わかるときだけ）を出す。
   if (medal.correct_count != null && medal.total_count != null) {
     const guessed = guessCounts.get(String(medal.attempt_id || '').toLowerCase());
-    const score = textNode('span', '正解' + medal.correct_count + '/' + medal.total_count + '問' + (guessed != null ? '・適当' + guessed + '問' : ''), 'medal-score');
-    if (guessed > 0) score.dataset.guess = '1';
-    if (guessed != null) score.title = '適当＝最初の答えがまちがいで、ふだん正解するときの半分より短い時間で答えた問題の数（目安）';
+    // 2026-12-28：速すぎる回答（正誤は問わない）にその場で注意を出した回数。2回以上の回はメダルの色が1段階下がる（検定は対象外）。
+    const haste = hasteCounts.get(String(medal.attempt_id || '').toLowerCase());
+    const score = textNode('span', '正解' + medal.correct_count + '/' + medal.total_count + '問' + (guessed != null ? '・適当' + guessed + '問' : '')
+      + (haste ? '・速すぎ注意' + haste.warned + '回' + (haste.lowered ? '（メダル1段階下げ）' : '') : ''), 'medal-score');
+    if (guessed > 0 || haste) score.dataset.guess = '1';
+    if (guessed != null || haste) score.title = '適当＝最初の答えがまちがいで、ふだん正解するときの半分より短い時間で答えた問題の数（目安）。速すぎ注意＝正誤に関わらず、その速さの回答にアプリがその場で注意を出した回数。同じ回に2回以上でメダルが1段階下がる。';
     title.append(score);
   }
   body.append(title);
