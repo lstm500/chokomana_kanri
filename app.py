@@ -351,6 +351,15 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 /* 「一緒にやった」「戻す」は、折り返しても右はしに置く（「この問題を開く」の近くに来ないようにする）。 */
 .ps-foot .ps-together{margin-left:auto}
 .ps-stats{font-size:12px;color:var(--muted);margin:6px 0 0;line-height:1.6}
+/* 趣旨（リストの説明）と単元（1問ずつのカード）の境目：点線と見出しで、いまどちらを読んでいるかを分かるようにする。 */
+#parentStudyStatus.ps-intro::before,.ps-stats::before{display:block;width:max-content;font-size:11px;font-weight:700;color:#5d5747;background:#efebe2;border-radius:4px;padding:1px 8px;margin:0 0 3px}
+#parentStudyStatus.ps-intro::before{content:'このリストの趣旨'}
+.ps-stats::before{content:'これまでの記録'}
+#parentStudyList{margin-top:12px;border-top:2px dotted #a79f8d}
+.ps-item{border-bottom:2px dotted #a79f8d!important}.ps-item:last-child{border-bottom:0!important}
+.ps-unit{display:flex;align-items:baseline;gap:6px;margin:0 0 2px}
+.ps-unit span{flex:none;font-size:11px;font-weight:700;color:#fff;background:#247968;border-radius:4px;padding:1px 7px}
+.ps-unit b{font-size:15px;line-height:1.4;color:var(--ink,#2b2a26)}
 .ps-others{font-size:12px;margin:2px 0;color:var(--muted);line-height:1.5}
 .ps-day{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0;padding:8px 10px;border-radius:10px;background:#fff8e6;border:1px solid #f0dca8}
 .ps-day[hidden]{display:none}
@@ -645,7 +654,7 @@ async function loadParentStudy(){
  const r=await api('parent_study_list',{},STUDY_API);if(token!==who||serial!==parentStudySerial)return;
  parentStudyData={open:Array.isArray(r.open)?r.open:[],done:Array.isArray(r.done)?r.done:[],later:Array.isArray(r.later)?r.later:[],dismissed:Array.isArray(r.dismissed)?r.dismissed:[],solved:Array.isArray(r.solved)?r.solved:[],stats:r.stats&&typeof r.stats==='object'?r.stats:null,day:r.day&&typeof r.day==='object'?r.day:null};renderParentStudy();
 }
-async function refreshParentStudy(){if(!token||parentStudyBusy)return;try{await loadParentStudy()}catch(e){$('#parentStudyStatus').textContent='一覧を取得できませんでした。更新して再試行してください。'}}
+async function refreshParentStudy(){if(!token||parentStudyBusy)return;try{await loadParentStudy()}catch(e){$('#parentStudyStatus').classList.remove('ps-intro');$('#parentStudyStatus').textContent='一覧を取得できませんでした。更新して再試行してください。'}}
 function renderParentStudy(){
  const host=$('#parentStudyList');if(!host)return;host.replaceChildren();
  const names={kotoba:'国語・ことば',geometry:'算数',soroban:'そろばん',english:'英語'};
@@ -666,8 +675,11 @@ function renderParentStudy(){
   const waiting=(isSolved?' · 自分で解けた':!isDone&&!isDismissed&&!it.later_until&&it.waiting_days>0?' · '+it.waiting_days+'日そのまま':isDismissed?' · 今は不要':'')+(it.similar>0?' · にた問題がほかに'+it.similar+'問':'');
   // まとめた問題の見出し（国語なら、同じ段階で止まっているほかの言葉）を「ほかの例」として出す。
   const others=Array.isArray(it.similar_labels)&&it.similar_labels.length?'ほかの例：'+it.similar_labels.join('　'):'';
-  body.append(textNode('small',(it.category_label||names[it.source_app]||it.source_app)+(when?' · '+when+'のレポート':'')+waiting),
-   textNode('span',it.gap||'','ps-gap'),q);
+  // 単元名は「単元」の札つきの見出しにする（趣旨の説明文と見分けられるように）。レポートの日付などは、その下の行に分ける。
+  const unit=textNode('div','','ps-unit'),meta=((when?' · '+when+'のレポート':'')+waiting).replace(/^ · /,'');
+  unit.append(textNode('span','単元'),textNode('b',it.category_label||names[it.source_app]||it.source_app));
+  body.append(unit);if(meta)body.append(textNode('small',meta));
+  body.append(textNode('span',it.gap||'','ps-gap'),q);
   if(others)body.append(textNode('p',others,'ps-others'));
   if(it.how_to_teach)body.append(textNode('p','教え方：'+it.how_to_teach,'ps-how'));
   const actions=textNode('div','','ps-actions'),openUrl=difficultPreviewUrl(it);
@@ -694,7 +706,7 @@ function renderParentStudy(){
  $('#parentStudyShowDone').textContent=parentStudyShowDone?hiddenName+'を隠す':hiddenName+'も表示（'+hiddenCount+'件）';
  const reports=[...new Set(open.map(x=>(names[x.source_app]||x.source_app)+' '+(x.report_date||'').slice(5).replace('-','/')))];
  $('#parentStudySource').textContent=reports.length?'もとにしたレポート：'+reports.join('・'):'';
- $('#parentStudyStatus').textContent='週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」、まだ早い内容は「時期尚早」、やらなくてよい問題は「今は不要」を押してください。同じ解き方の問題は1つにまとめ、そのあと自分で正解できた問題は自動で外します。';
+ $('#parentStudyStatus').classList.add('ps-intro');$('#parentStudyStatus').textContent='週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」、まだ早い内容は「時期尚早」、やらなくてよい問題は「今は不要」を押してください。同じ解き方の問題は1つにまとめ、そのあと自分で正解できた問題は自動で外します。';
  renderParentStudyStats();renderParentStudyDay();
 }
 // きょうの「親と学習」：本体の「きょう やること」に出る1項目（15分）。ここで達成済みにする（「一緒にやった」を押したときも達成済みになる）。
