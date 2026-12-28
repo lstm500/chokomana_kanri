@@ -676,7 +676,7 @@ function renderParentStudy(){
   // まとめた問題の見出し（国語なら、同じ段階で止まっているほかの言葉）を「ほかの例」として出す。
   const others=Array.isArray(it.similar_labels)&&it.similar_labels.length?'ほかの例：'+it.similar_labels.join('　'):'';
   // 単元名は「単元」の札つきの見出しにする（趣旨の説明文と見分けられるように）。レポートの日付などは、その下の行に分ける。
-  const unit=textNode('div','','ps-unit'),meta=((when?' · '+when+'のレポート':'')+waiting).replace(/^ · /,'');
+  const unit=textNode('div','','ps-unit'),meta=((when?' · '+when+(it.report_key==='same_day'?'のまちがい':'のレポート'):'')+waiting).replace(/^ · /,'');
   unit.append(textNode('span','単元'),textNode('b',it.category_label||names[it.source_app]||it.source_app));
   body.append(unit);if(meta)body.append(textNode('small',meta));
   body.append(textNode('span',it.gap||'','ps-gap'),q);
@@ -704,9 +704,9 @@ function renderParentStudy(){
  }
  const hiddenCount=done.length+later.length+dismissed.length+solved.length,hiddenName='終わったもの'+(later.length?'・時期尚早':'')+(dismissed.length?'・不要':'')+(solved.length?'・自分で解けた':'');
  $('#parentStudyShowDone').textContent=parentStudyShowDone?hiddenName+'を隠す':hiddenName+'も表示（'+hiddenCount+'件）';
- const reports=[...new Set(open.map(x=>(names[x.source_app]||x.source_app)+' '+(x.report_date||'').slice(5).replace('-','/')))];
+ const reports=[...new Set(open.filter(x=>x.report_key!=='same_day').map(x=>(names[x.source_app]||x.source_app)+' '+(x.report_date||'').slice(5).replace('-','/')))];
  $('#parentStudySource').textContent=reports.length?'もとにしたレポート：'+reports.join('・'):'';
- $('#parentStudyStatus').classList.add('ps-intro');$('#parentStudyStatus').textContent='週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。終わったら「一緒にやった」、まだ早い内容は「時期尚早」、やらなくてよい問題は「今は不要」を押してください。同じ解き方の問題は1つにまとめ、そのあと自分で正解できた問題は自動で外します。';
+ $('#parentStudyStatus').classList.add('ps-intro');$('#parentStudyStatus').textContent='まちがえた問題と、週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。その日のまちがいは単元ごとに1日3つまで出し、残りは翌日以降に出します。終わったら「一緒にやった」、まだ早い内容は「時期尚早」、やらなくてよい問題は「今は不要」を押してください。同じ解き方の問題は1つにまとめ、そのあと自分で正解できた問題は自動で外します。';
  renderParentStudyStats();renderParentStudyDay();
 }
 // きょうの「親と学習」：本体の「きょう やること」に出る1項目（15分）。ここで達成済みにする（「一緒にやった」を押したときも達成済みになる）。
