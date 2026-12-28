@@ -352,10 +352,12 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .ps-foot{flex-wrap:wrap;gap:10px 14px!important}
 /* 「一緒にやった」「戻す」は、折り返しても右はしに置く（「この問題を開く」の近くに来ないようにする）。 */
 .ps-foot .ps-together{margin-left:auto}
+#parentStudyStatus:empty{display:none}#parentStudySection details.card{margin-top:8px}.ps-about>summary{font-size:12px;color:var(--muted);padding:2px 0}.ps-about p{margin:4px 0}
+.ps-item{padding:10px 0 12px!important}.ps-foot{flex-wrap:wrap;margin-top:8px!important}.ps-more>summary{font-size:12px;color:var(--muted);padding:6px 4px;white-space:nowrap}.ps-more[open]{order:9;flex-basis:100%}.ps-more-inner{display:flex;flex-wrap:wrap;gap:8px;padding:2px 0 4px}
 .ps-stats{font-size:12px;color:var(--muted);margin:6px 0 0;line-height:1.6}
 /* 趣旨（リストの説明）と単元（1問ずつのカード）の境目：点線と見出しで、いまどちらを読んでいるかを分かるようにする。 */
 #parentStudyStatus.ps-intro::before,.ps-stats::before{display:block;width:max-content;font-size:11px;font-weight:700;color:#5d5747;background:#efebe2;border-radius:4px;padding:1px 8px;margin:0 0 3px}
-#parentStudyStatus.ps-intro::before{content:'このリストの趣旨'}
+
 .ps-stats::before{content:'これまでの記録'}
 #parentStudyList{margin-top:12px;border-top:2px dotted #a79f8d}
 .ps-item{border-bottom:2px dotted #a79f8d!important}.ps-item:last-child{border-bottom:0!important}
@@ -409,7 +411,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div id="app" hidden>
 <section id="homePage"><section id="limitRequest" class="card" aria-labelledby="limitRequestTitle" hidden><h2 id="limitRequestTitle">回数を増やす申請が届いています</h2><p id="limitRequestText"></p><div class="inline"><button type="button" id="limitApprove" class="primary">解除する</button><button type="button" id="limitReject" class="secondary">解除しない</button></div><p class="fine">解除すると、お子さんの金メダルを1枚使います。解除しなければ、金メダルはお子さんに戻ります。返事をしないまま日付が変わったときも戻ります。</p></section><div class="hero card"><div><span class="eyebrow">TODAY’S LEARNING</span><h2><span id="learner"></span> のきょうの学習</h2><p id="lastActivity">学習記録を確認しています。</p></div><div class="hero-symbol" aria-hidden="true">❧<span>小さな一歩を、大きな喜びに。</span></div></div><div class="stats"><article class="card"><span>単元完了</span><b id="completed">—<small>回</small></b></article><article class="card"><span>学習開始</span><b id="started">—<small>回</small></b></article><button type="button" id="openDifficult" class="card" aria-controls="difficultSection"><span>親への質問</span><b id="difficultyPresses">—<small>件</small></b></button><button type="button" id="openParentStudy" class="card" aria-controls="parentStudySection"><span>親と学習</span><b id="parentStudyLeft">—<small>件</small></b></button></div><button type="button" id="suggestNotice" class="suggest-notice" hidden>今週の提案があります</button><section id="showRequestsSection" class="card" aria-labelledby="showRequestsTitle">
 <h3 id="showRequestsTitle">「これ、みて！」</h3><p id="showStatus" class="fine" role="status"></p>
-<div id="showRequests"></div></section><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">親への質問 <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section><section id="parentStudySection" aria-labelledby="parentStudyTitle"><div class="section-head"><h2 id="parentStudyTitle">親と学習しようリスト <small id="parentStudyCount">—</small></h2><button id="parentStudyRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="parentStudyStatus" class="fine" role="status">一緒に学習する問題を確認しています。</p><div id="parentStudyList"></div><div class="inline difficult-pagination"><button id="parentStudyShowDone" class="text" type="button">終わったものも表示</button><span id="parentStudySource" class="fine"></span></div></div></section><div class="section-head"><h2>学習のあしあと</h2><div><span id="syncTime" class="fine"></span><button id="refresh" class="text">更新 ↻</button></div></div><div id="timeline" class="card timeline"></div></section>
+<div id="showRequests"></div></section><section aria-labelledby="todayPlanTitle"><div class="section-head"><h2 id="todayPlanTitle">きょうやることに応援</h2><button type="button" id="planRefresh" class="text">更新 ↻</button></div><p id="planSummary" class="muted"></p><div id="todayPlan" class="card"></div></section><section id="difficultSection" aria-labelledby="difficultTitle"><div class="section-head"><h2 id="difficultTitle" tabindex="-1">親への質問 <small id="difficultCount">—</small></h2><button id="difficultRefresh" class="text" type="button">更新 ↻</button></div><div class="card"><p id="difficultStatus" class="fine" role="status">未解決の問題を確認しています。</p><div id="difficultList"></div><div class="inline difficult-pagination"><button id="difficultPrev" class="text" type="button" disabled>前の20件</button><span id="difficultPage" class="fine"></span><button id="difficultNext" class="text" type="button" disabled>次の20件</button></div></div></section><section id="parentStudySection" aria-labelledby="parentStudyTitle"><div class="section-head"><h2 id="parentStudyTitle">親と学習しようリスト <small id="parentStudyCount">—</small></h2><button id="parentStudyRefresh" class="text" type="button">更新 ↻</button></div><p id="parentStudyStatus" class="fine" role="status">一緒に学習する問題を確認しています。</p><details class="card" id="parentStudyBox"><summary id="parentStudySummary">一緒に学ぶ問題</summary><details class="ps-about" id="parentStudyAbout"><summary>このリストの趣旨・これまでの記録</summary><p class="fine">まちがえた問題と、週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。その日のまちがいは単元ごとに1日3つまで出し、残りは翌日以降に出します。終わったら「一緒にやった」、まだ早い内容は「時期尚早」、やらなくてよい問題は「今は不要」を押してください。同じ解き方の問題は1つにまとめ、そのあと自分で正解できた問題は自動で外します。</p></details><div id="parentStudyList"></div><div class="inline difficult-pagination"><button id="parentStudyShowDone" class="text" type="button">終わったものも表示</button><span id="parentStudySource" class="fine"></span></div></details></section><div class="section-head"><h2>学習のあしあと</h2><div><span id="syncTime" class="fine"></span><button id="refresh" class="text">更新 ↻</button></div></div><div id="timeline" class="card timeline"></div></section>
 <section id="statsPage" hidden aria-label="分析・管理">
   <div id="analysisSuggest" class="card" hidden aria-label="今週の提案"></div>
   <div id="analysisResults" hidden>
@@ -726,18 +728,22 @@ function renderParentStudy(){
   // 「一緒にやった」は「この問題を開く」から離し、カードのいちばん下（教え方の下）の右に置く（誤タップ防止）。
   // 2つのボタンはカードの下にまとめ、「この問題を開く」は左、「一緒にやった」は右に離して置く。
   // カードの上側にはボタンを置かないので、次のカードの「この問題を開く」とも近くならない。
-  // 並び：「この問題を開く」｜「時期尚早」｜「今は不要」｜「一緒にやった」。幅が足りない画面では折り返す。
+  // 並び（2026-12-29）：「この問題を開く」｜「ほか」（時期尚早・今は不要）｜「一緒にやった」。1行に収める。
   const foot=textNode('div','','ps-foot');foot.append(...actions.childNodes);
   if(isSolved);
   else if(isDismissed)foot.append(parentStudyDismissButton(it,true));
-  else{if(!isDone&&it.category_label)foot.append(parentStudyLaterButton(it));if(!isDone&&!it.later_until)foot.append(parentStudyDismissButton(it,false));if(!it.later_until){b.classList.add('ps-together');foot.append(b)}}
+  else{if(!isDone&&it.later_until&&it.category_label)foot.append(parentStudyLaterButton(it));
+   else if(!isDone){const more=document.createElement('details');more.className='ps-more';more.append(textNode('summary','ほか'));
+    const inner=textNode('div','','ps-more-inner');if(it.category_label)inner.append(parentStudyLaterButton(it));inner.append(parentStudyDismissButton(it,false));more.append(inner);foot.append(more)}
+   if(!it.later_until){b.classList.add('ps-together');foot.append(b)}}
   card.append(body,foot);host.append(card);
  }
  const hiddenCount=done.length+later.length+dismissed.length+solved.length,hiddenName='終わったもの'+(later.length?'・時期尚早':'')+(dismissed.length?'・不要':'')+(solved.length?'・自分で解けた':'');
  $('#parentStudyShowDone').textContent=parentStudyShowDone?hiddenName+'を隠す':hiddenName+'も表示（'+hiddenCount+'件）';
  const reports=[...new Set(open.filter(x=>x.report_key!=='same_day').map(x=>(names[x.source_app]||x.source_app)+' '+(x.report_date||'').slice(5).replace('-','/')))];
  $('#parentStudySource').textContent=reports.length?'もとにしたレポート：'+reports.join('・'):'';
- $('#parentStudyStatus').classList.add('ps-intro');$('#parentStudyStatus').textContent='まちがえた問題と、週次レポートで分かった「頭の中で止まっている段階」を、1問ずつ一緒に学びます。その日のまちがいは単元ごとに1日3つまで出し、残りは翌日以降に出します。終わったら「一緒にやった」、まだ早い内容は「時期尚早」、やらなくてよい問題は「今は不要」を押してください。同じ解き方の問題は1つにまとめ、そのあと自分で正解できた問題は自動で外します。';
+ $('#parentStudyStatus').classList.add('ps-intro');$('#parentStudyStatus').textContent='';
+ $('#parentStudySummary').textContent='一緒に学ぶ問題（'+open.length+'件）';
  renderParentStudyStats();renderParentStudyDay();
 }
 // きょうの「親と学習」：本体の「きょう やること」に出る1項目（15分）。ここで達成済みにする（「一緒にやった」を押したときも達成済みになる）。
@@ -763,7 +769,7 @@ function renderParentStudyDay(){
 // 数字は保存先（cm_parent_study と cm_parent_study_actions）から計算したものを、そのまま出す。
 function renderParentStudyStats(){
  const st=parentStudyData.stats,status=$('#parentStudyStatus');if(!status)return;
- let box=$('#parentStudyStats');if(!box){box=textNode('p','','ps-stats');box.id='parentStudyStats';status.after(box)}
+ let box=$('#parentStudyStats');if(!box){box=textNode('p','','ps-stats');box.id='parentStudyStats';$('#parentStudyAbout').append(box)}
  if(!st||!(st.total||st.solved)){box.hidden=true;return}
  const pct=n=>st.total?Math.round(n/st.total*100)+'%':'－';box.hidden=false;
  box.textContent='これまでの'+st.total+'件：一緒にやった '+pct(st.done)+'（'+st.done+'件）・時期尚早 '+pct(st.later)+'（'+st.later+'件）・今は不要 '+pct(st.dismissed)+'（'+st.dismissed+'件）・まだ '+pct(st.untouched)+'（'+st.untouched+'件）。'
@@ -799,7 +805,7 @@ function parentStudyLaterButton(it){
  });
  return b;
 }
-$('#openParentStudy').onclick=()=>{const t=$('#parentStudyTitle');t.setAttribute('tabindex','-1');t.focus({preventScroll:true});t.scrollIntoView({block:'start'})};
+$('#openParentStudy').onclick=()=>{$('#parentStudyBox').open=true;const t=$('#parentStudyTitle');t.setAttribute('tabindex','-1');t.focus({preventScroll:true});t.scrollIntoView({block:'start'})};
 $('#parentStudyShowDone').onclick=()=>{parentStudyShowDone=!parentStudyShowDone;renderParentStudy()};
 $('#parentStudyRefresh').onclick=()=>refreshParentStudy();
 
