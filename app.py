@@ -822,8 +822,10 @@ $('#activeSupporter').onchange=e=>{actorId=e.target.value;const a=supporters.fin
 
 $('#sendTargetStamp').onclick=()=>perform($('#sendTargetStamp'),async()=>{if(!stampTarget||!actorId||!selectedStamp)throw Error('送信者とスタンプを選んでください。');await api('encourage',{request_id:stampRequest,supporter_id:actorId,target_type:stampTarget.type,target_key:stampTarget.key,source_app:stampTarget.source,stamp_key:selectedStamp,show_id:stampTarget.showId,message_text:$('#stampMessage').value.trim(),gift_gold:$('#stampGold').checked});$('#stampDialog').close();toast('スタンプを届けました。');loadShowRequests();await loadEncouragement();renderHome();renderTodayPlan();if(analysis.units)renderStatistics()});
 // 2026-12-29：きょうの復習（復習-国語・算数・そろばん）も読む。本体がその日に決めた中身で、読めないときは復習の行だけ出さない。
+// 表示は2026-12-30から（導入日の12-29は、子どもがもう始めていたので出さない）。
+const REVIEW_SHOW_FROM='2026-12-30';
 let todayReviews=[];
-async function loadTodayPlan(){const who=token;const [r,v]=await Promise.all([api('today_plan'),api('parent_review_today',{},API.replace('/chokomana-watch','/chokomana-watch-review')).catch(()=>null)]);if(token!==who)return;todayPlan=r.plan;todayReviews=v?.rows||[];renderTodayPlan()}
+async function loadTodayPlan(){const who=token;const [r,v]=await Promise.all([api('today_plan'),api('parent_review_today',{},API.replace('/chokomana-watch','/chokomana-watch-review')).catch(()=>null)]);if(token!==who)return;todayPlan=r.plan;todayReviews=v&&v.study_date>=REVIEW_SHOW_FROM?v.rows||[]:[];renderTodayPlan()}
 function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
   const payload=todayPlan?.payload;
   const minutes=ms=>Math.max(0,Math.round(ms/60000));
