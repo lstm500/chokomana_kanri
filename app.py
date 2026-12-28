@@ -209,6 +209,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .timeline-medal strong, .timeline-medal small { display: block; overflow-wrap: anywhere; }
 .timeline-medal strong { font-size: 13px; }
 .timeline-medal small { font-size: 11px; }
+.timeline-bet { display: inline-block; margin: 2px 0; padding: 1px 8px; border-radius: 999px; background: #ffd966; color: #5a3d00; font-size: 12px; font-weight: 700; line-height: 1.6; }
+.timeline-bet.is-lost { background: #f3dcd6; color: #8a2f1c; }
 .medal-score { margin-left: 6px; font-weight: 400; white-space: nowrap; }
 #analysisSuggest h3 { margin: 0 0 4px; }
 .suggest-notice { display: block; width: 100%; margin: 0 0 14px; padding: 10px 14px; border: 1px solid #e3b4ab; border-radius: 12px; background: #fff4f1; color: #c0392b; font-weight: 700; font-size: 15px; text-align: left; cursor: pointer; }
@@ -2378,6 +2380,7 @@ async function refresh(manual = true) {
       renderHome();
       renderTodayPlan();
       void loadGuessCounts();
+      void loadTimelineBets();
       if (suggest.owner !== token || !suggest.rows || manual) void loadSuggestions();
       if (manual || Date.now() - homeExtrasAt >= 60000) {
         homeExtrasAt = Date.now();
@@ -2401,8 +2404,8 @@ function renderHome(){const today=day(new Date()),events=state.events.filter(e=>
  $('#completed').replaceChildren(document.createTextNode(events.filter(isLearningDone).length),textNode('small','回'));$('#started').replaceChildren(document.createTextNode(state.started_today??events.filter(e=>e.kind==='unit_started').length),textNode('small','回'));
  $('#difficultyPresses').replaceChildren(document.createTextNode(state.difficult_today ?? '—'), textNode('small', '回'));
  const latestDone=state.events.find(e=>isLearningDone(e)&&day(e.created_at)===today);$('#lastActivity').textContent=latestDone?'最近の完了：'+time(latestDone.created_at)+' '+latestDone.title:'学習をやり遂げると、きょうのあしあとに表示します。';$('#syncTime').textContent=time(state.server_time)+' 更新';
- const host=$('#timeline');host.replaceChildren();const finishedToday=state.events.filter(e=>isLearningDone(e)&&day(e.created_at)===today);if(!finishedToday.length)host.append(textNode('div','きょう完了した学習は、まだありません。','empty'));
- const earnedByAttempt = medalsByAttempt(state.medals || []);
+ const host=$('#timeline');host.replaceChildren();const finishedToday=state.events.filter(e=>isLearningDone(e)&&day(e.created_at)===today);const quitBets=timelineBets?.owner===token?timelineBets.rows.filter(x=>x.status==='lost'&&day(x.at)===today):[];if(!finishedToday.length&&!quitBets.length)host.append(textNode('div','きょう完了した学習は、まだありません。','empty'));
+ const earnedByAttempt = medalsByAttempt(state.medals || []), timelineRows = [];
  for (const event of finishedToday) {
    const row = textNode('article', '', 'event');
    const earned = earnedByAttempt.get(JSON.stringify([event.source_app, event.entity_id])) || [];
@@ -2426,6 +2429,16 @@ function renderHome(){const today=day(new Date()),events=state.events.filter(e=>
      row.append(reward);
    }
    host.append(row);
+   timelineRows.push(row);
+ }
+ // 金メダルを賭けて途中でやめた回（没収）。完了の記録がないので、賭けの記録から行を作り、時刻の順に入れる。
+ for (const bet of quitBets) {
+   const row = textNode('article', '', 'event'), body = document.createElement('div'), reward = textNode('div', '', 'event-reward');
+   body.append(textNode('h3', (SUBJECTS[bet.source_app] || '学習') + '・' + plain(bet.label || '課題') + 'を途中でやめた'));
+   reward.append(textNode('span', '🥇 賭けた金メダルは没収', 'timeline-bet is-lost'));
+   row.append(textNode('time', time(bet.at)), body, reward);
+   const next = finishedToday.findIndex(e => Date.parse(e.created_at) < Date.parse(bet.at));
+   if (next < 0) host.append(row); else host.insertBefore(row, timelineRows[next]);
  }
  const unread=messages.filter(m=>m.kind==='stamp'&&m.sender==='child'&&!m.read_at).length;$('#unread').hidden=!unread;
 }
@@ -2435,10 +2448,26 @@ const ANSWERS_API = API.replace('/chokomana-watch', '/chokomana-watch-answers');
 const guessCounts = new Map();
 // 2026-12-28：学習1回ごとの「速すぎる回答への注意」の回数と、その回のメダルが1段階下がったか（同じ保存先が返す。rule: haste-v1）。
 const hasteCounts = new Map();
+// 金メダルを賭けた回：学習1回ごとの結果（won＝報酬2倍）と、きょう賭けた記録（途中でやめて没収になった回を出すため）。
+const attemptBets = new Map();
+var timelineBets = {owner: '', at: 0, rows: []};
+async function loadTimelineBets() {
+  const who = token;
+  if (timelineBets.owner !== who) timelineBets = {owner: who, at: 0, rows: []};
+  if (!who || Date.now() - timelineBets.at < 60000) return;
+  timelineBets.at = Date.now();
+  try {
+    const r = await api('medal_bet_stats', {days: 1}, BETS_API);
+    if (token !== who) return;
+    const rows = Array.isArray(r.log) ? r.log : [], changed = JSON.stringify(rows) !== JSON.stringify(timelineBets.rows);
+    timelineBets.rows = rows;
+    if (changed && page === 'home' && state) renderHome();
+  } catch {}
+}
 let guessOwner = '', guessBusy = false;
 async function loadGuessCounts() {
   const owner = token;
-  if (guessOwner !== owner) { guessCounts.clear(); hasteCounts.clear(); guessOwner = owner; }
+  if (guessOwner !== owner) { guessCounts.clear(); hasteCounts.clear(); attemptBets.clear(); guessOwner = owner; }
   if (guessBusy || !state) return;
   const ids = [...new Set((state.medals || []).map(m => String(m.attempt_id || '').toLowerCase())
     .filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id) && !guessCounts.has(id)))].slice(0, 300);
@@ -2450,6 +2479,7 @@ async function loadGuessCounts() {
     for (const id of ids) guessCounts.set(id, null);
     for (const row of rows || []) {
       guessCounts.set(String(row.attempt_id).toLowerCase(), row.guessed ?? null);
+      if (row.bet) attemptBets.set(String(row.attempt_id).toLowerCase(), row.bet);
       if (row.warned > 0) hasteCounts.set(String(row.attempt_id).toLowerCase(), { warned: row.warned, lowered: !!row.lowered });
     }
     if (page === 'home' && state) { renderHome(); renderTodayPlan(); }
@@ -2460,10 +2490,12 @@ function timelineMedal(medal) {
   const label = name ? name + 'メダル' : medal.grade === 'white' ? '取り組みメダル（白）' : 'メダル';
   const badge = textNode('span', '', 'timeline-medal');
   badge.dataset.grade = medal.grade || '';
-  const icon = textNode('span', MEDAL_SYMBOL[medal.grade] || '○', 'timeline-medal-icon');
+  // 金メダルを賭けてやり切った回は、報酬が2倍（同じ色のメダルが2枚）。
+  const doubled = attemptBets.get(String(medal.attempt_id || '').toLowerCase()) === 'won';
+  const icon = textNode('span', (MEDAL_SYMBOL[medal.grade] || '○').repeat(doubled ? 2 : 1), 'timeline-medal-icon');
   icon.setAttribute('aria-hidden', 'true');
   const body = document.createElement('span');
-  const title = textNode('strong', label);
+  const title = textNode('strong', label + (doubled ? ' 2枚' : ''));
   // 2026-12-25：メダルの横に「正解数/問題数」と、適当に答えたと見られる数（わかるときだけ）を出す。
   if (medal.correct_count != null && medal.total_count != null) {
     const guessed = guessCounts.get(String(medal.attempt_id || '').toLowerCase());
@@ -2478,6 +2510,7 @@ function timelineMedal(medal) {
     title.append(score);
   }
   body.append(title);
+  if (doubled) body.append(textNode('span', '🥇 金メダルを賭けて報酬2倍', 'timeline-bet'));
   if (medal.special_medal_key) {
     body.append(textNode('small', medal.special_medal_label || '特別メダル'));
   }
