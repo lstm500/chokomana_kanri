@@ -1782,7 +1782,7 @@ function svgNode(tag, attrs, text) {
   return n;
 }
 // 朝・夕方のどちらか1つのグラフ。横が日付、縦が時刻（上が早い）。
-const LOGIN_WINDOW = {login_morning: [360, 780], login_evening: [780, 1200]};
+const LOGIN_WINDOW = {login_morning: [300, 780], login_evening: [780, 1200]};
 // ログインのゴールデンタイム（分。10分単位）。保存値は time_settings で読み込む。初期値は朝6:30〜7:00、夕方15:00〜19:00。
 const loginGolden = {login_morning: [390, 420], login_evening: [900, 1140]};
 const GOLDEN_SELECTS = {login_morning: ['#goldenMs', '#goldenMe'], login_evening: ['#goldenEs', '#goldenEe']};
