@@ -496,6 +496,17 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
     <div id="loginLogChart" class="login-chart"></div>
     <details id="loginLogRecentBox" class="login-recent-box"><summary>直近7日の時刻</summary><div id="loginLogRecent"></div></details>
   </section>
+  <section class="card" aria-labelledby="betStatsTitle">
+    <div class="login-head">
+      <h2 id="betStatsTitle">賭けたときの違い</h2>
+      <select id="betStatsDays" aria-label="期間"><option value="14">14日</option><option value="30" selected>30日</option><option value="90">90日</option></select>
+      <button type="button" id="betStatsLoad" class="text" aria-label="更新">↻</button>
+    </div>
+    <p id="betStatsStatus" class="fine" role="status"></p>
+    <div id="betStatsTable" style="white-space:pre-line;line-height:1.5"></div>
+    <p id="betStatsNote" class="fine"></p>
+    <details id="betStatsLogBox" class="login-recent-box" hidden><summary>賭けた記録</summary><div id="betStatsLog"></div></details>
+  </section>
 </section>
 <section id="talkPage" hidden><div class="section-head"><div><span class="eyebrow">A LITTLE ENCOURAGEMENT</span><h2>気持ちを、ひとつ届けよう。</h2></div></div><div class="card"><h3>スタンプで応援</h3><p class="muted">学習中の画面にお届けします。</p><div id="stamps" class="stamps"></div></div><div class="section-head"><h2>スタンプの履歴</h2></div><div id="messages" class="messages"></div></section>
 <section id="postPage" hidden><div class="card"><h3 id="postTitle">きょうの投稿文</h3>
@@ -536,7 +547,7 @@ function clearError(){$('#alert').hidden=true;for(const a of document.querySelec
 const SETTINGS_API=API.replace('/chokomana-watch','/chokomana-watch-settings');
 async function api(action,data={},endpoint=API){const requestToken=token;const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-CM-Session':token},body:JSON.stringify({action,...data}),cmAction:action,signal:AbortSignal.timeout(30000)});const result=await r.json();if(!r.ok){if(r.status===401&&action!=='login'&&token===requestToken){token='';localStorage.removeItem(STORE);showLogin()}throw new Error(result.error||('通信に失敗しました（HTTP '+r.status+'）'))}return result}
 async function perform(button,fn){if(button.disabled)return;clearError();button.disabled=true;try{await fn()}catch(e){error(e)}finally{button.disabled=false}}
-function showLogin(){if(loginLog){loginLog.loaded=false;++loginLog.serial;for(const id of ['#loginLogSummary','#loginLogChart','#loginLogRecent'])$(id).replaceChildren();$('#loginLogStatus').textContent=''}dashboardAt=0;homeExtrasAt=0;planLoaded=false;reportedShows=null;$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
+function showLogin(){if(betStats){betStats.loaded=false;++betStats.serial;for(const id of ['#betStatsTable','#betStatsLog'])$(id).replaceChildren();$('#betStatsNote').textContent=''}if(loginLog){loginLog.loaded=false;++loginLog.serial;for(const id of ['#loginLogSummary','#loginLogChart','#loginLogRecent'])$(id).replaceChildren();$('#loginLogStatus').textContent=''}dashboardAt=0;homeExtrasAt=0;planLoaded=false;reportedShows=null;$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
 function showApp(){$('#loginPage').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;$('#logout').hidden=false;switchPage(page)}
 function switchPage(next) {
   if (!['home','stats','talk','settings','post'].includes(next)) next = 'home';
@@ -556,6 +567,7 @@ function switchPage(next) {
     void loadStatistics();
     if ($('#analysisBalance').open) { void loadPlanSettings(); void loadDailyLimit(); }
     if (loginLog && !loginLog.loaded) loadLoginLog().catch(error);
+    if (betStats && !betStats.loaded) loadBetStats().catch(error);
   }
   if (next === 'settings') {
     renderPin();
@@ -1899,6 +1911,65 @@ async function loadLoginLog() {
     throw e;
   }
 }
+// 金メダルを賭けたとき・賭けなかったときの比較と、賭けた記録（集計は保存先の cm_medal_bet_stats_v1）。
+const BETS_API = API.replace('/chokomana-watch', '/chokomana-watch-bets');
+const BET_SOURCE = {kotoba: '国語', geometry: '算数', soroban: 'そろばん', english: '英語', geography: '社会', moji: 'もじ'};
+const BET_RESULT = {open: '挑戦中', won: '2倍', lost: '没収', returned: '返却'};
+const BET_FEW = 30; // 賭けた回がこの問題数より少ない間は、差を判断しないよう添える
+var betStats = {loaded: false, serial: 0};
+function betRow(label, a, b, diff) {
+  const tr = document.createElement('tr');
+  const name = textNode('td', label); name.style.whiteSpace = 'pre';
+  tr.append(name, textNode('td', a ?? '－'), textNode('td', b ?? '－'), textNode('td', diff ?? '－'));
+  return tr;
+}
+function renderBetStats(r) {
+  const bet = r.bet, normal = r.normal, same = r.same_unit || {}, bi = r.bet_items || {}, ni = r.normal_items || {};
+  const log = Array.isArray(r.log) ? r.log : [];
+  const rate = g => g && g.total ? g.correct / g.total * 100 : null, share = i => i.started ? i.done / i.started * 100 : null;
+  const pct = v => v == null ? null : Math.round(v) + '%';
+  const signed = (v, unit, digits = 0) => v == null ? null : (Number(v.toFixed(digits)) > 0 ? '+' : '') + Number(v.toFixed(digits)) + unit;
+  const gap = (a, b) => a == null || b == null ? null : a - b;
+  const haste = g => g && g.runs ? g.haste / g.runs * 10 : null;
+  $('#betStatsTable').replaceChildren(); $('#betStatsLog').replaceChildren();
+  $('#betStatsLogBox').hidden = !log.length;
+  if (!log.length) { $('#betStatsNote').textContent = 'まだ賭けた記録はありません。賭けて始めると、賭けなかったときとの違いがここに出ます。'; return; }
+  const table = textNode('table', '', 'login-recent'), head = document.createElement('tr');
+  for (const t of ['', '賭けた', '賭けない', '差']) head.append(textNode('th', t));
+  table.append(head,
+    betRow('正解率', bet && pct(rate(bet)) + '\n' + bet.correct + '/' + bet.total + '問', normal && pct(rate(normal)) + '\n' + normal.correct + '/' + normal.total + '問', signed(gap(rate(bet), rate(normal)), 'pt')),
+    betRow('正解率\n（同じ単元）', pct(same.bet_rate), pct(same.normal_rate), signed(gap(same.bet_rate, same.normal_rate), 'pt')),
+    betRow('最後まで\nやった', bi.started ? pct(share(bi)) + '\n' + bi.done + '/' + bi.started + '件' : null, ni.started ? pct(share(ni)) + '\n' + ni.done + '/' + ni.started + '件' : null, signed(gap(share(bi), share(ni)), 'pt')),
+    betRow('1問の時間', bet && bet.sec != null ? bet.sec + '秒' : null, normal && normal.sec != null ? normal.sec + '秒' : null, signed(gap(bet?.sec, normal?.sec), '秒', 1)),
+    betRow('速すぎる\n回答', bet ? haste(bet).toFixed(1) + '回' : null, normal ? haste(normal).toFixed(1) + '回' : null, signed(gap(haste(bet), haste(normal)), '回', 1)));
+  $('#betStatsTable').append(table);
+  const notes = [];
+  if ((bet?.total || 0) < BET_FEW) notes.push('賭けた回がまだ' + (bet?.total || 0) + '問と少ないため、差は参考程度です（目安' + BET_FEW + '問以上）。');
+  notes.push('「きょう やること」から始めた回の、最初の答えで比べています。' + (same.units ? '「同じ単元」は、両方の記録がある' + same.units + '単元だけの比較です。' : '同じ単元での比較は、両方の記録ができると出ます。') + '速すぎる回答は10回あたりの数です。');
+  $('#betStatsNote').textContent = notes.join('');
+  const list = textNode('table', '', 'login-recent'), lh = document.createElement('tr');
+  for (const t of ['日時', '単元', '正解', '結果']) lh.append(textNode('th', t));
+  list.append(lh);
+  for (const x of log) {
+    const tr = document.createElement('tr');
+    tr.append(textNode('td', stampDate(x.at)), textNode('td', (BET_SOURCE[x.source_app] || x.source_app) + '・' + (x.review ? '復習' : x.label || '－')),
+      textNode('td', x.total ? x.correct + '/' + x.total : '－'), textNode('td', (BET_RESULT[x.status] || x.status) + (x.status === 'won' && x.grade ? '（' + ({gold: '金', silver: '銀', bronze: '銅', white: '白'}[x.grade] || '') + '）' : '')));
+    list.append(tr);
+  }
+  $('#betStatsLog').append(list);
+}
+async function loadBetStats() {
+  const who = token, serial = ++betStats.serial;
+  $('#betStatsStatus').textContent = '読み込んでいます…';
+  try {
+    const r = await api('medal_bet_stats', {days: Number($('#betStatsDays').value) || 30}, BETS_API);
+    if (who !== token || serial !== betStats.serial) return;
+    betStats.loaded = true;
+    renderBetStats(r || {});
+  } finally { if (serial === betStats.serial) $('#betStatsStatus').textContent = ''; }
+}
+$('#betStatsLoad').onclick = () => perform($('#betStatsLoad'), loadBetStats);
+$('#betStatsDays').onchange = () => perform($('#betStatsLoad'), loadBetStats);
 $('#loginLogLoad').onclick = () => perform($('#loginLogLoad'), loadLoginLog);
 $('#loginLogDays').onchange = () => perform($('#loginLogLoad'), loadLoginLog);
 $('#sorobanErrorsLoad').onclick = () => perform($('#sorobanErrorsLoad'), async () => {
