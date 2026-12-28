@@ -1916,7 +1916,7 @@ async function loadLoginLog() {
 // 金メダルを賭けたとき・賭けなかったときの比較と、賭けた記録（集計は保存先の cm_medal_bet_stats_v1）。
 const BETS_API = API.replace('/chokomana-watch', '/chokomana-watch-bets');
 const BET_SOURCE = {kotoba: '国語', geometry: '算数', soroban: 'そろばん', english: '英語', geography: '社会', moji: 'もじ'};
-const BET_RESULT = {open: '挑戦中', won: '成功', lost: '没収', returned: '返却'};
+const BET_RESULT = {open: '挑戦中', won: '完了', lost: '没収', returned: '返却'};
 const BET_FEW = 30; // 賭けた回がこの問題数より少ない間は、差を判断しないよう添える
 var betStats = {loaded: false, serial: 0};
 function betRow(label, a, b, diff) {
@@ -1955,7 +1955,7 @@ function renderBetStats(r) {
   for (const x of log) {
     const tr = document.createElement('tr');
     tr.append(textNode('td', stampDate(x.at)), textNode('td', (BET_SOURCE[x.source_app] || x.source_app) + '・' + (x.review ? '復習' : x.label || '－')),
-      textNode('td', x.total ? x.correct + '/' + x.total : '－'), textNode('td', (BET_RESULT[x.status] || x.status) + (x.status === 'won' && x.grade ? '（' + ({gold: '金', silver: '銀', bronze: '銅', white: '白'}[x.grade] || '') + (x.grade === 'gold' ? '3倍' : '2倍') + '）' : '')));
+      textNode('td', x.total ? x.correct + '/' + x.total : '－'), textNode('td', (BET_RESULT[x.status] || x.status) + (x.status === 'won' && x.grade ? '（' + ({gold: '金', silver: '銀', bronze: '銅', white: '白'}[x.grade] || '') + (x.bonus_count > 0 ? (x.bonus_count + 1) + '倍' : '1枚のまま') + '）' : '')));
     list.append(tr);
   }
   $('#betStatsLog').append(list);
@@ -2448,7 +2448,7 @@ const ANSWERS_API = API.replace('/chokomana-watch', '/chokomana-watch-answers');
 const guessCounts = new Map();
 // 2026-12-28：学習1回ごとの「速すぎる回答への注意」の回数と、その回のメダルが1段階下がったか（同じ保存先が返す。rule: haste-v1）。
 const hasteCounts = new Map();
-// 金メダルを賭けた回：学習1回ごとの結果（やり切った＝報酬の色。金なら3倍、ほかは2倍）と、きょう賭けた記録（途中でやめて没収になった回を出すため）。
+// 金メダルを賭けた回：学習1回ごとの結果（やり切った＝報酬の色と枚数）と、きょう賭けた記録（途中でやめて没収になった回を出すため）。
 const attemptBets = new Map();
 var timelineBets = {owner: '', at: 0, rows: []};
 async function loadTimelineBets() {
@@ -2479,17 +2479,16 @@ async function loadGuessCounts() {
     for (const id of ids) guessCounts.set(id, null);
     for (const row of rows || []) {
       guessCounts.set(String(row.attempt_id).toLowerCase(), row.guessed ?? null);
-      if (row.bet === 'won') attemptBets.set(String(row.attempt_id).toLowerCase(), row.bet_grade);
+      if (row.bet === 'won') attemptBets.set(String(row.attempt_id).toLowerCase(), {grade: row.bet_grade, medals: row.bet_medals || 1});
       if (row.warned > 0) hasteCounts.set(String(row.attempt_id).toLowerCase(), { warned: row.warned, lowered: !!row.lowered });
     }
     if (page === 'home' && state) { renderHome(); renderTodayPlan(); }
   } catch {} finally { guessBusy = false; }
 }
 function timelineMedal(medal) {
-  // 金メダルを賭けてやり切った回は、報酬が金なら3倍、銀・銅・白なら2倍（同じ色のメダルが3枚・2枚）。
-  const betGrade = attemptBets.get(String(medal.attempt_id || '').toLowerCase());
-  const times = betGrade ? (betGrade === 'gold' ? 3 : 2) : 1;
-  if (betGrade && betGrade !== medal.grade) medal = {...medal, grade: betGrade};
+  // 金メダルを賭けてやり切った回は、報酬が金なら3枚、銀なら2枚。銅・白は1枚のまま。枚数は保存先の記録を使う。
+  const bet = attemptBets.get(String(medal.attempt_id || '').toLowerCase()), times = bet?.medals || 1;
+  if (bet?.grade && bet.grade !== medal.grade) medal = {...medal, grade: bet.grade};
   const name = MEDAL_NAME[medal.grade];
   const label = name ? name + 'メダル' : medal.grade === 'white' ? '取り組みメダル（白）' : 'メダル';
   const badge = textNode('span', '', 'timeline-medal');
@@ -2512,7 +2511,7 @@ function timelineMedal(medal) {
     title.append(score);
   }
   body.append(title);
-  if (times > 1) body.append(textNode('span', '🥇 金メダルを賭けて報酬' + times + '倍', 'timeline-bet'));
+  if (bet) body.append(textNode('span', times > 1 ? '🥇 金メダルを賭けて報酬' + times + '倍' : '🥇 金メダルを賭けた（報酬1枚）', 'timeline-bet' + (times > 1 ? '' : ' is-lost')));
   if (medal.special_medal_key) {
     body.append(textNode('small', medal.special_medal_label || '特別メダル'));
   }
