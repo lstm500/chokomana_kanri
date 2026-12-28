@@ -8,7 +8,7 @@
   1 親と学習（教えた数・教えるまでの日数・残っている問題）
   2 復習の定着度（教えた問題を、あとで子どもが自分で解けたか）
   3 つまずきの原因と、次にやること（単元は前提をさかのぼる。prereq_trace.py）
-  4 復習にかけた時間（どんな問題に何秒かけているか）
+  4 復習での取り組み方（適当に答えたと思われる問題と、特別じっくり考えた問題だけ）
   5 単元の設定の見直し（みまもり「今週の提案」と同じ内容）
   6 毎日の続け方（きょうやること・復習・生活のリズム。朝に開いた時刻から前日の就寝の目安を逆算）
 原因は記録から言える範囲の推定で、断定しない。
@@ -177,24 +177,26 @@ def chart_review_days(r):
     return img(fig)
 
 
-def chart_time(r):
-    rows = r['tendency']
-    fig, ax = plt.subplots(figsize=(7.0, 0.5 + 0.26 * len(rows)))
-    for i, row in enumerate(reversed(rows)):
-        rate = row['ok'] / row['n'] if row['n'] else 0
-        color = GREEN_HEX if rate >= 0.8 else GOLD_HEX if rate >= 0.5 else ACCENT_HEX
-        ax.barh(i, row['seconds'], color=color, height=0.62)
-        ax.text(row['seconds'] + 1.5, i, f"{row['seconds']}秒　正解 {row['ok']}/{row['n']}", va='center', fontsize=7.8, color='#333')
-    ax.set_yticks(range(len(rows)))
-    ax.set_yticklabels([f"{APPS[x['app']]}・{x['label']}" for x in reversed(rows)], fontsize=8)
-    ax.set_xlim(0, max(x['seconds'] for x in rows) * 1.38)
-    ax.tick_params(axis='x', labelsize=7.5)
-    ax.set_xlabel('1問あたりの時間（中央値）', fontsize=7.5, color=GRAY_HEX)
-    for s in ('top', 'right'):
-        ax.spines[s].set_visible(False)
-    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in (GREEN_HEX, GOLD_HEX, ACCENT_HEX)]
-    ax.legend(handles, ['正解8割以上', '5〜8割', '5割未満'], fontsize=7.5, frameon=False, ncol=3, loc='lower right', bbox_to_anchor=(1.0, 1.0))
-    return img(fig)
+PICK_MAX = 4  # 4 に載せる件数（「適当に答えた可能性」「じっくり考えた」それぞれ）
+
+
+def pick_answers(answers, typical):
+    """復習の答えから、目立つものだけを選ぶ。
+    careless：その教科のふだんの時間の FAST_RATIO 倍以下で答えて不正解（考える前に答えた可能性）。
+    thought ：ふだんの SLOW_RATIO 倍以上の時間をかけた（正解・不正解のどちらも）。"""
+    careless, thought = [], []
+    for a in answers:
+        sec, typ = int(a.get('seconds') or 0), typical.get(a['app'])
+        if not sec or not typ:
+            continue
+        item = {'app': a['app'], 'unit': a.get('unit') or '', 'label': a.get('label') or '', 'seconds': sec, 'typical': typ, 'ok': bool(a['ok'])}
+        if sec <= typ * FAST_RATIO and not a['ok']:
+            careless.append({**item, 'kind': 'careless'})
+        elif sec >= typ * SLOW_RATIO:
+            thought.append({**item, 'kind': 'thought'})
+    careless.sort(key=lambda x: x['seconds'] / x['typical'])
+    thought.sort(key=lambda x: (x['ok'], -x['seconds'] / x['typical']))
+    return careless[:PICK_MAX] + thought[:PICK_MAX]
 
 
 PREREQ_ITEMS = {'kotoba': 3, 'geometry': 2, 'soroban': 1}  # 3 に載せる単元の件数（教科ごと、正答率の低い順）
@@ -341,10 +343,25 @@ def build(r, out):
         story.append(Paragraph(esc(r['cause_summary']), BODY))
 
     # 4
-    section('4　復習にかけた時間', 60 if r['tendency'] else 34)
-    if r['tendency']:
-        story.append(chart_time(r))
-    story.append(Paragraph(esc(r['tendency_finding']), BODY))
+    picks = r.get('picks') or []
+    section('4　復習での取り組み方（気になった問題だけ）', 22 + 11 * len(picks))
+    if picks:
+        words = {('careless', False): ('適当に答えた可能性', ACCENT_HEX, '考える前に答えています。「何を聞かれている？」を先に言ってもらう'),
+                 ('thought', False): ('じっくり考えたが不正解', '#9a6b00', '考えたけれど解けていません。教えるならここが先です'),
+                 ('thought', True): ('じっくり考えて正解', GREEN_HEX, '自分の頭で考えて解けています。がんばりを伝えます')}
+        rows = []
+        for x in picks:
+            name, color, note = words[(x['kind'], x['ok'])]
+            rows.append((f"<font color='{color}'><b>{name}</b></font>",
+                         f"{APPS[x['app']]}・{esc(short(x['unit'].split('｜')[0], 18))}" + (f"<br/><b>{esc(short(x['label'], 22))}</b>" if x['label'] else ''),
+                         f"{x['seconds']}秒<br/><font size=8 color='{GRAY_HEX}'>ふだん約{x['typical']}秒</font>", note))
+        grid(('見立て', '単元・問題', 'かけた時間', 'どう受け取るか'), rows, (36, 58, 24, 52))
+        story.append(Paragraph(f'「適当に答えた可能性」は、その教科のふだんの時間の半分以下で答えてまちがえた問題、「じっくり考えた」は、ふだんの{SLOW_RATIO:g}倍以上の時間をかけた問題です。'
+                               'ここにない問題は、ふだんどおりの時間で答えています。', SMALL))
+    elif r.get('review_done'):
+        story.append(Paragraph('今週は、適当に答えたと思われる問題も、特別じっくり考えた問題もありませんでした（どの問題も、ふだんどおりの時間で答えています）。', BODY))
+    else:
+        story.append(Paragraph('今週は、復習で解いた問題がまだありません。', BODY))
 
     # 5
     section('5　単元の設定の見直し（みまもりでやること）')
@@ -449,10 +466,10 @@ def sample_report():
         'day_finding': 'やらなかった2日は、夕方に始めるのが18時半以降か、アプリを開いていない日でした。',
         'day_finding_long': 'やらなかった2日は、始めたのが18時35分（課題13件）の日と、夕方に開かなかった日。やった5日は16時前後に始め、課題は8〜10件でした。',
         'day_actions': ['夕方は17時までに始める', '課題が12件をこえる日は、みまもりで1日の目安の時間を下げる'],
-        'tendency': [{'app': 'kotoba', 'label': '反対語', 'seconds': 14, 'ok': 3, 'n': 3}, {'app': 'kotoba', 'label': '慣用句（場面）', 'seconds': 24, 'ok': 1, 'n': 2},
-                     {'app': 'kotoba', 'label': 'ことわざ', 'seconds': 19, 'ok': 1, 'n': 1}, {'app': 'geometry', 'label': '三角形の面積', 'seconds': 11, 'ok': 0, 'n': 2},
-                     {'app': 'geometry', 'label': '何倍かを考える', 'seconds': 88, 'ok': 0, 'n': 1}, {'app': 'geometry', 'label': '回した図の印', 'seconds': 41, 'ok': 2, 'n': 2},
-                     {'app': 'soroban', 'label': '2桁を4つ足す', 'seconds': 36, 'ok': 2, 'n': 2}, {'app': 'soroban', 'label': '2桁−1桁−2桁', 'seconds': 31, 'ok': 0, 'n': 1}],
+        'review_done': 13,
+        'picks': [{'kind': 'careless', 'app': 'geometry', 'unit': '準中級・三角形の面積（÷2）', 'label': '三角形の底辺は8cm、高さは4cm。面積は？', 'seconds': 9, 'typical': 34, 'ok': False},
+                  {'kind': 'thought', 'app': 'geometry', 'unit': '準中級・何倍かはわり算', 'label': '底辺が3cmから6cmに。面積は何倍？', 'seconds': 88, 'typical': 34, 'ok': False},
+                  {'kind': 'thought', 'app': 'geometry', 'unit': '回した図の印をさがす', 'label': '青い板を半回転。★はどこ？', 'seconds': 71, 'typical': 34, 'ok': True}],
         'volume': {'cap_days': {'kotoba': 4, 'geometry': 1, 'soroban': 0}, 'units': [
             {'app': 'geometry', 'label': '図形チャレンジ 準中級', 'listed': 7, 'listed2w': 12, 'rate': 58, 'down': '「重点」を外し、面積の3単元だけを親と学習で先に教える', 'up': ''},
             {'app': 'kotoba', 'label': '慣用句 初級', 'listed': 5, 'listed2w': 8, 'rate': 64, 'down': '場面の問題は「時期尚早」にして、意味の問題を先に固める', 'up': ''},
@@ -474,15 +491,11 @@ def sample_report():
             'actions': ['夕方に始める合図を、毎日同じ行動の後（おやつの後など）に決める。声かけはその時の1回だけ',
                         '件数は、ひとりで終えられた日の量（9〜10件）に合わせる',
                         '平日の就寝の目安は21時ごろ。学習が19時をすぎた日は残りを翌日に回し、寝る時刻を優先する'],
-            'parent': '保護者は「親と学習」15分と金曜の見直しだけ'},
-        'tendency_finding': '時間が短いのに正解が少ないのは「三角形の面積」（11秒・0/2問）で、考える前に答えています。時期尚早の可能性が高い単元です。'
-                            '時間をかけて正解しているのは「回した図の印」（41秒・2/2問）で、自分の頭で考えて解けています（がんばりを伝える候補）。'
-                            '「何倍かを考える」は88秒かけて誤答で、考え方がまだ入っていません。教えるならここが先です。'}
+            'parent': '保護者は「親と学習」15分と金曜の見直しだけ'}}
 
 
 def real_report(raw):
     """cm_mimamori_weekly_report_v1 の結果（材料）から、build に渡す形を作る。見立ての文もここで作る。"""
-    import statistics
     import prereq_trace
     c = raw['coach']
     # 「一覧に出た問題」は、同じ内容としてまとめられた問題を数えない（一覧には1問として出ているため）。
@@ -517,22 +530,7 @@ def real_report(raw):
     typical = {x['app']: x['seconds'] for x in raw['typical_seconds']}
     low = [{'app': a['app'], 'label': a.get('label') or '', 'unit': a.get('unit') or '', 'taught': a.get('taught'), 'd': a['d'], 'gap_days': gap(a),
             'seconds': int(a['seconds'] or 0), 'wrong': '', 'taught_same_day': 0} for a in answers if not a['ok']]
-    groups = {}
-    for a in answers:
-        groups.setdefault((a['app'], a.get('unit') or ''), []).append(a)
-    tendency = [{'app': app, 'label': short(unit.split('｜')[0], 16), 'seconds': int(statistics.median(x['seconds'] or 0 for x in xs)), 'ok': sum(1 for x in xs if x['ok']), 'n': len(xs)}
-                for (app, unit), xs in groups.items()][:10]
-    fast = [t for t in tendency if typical.get(t['app']) and t['seconds'] <= typical[t['app']] * FAST_RATIO and t['ok'] * 2 < t['n']]
-    slow_ok = [t for t in tendency if typical.get(t['app']) and t['seconds'] >= typical[t['app']] * 1.5 and t['ok'] == t['n']]
-    slow_ng = [t for t in tendency if typical.get(t['app']) and t['seconds'] >= typical[t['app']] * SLOW_RATIO and t['ok'] == 0]
-    names = lambda ts: '、'.join(f"「{t['label']}」（{t['seconds']}秒・{t['ok']}/{t['n']}問）" for t in ts[:2])
-    finding = ''.join([f"時間が短いのに正解が少ないのは{names(fast)}で、時期尚早の可能性が高い単元です。" if fast else '',
-                       f"時間をかけて正解しているのは{names(slow_ok)}で、自分の頭で考えて解けています。" if slow_ok else '',
-                       f"{names(slow_ng)}は時間をかけて誤答で、考え方がまだ入っていません。教えるならここが先です。" if slow_ng else ''])
-    if not tendency:
-        finding = '今週は、復習で解いた問題がまだありません。'
-    elif not finding:
-        finding = '時間と正解の関係で、目立つ単元はありませんでした。'
+    picks = pick_answers(answers, typical)
 
     def day(x):
         return {'d': x['d'], 'planned': bool(x.get('planned')), 'start': x.get('start'), 'end': x.get('end'), 'done': bool(x.get('done')), 'items': x.get('items') or 0, 'before': 0,
@@ -597,7 +595,7 @@ def real_report(raw):
         'typical_seconds': raw['typical_seconds'], 'low_items': low, 'cause_summary': '',
         'review_days': days, 'prev_days': prev_days, 'golden_evening': ['15:00', '19:00'],
         'day_finding': day_finding, 'day_finding_long': day_long, 'day_actions': actions,
-        'tendency': tendency, 'tendency_finding': finding,
+        'picks': picks, 'review_done': len(answers),
         'volume': {'suggestions': [x for x in raw.get('suggestions') or [] if x.get('status') in ('open', 'applied')],
                    'finding': ('今週、親と学習に多く出たのは：' + '、'.join(f"{v['label']}（{v['listed']}問）" for v in volume) + '。') if volume else ''},
         'flow': {'balance': balance, 'balance_finding': balance_finding,
