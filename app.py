@@ -109,7 +109,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 @media(max-width:600px){.target{gap:10px!important;padding:12px 0!important}.target button{font-size:13px!important;min-width:90px;padding:8px!important}.person-row{grid-template-columns:minmax(0,1fr) 72px 56px!important;gap:6px!important}.person-row input,.person-row select{min-width:0;padding:8px!important}}
 
 @media(max-width:600px){html,body{overflow-x:clip}.filters{gap:10px!important}.filters label{margin:4px 0!important;min-width:0!important}.filters .grow{min-width:0!important}.card{padding:16px!important}#nav{box-sizing:border-box;max-width:100%;left:0;right:0}#nav button{min-width:0!important;padding:8px 2px!important}.supporter-management label{margin:4px 0}}
-.login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-slot{margin:6px 0 10px}.golden-box{margin:2px 0 6px;border-bottom:1px solid var(--line)}.golden-box>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:4px 0}.golden-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:2px 0 8px;padding:4px 0;font-size:13px}#loginLogSummary:empty{display:none}.golden-form b{font-size:13px;color:var(--ink);flex-basis:100%}.golden-form label{display:flex;align-items:center;gap:4px;margin:0;font-size:13px}.golden-form label span{min-width:2.4em;font-weight:600}.golden-form select{min-height:34px;padding:2px 4px;width:auto;margin:0;font-size:13px}.golden-form button{min-height:34px;padding:4px 12px;font-size:13px;border-radius:999px}#planTimeForm select:disabled,#goldenForm select:disabled{opacity:.6}button.pin-lock{white-space:nowrap}.login-golden-tag{font-size:12px;color:var(--muted);margin-left:8px;font-weight:400}.login-summary div{display:grid!important;grid-template-columns:10px auto 1fr;column-gap:8px;row-gap:0;align-items:baseline;margin-bottom:6px}.login-summary div small{grid-column:2/-1;margin:0;font-size:12px;color:var(--muted);line-height:1.4}.login-slot h4{margin:0 0 2px;font-size:13px;color:var(--ink)}.login-chart text.login-time{font-size:8.5px;fill:#263f3a}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
+.login-head{display:flex;align-items:center;gap:8px}.login-head h2{flex:1;min-width:0;margin:0!important}.login-head select{width:auto;min-width:76px;margin:0;padding:4px 8px;min-height:36px}.login-head button{min-height:36px;padding:0 8px;font-size:18px}#loginLogStatus:empty{display:none}.login-summary{display:flex;flex-direction:column;gap:2px;margin:8px 0 4px;font-size:13px}.login-summary div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.login-summary i{display:inline-block;width:9px;height:9px;border-radius:50%}.login-summary b{font-size:17px;color:var(--ink)}.login-summary small{color:var(--muted);font-size:12px}.login-dot-morning{fill:#247968}.login-dot-evening{fill:#de8d55}.login-chart svg{display:block;width:100%;height:auto}.login-chart text{font-size:10px;fill:#788a83}.login-slot{margin:6px 0 10px}.golden-box{margin:2px 0 6px;border-bottom:1px solid var(--line)}.golden-box>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:4px 0}.golden-form{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:2px 0 8px;padding:4px 0;font-size:13px}#loginLogSummary:empty{display:none}.golden-form b{font-size:13px;color:var(--ink);flex-basis:100%}.golden-form label{display:flex;align-items:center;gap:4px;margin:0;font-size:13px}.golden-form label span{min-width:2.4em;font-weight:600}.golden-form select{min-height:34px;padding:2px 4px;width:auto;margin:0;font-size:13px}.golden-form button{min-height:34px;padding:4px 12px;font-size:13px;border-radius:999px}#planTimeForm select:disabled,#goldenForm select:disabled,#restForm select:disabled{opacity:.6}button.pin-lock{white-space:nowrap}.login-golden-tag{font-size:12px;color:var(--muted);margin-left:8px;font-weight:400}.login-summary div{display:grid!important;grid-template-columns:10px auto 1fr;column-gap:8px;row-gap:0;align-items:baseline;margin-bottom:6px}.login-summary div small{grid-column:2/-1;margin:0;font-size:12px;color:var(--muted);line-height:1.4}.login-slot h4{margin:0 0 2px;font-size:13px;color:var(--ink)}.login-chart text.login-time{font-size:8.5px;fill:#263f3a}.login-note{font-size:11px;color:var(--muted);margin:0}.login-recent-box summary{font-size:13px;color:var(--muted);cursor:pointer;margin-top:4px}.login-recent{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}.login-recent th,.login-recent td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:left}.login-recent td.none{color:#b4beb9}
 </style><title>ちょこまな みまもり</title><style>
 .balance-fields{display:grid;gap:0}
 .balance-group{padding:.5rem 0;border-bottom:1px solid #dce9e0}
@@ -493,6 +493,14 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
       <button type="submit" class="secondary">保存</button>
     </form>
     </details>
+    <details id="restBox" class="golden-box"><summary>おやすみタイムの設定</summary>
+    <form id="restForm" class="golden-form" aria-label="おやすみタイム">
+      <label><span>朝</span><select id="restMs" aria-label="朝のおやすみの開始"></select><i id="restMeWrap" style="font-style:normal;display:contents">〜<select id="restMe" aria-label="朝のおやすみの終了"></select></i></label>
+      <label><span>夜</span><select id="restNs" aria-label="夜のおやすみの開始"></select>〜<select id="restNe" aria-label="夜のおやすみの終了"></select></label>
+      <button type="submit" class="secondary">保存</button>
+    </form>
+    <p class="login-note">おやすみタイムのあいだ、集約アプリは使えません（管理用PINで10分だけ解除できます）。変更は5分ほどで集約アプリに反映されます。</p>
+    </details>
     <p id="loginLogStatus" class="fine" role="status"></p>
     <div id="loginLogSummary" class="login-summary"></div>
     <div id="loginLogChart" class="login-chart"></div>
@@ -541,7 +549,7 @@ function renderPlanMinutes(){const a=Number($('#age').value),m=Number($('#minute
 for(const id of ['#planAge','#planFactor'])$(id).addEventListener('change',syncPlanTime);
 let timeSettingsRequest=null,timeSettingsFor='';
 function loadTimeSettings(force=false){if(timeSettingsRequest||!token||(!force&&timeSettingsFor===token))return timeSettingsRequest;const who=token;
- timeSettingsRequest=api('time_settings',{},SETTINGS_API).then(r=>{if(token!==who||$('#ageForm').contains(document.activeElement)||$('#planTimeForm').contains(document.activeElement))return;if(r.age)$('#age').value=r.age;$('#minutesPerYear').value=cmFmt1(r.minutes_per_year||10);timeSettingsFor=who;renderPlanMinutes();applyGolden(r.golden)}).catch(()=>{if(token===who)$('#planMinutes').textContent='学習時間の設定を読み込めませんでした。'}).finally(()=>{timeSettingsRequest=null});return timeSettingsRequest}
+ timeSettingsRequest=api('time_settings',{},SETTINGS_API).then(r=>{if(token!==who||$('#ageForm').contains(document.activeElement)||$('#planTimeForm').contains(document.activeElement))return;if(r.age)$('#age').value=r.age;$('#minutesPerYear').value=cmFmt1(r.minutes_per_year||10);timeSettingsFor=who;renderPlanMinutes();applyGolden(r.golden);applyRest(r.rest)}).catch(()=>{if(token===who)$('#planMinutes').textContent='学習時間の設定を読み込めませんでした。'}).finally(()=>{timeSettingsRequest=null});return timeSettingsRequest}
 $('#age').addEventListener('change',renderPlanMinutes);$('#minutesPerYear').addEventListener('change',renderPlanMinutes);
 function toast(text){$('#toast').textContent=text;$('#toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)}
 function error(e){const m=e.message||String(e);$('#alert').textContent=m;$('#alert').hidden=false;const dl=document.querySelector('dialog[open]');if(dl){let a=dl.querySelector('.dialog-alert');if(!a){a=document.createElement('p');a.className='dialog-alert';a.setAttribute('role','alert');dl.prepend(a)}a.textContent=m;a.hidden=false}}
@@ -1810,6 +1818,52 @@ $('#goldenForm').onsubmit = e => {
     toast('ゴールデンタイムを保存しました。');
   });
 };
+// おやすみタイム（分。10分単位）。朝は null で「なし」。夜は日付をまたぐ（開始〜翌日の終了）。初期値は夜20:00〜翌6:00のみ。
+const loginRest = {morning: null, night: [1200, 360]};
+{
+  const opt = (sel, value, label) => { const o = document.createElement('option'); o.value = value; o.textContent = label; $(sel).append(o); };
+  opt('#restMs', '', 'なし');
+  for (let m = 360; m <= 1200; m += 10) { if (m < 1200) opt('#restMs', m, loginClock(m)); if (m > 360) opt('#restMe', m, loginClock(m)); }
+  for (let m = 1020; m <= 1440; m += 10) opt('#restNs', m, loginClock(m));
+  for (let m = 240; m <= 600; m += 10) opt('#restNe', m, '翌' + loginClock(m));
+}
+function syncRestMorning() { $('#restMeWrap').style.display = $('#restMs').value === '' ? 'none' : 'contents'; }
+$('#restMs').onchange = () => {
+  // 「なし」から時刻に変えたとき、終了が開始以前なら開始の1時間後（最大20:00）にそろえる。
+  const start = Number($('#restMs').value);
+  if ($('#restMs').value !== '' && Number($('#restMe').value) <= start) $('#restMe').value = String(Math.min(1200, start + 60));
+  syncRestMorning();
+};
+function setRestForm() {
+  if ($('#restForm').contains(document.activeElement)) return;
+  $('#restMs').value = loginRest.morning ? String(loginRest.morning[0]) : '';
+  if (loginRest.morning) $('#restMe').value = String(loginRest.morning[1]);
+  $('#restNs').value = String(loginRest.night[0]); $('#restNe').value = String(loginRest.night[1]);
+  syncRestMorning();
+}
+function applyRest(rest) {
+  if (!rest) return;
+  const pair = v => Array.isArray(v) && v.length === 2 ? [Number(v[0]), Number(v[1])] : null;
+  loginRest.morning = pair(rest.morning);
+  loginRest.night = pair(rest.night) || loginRest.night;
+  setRestForm();
+  if (loginLog.last) renderLoginLog(...loginLog.last);
+}
+setRestForm();
+$('#restForm').onsubmit = e => {
+  e.preventDefault();
+  const v = sel => Number($(sel).value);
+  const morning = $('#restMs').value === '' ? null : [v('#restMs'), v('#restMe')], night = [v('#restNs'), v('#restNe')];
+  if (morning && morning[0] >= morning[1]) { toast('朝のおやすみタイムは、開始を終了より前の時刻にしてください。'); return; }
+  if (morning && (morning[0] < night[1] || morning[1] > night[0])) { toast('朝のおやすみタイムは、夜のおやすみタイムと重ならない時間にしてください。'); return; }
+  if (!unlocked()) { redirectToPin(); return; }
+  perform(e.currentTarget.querySelector('button'), async () => {
+    const r = await api('save_rest_time', {morning, night}, SETTINGS_API);
+    document.activeElement?.blur?.();
+    applyRest(r.rest || {morning, night});
+    toast('おやすみタイムを保存しました。');
+  });
+};
 function loginSlotChart(key, list, dates) {
   const info = LOGIN_SLOT[key], [lo, hi] = LOGIN_WINDOW[key];
   const box = textNode('div', '', 'login-slot');
@@ -1828,6 +1882,11 @@ function loginSlotChart(key, list, dates) {
   const yOf = m => y0 + (y1 - y0) * (Math.min(Math.max(m, top), bottom) - top) / (bottom - top);
   const colW = (x1 - x0) / dates.length;
   const svg = svgNode('svg', {viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': info.name + 'のログイン時刻のグラフ'});
+  // おやすみタイム（うす紫の帯）。グラフに見えている時刻の範囲と重なる部分だけ描く。
+  for (const [a, b] of [[0, loginRest.night[1]], [loginRest.night[0], 1440], ...(loginRest.morning ? [loginRest.morning] : [])]) {
+    const from = Math.max(a, top), to = Math.min(b, bottom);
+    if (to > from) svg.append(svgNode('rect', {x: x0, y: yOf(from), width: x1 - x0, height: yOf(to) - yOf(from), fill: '#e6e4f5'}));
+  }
   // ゴールデンタイム（卵色の帯）
   svg.append(svgNode('rect', {x: x0, y: yOf(gs), width: x1 - x0, height: yOf(ge) - yOf(gs), fill: '#fff3c4'}));
   svg.append(svgNode('line', {x1: x0, x2: x1, y1: yOf(gs), y2: yOf(gs), stroke: '#ecd27a'}), svgNode('line', {x1: x0, x2: x1, y1: yOf(ge), y2: yOf(ge), stroke: '#ecd27a'}));
@@ -1889,7 +1948,7 @@ function renderLoginLog(rows, days) {
   $('#loginLogSummary').replaceChildren();
   // グラフ：朝と夕方を別々に描き、それぞれ記録のある時間帯だけを拡大して15分ごとの目盛りで見せる。
   const charts = Object.keys(LOGIN_SLOT).map(key => loginSlotChart(key, points.filter(p => p.slot === key), dates));
-  $('#loginLogChart').replaceChildren(...charts, textNode('p', '卵色の帯はゴールデンタイム。点のふちが金色の日は金・銀メダル。点線はふだんの時刻（中央）。土日は背景が灰色。点を長押しで時刻を表示。', 'login-note'));
+  $('#loginLogChart').replaceChildren(...charts, textNode('p', '卵色の帯はゴールデンタイム、うす紫の帯はおやすみタイム。点のふちが金色の日は金・銀メダル。点線はふだんの時刻（中央）。土日は背景が灰色。点を長押しで時刻を表示。', 'login-note'));
   // 直近7日の一覧（正確な時刻を確認する用）。
   const byDate = new Map();
   for (const p of points) { const row = byDate.get(p.date) || {}; row[p.slot] = p; byDate.set(p.date, row); }
@@ -2582,9 +2641,9 @@ function renderPin() {
   syncPinLocks();
 }
 
-// 分析・管理の「年齢×掛け目」と「ゴールデンタイム」は、PINが解除されていないと選べない。
+// 分析・管理の「年齢×掛け目」と「ゴールデンタイム」「おやすみタイム」は、PINが解除されていないと選べない。
 // 保存ボタンの代わりに「🔒 PINを入力して変更」を出し、押すとPIN入力へ移る（解除後は元の位置へ戻る）。
-const PIN_LOCK_FORMS = ['#planTimeForm', '#goldenForm', '#dailyLimitForm'];
+const PIN_LOCK_FORMS = ['#planTimeForm', '#goldenForm', '#restForm', '#dailyLimitForm'];
 function syncPinLocks() {
   const open = !!unlocked();
   for (const id of PIN_LOCK_FORMS) {
@@ -2723,7 +2782,7 @@ async function loadTargets(more=false){const serial=++targetRequestSerial;const 
 function renderTargets(){const host=$('#targets');host.replaceChildren();if(!targets.length)host.append(textNode('div','対象の項目がありません。','empty'));
  for(const t of targets){const item=targetState[t.target_key],done=!!item?.record,row=textNode('div','','target'+(done?' done':'')),label=textNode('div',t.label,'grow');label.append(textNode('small',done?'修了認定済み':'未認定'));const b=textNode('button',done?'認定を解除':'修了にする',done?'text':'secondary');b.disabled=false;b.onclick=()=>{if(!unlocked()){pendingGraduation={source:t.source_app,key:t.target_key};$('#pinForm').scrollIntoView({block:'center',behavior:'smooth'});$('#pinForm input').focus();toast('修了認定には管理用PINを入力してください。');return}return perform(b,async()=>{try{await api('graduate',{source_app:t.source_app,target_key:t.target_key,base_version:item?.version??null,enabled:!done});analysis.loadedAt=0;toast(done?'修了認定を解除しました。':'修了として認定しました。');}finally{await loadTargets()}})};row.append(label,b);host.append(row)}}
 $('#subject').onchange=()=>loadTargets().catch(error);$('#targetType').onchange=()=>loadTargets().catch(error);let searchTimer;$('#targetSearch').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadTargets().catch(error),350)};$('#loadMore').onclick=()=>perform($('#loadMore'),()=>loadTargets(true));
-$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳'+(a.detail.minutes_per_year?' × '+cmFmt1(a.detail.minutes_per_year)+'分':''):a.action==='golden_time'?'ゴールデンタイム：朝 '+loginClock(a.detail.morning[0])+'〜'+loginClock(a.detail.morning[1])+'・夕方 '+loginClock(a.detail.evening[0])+'〜'+loginClock(a.detail.evening[1]):a.action==='next'?(a.detail.enabled?'次の級へ：':'次の級へを解除：')+a.detail.target_key:a.action==='daily_limit'?'1日の上限：'+(a.detail.limit==null?'なし':a.detail.limit+'回')+'・追加'+a.detail.add+'回ずつ':a.action==='daily_limit_reject'?'回数の申請：解除しない（'+a.detail.add+'回）':a.action==='daily_limit_unlock'?'今日だけ追加：'+a.detail.add+'回'+(a.detail.gold?'（金メダル'+a.detail.gold+'枚）':''):a.action==='later'?(a.detail.enabled?'時期尚早に設定（'+a.detail.until+'から再開）：':'時期尚早を解除：')+a.detail.target_key:a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
+$('#auditBtn').onclick=()=>perform($('#auditBtn'),async()=>{const r=await api('audit');const host=$('#audit');host.replaceChildren();if(!r.rows.length)host.textContent='まだ変更履歴はありません。';for(const a of r.rows)host.append(textNode('div',stampDate(a.created_at)+'　'+(a.action==='age'?'年齢：'+a.detail.age+'歳'+(a.detail.minutes_per_year?' × '+cmFmt1(a.detail.minutes_per_year)+'分':''):a.action==='golden_time'?'ゴールデンタイム：朝 '+loginClock(a.detail.morning[0])+'〜'+loginClock(a.detail.morning[1])+'・夕方 '+loginClock(a.detail.evening[0])+'〜'+loginClock(a.detail.evening[1]):a.action==='rest_time'?'おやすみタイム：朝 '+(a.detail.morning?loginClock(a.detail.morning[0])+'〜'+loginClock(a.detail.morning[1]):'なし')+'・夜 '+loginClock(a.detail.night[0])+'〜翌'+loginClock(a.detail.night[1]):a.action==='next'?(a.detail.enabled?'次の級へ：':'次の級へを解除：')+a.detail.target_key:a.action==='daily_limit'?'1日の上限：'+(a.detail.limit==null?'なし':a.detail.limit+'回')+'・追加'+a.detail.add+'回ずつ':a.action==='daily_limit_reject'?'回数の申請：解除しない（'+a.detail.add+'回）':a.action==='daily_limit_unlock'?'今日だけ追加：'+a.detail.add+'回'+(a.detail.gold?'（金メダル'+a.detail.gold+'枚）':''):a.action==='later'?(a.detail.enabled?'時期尚早に設定（'+a.detail.until+'から再開）：':'時期尚早を解除：')+a.detail.target_key:a.action==='focus'?(a.detail.enabled?'重点に設定：':'重点を解除：')+a.detail.target_key:(a.detail.enabled?'修了認定：':'認定解除：')+a.detail.target_key),'audit-row'))});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token)refresh().catch(error)});window.addEventListener('online',()=>{if(token)refresh().catch(error)});setInterval(() => {
   if (token && !document.hidden && (page === 'home' || page === 'talk')) {
     refresh(false).catch(() => { $('#syncTime').textContent = '接続を再確認中'; });
