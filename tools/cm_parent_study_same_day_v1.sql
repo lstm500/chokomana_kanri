@@ -204,3 +204,6 @@ comment on function public.cm_parent_study_same_day_v1(boolean, integer) is '親
 
 -- 毎時7分（日本時間 6:07〜20:07）。cm_parent_study_daily（5分）のあと、cm_parent_study_refill（10分）の前。
 select cron.schedule('cm_parent_study_same_day', '7 21-23,0-11 * * *', 'select public.cm_parent_study_same_day_v1(false)');
+
+-- 2026-12-28 追記：学年別チャレンジを「復習-算数」に対応させた。family は grade.<単元>（例：grade.g3_omosa）。
+-- cm_parent_study_before_v1 と cm_parent_review_day_v1 の変更は、Supabase のマイグレーション cm_parent_review_grade_challenge に全文がある。
