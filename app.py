@@ -2094,12 +2094,18 @@ var doutokuLog = {loaded: false, serial: 0};
 function renderDoutoku(rows) {
   const list = $('#doutokuList');
   list.replaceChildren();
-  $('#doutokuStatus').textContent = rows.length ? rows.length + '場面' : 'この期間の会話はありません。';
+  // 1回5分以内が目安。かかった時間は、場面を終えた記録の秒数を日ごとに足して見る。
+  const spent = sec => Math.floor(sec / 60) + '分' + String(sec % 60).padStart(2, '0') + '秒';
+  const perDay = new Map();
+  for (const talk of rows) if (Number.isFinite(talk.seconds)) { const d = day(talk.at); perDay.set(d, (perDay.get(d) || 0) + talk.seconds); }
+  const average = perDay.size ? Math.round([...perDay.values()].reduce((a, b) => a + b, 0) / perDay.size) : null;
+  $('#doutokuStatus').textContent = rows.length ? rows.length + '場面' + (average == null ? '' : '　1日あたり平均 ' + spent(average) + (average > 300 ? '（目安の5分を超えています）' : '')) : 'この期間の会話はありません。';
   for (const talk of rows) {
     const box = textNode('details', '', 'login-recent-box');
     const flag = talk.careless ? '　⚠適当の注意あり' : talk.done ? '' : '　途中でやめた';
     box.append(textNode('summary', stampDate(talk.at) + '　' + talk.scene_name + flag));
-    box.append(textNode('p', (['初級', '中級', '上級'][talk.level_no - 1] || '') + '・' + (talk.mode === 'roles' ? 'なりきる' : '見る') + (talk.done ? '・ヒント' + talk.hints + '個' : ''), 'fine'));
+    box.append(textNode('p', (['初級', '中級', '上級'][talk.level_no - 1] || '') + '・' + (talk.mode === 'roles' ? 'なりきる' : '見る') + (talk.done ? '・ヒント' + talk.hints + '個' : '') + (Number.isFinite(talk.seconds) ? '・' + spent(talk.seconds) : ''), 'fine'));
+    if (talk.turns[0]) box.append(textNode('p', '問い　' + talk.turns[0].prompt, 'fine'));
     for (const turn of talk.turns) {
       const line = textNode('p', ''); line.style.cssText = 'margin:6px 0;overflow-wrap:anywhere;line-height:1.7';
       line.append(textNode('b', turn.speaker), '　' + turn.text + (turn.careless ? '　⚠' : ''));
