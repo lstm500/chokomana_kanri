@@ -2498,8 +2498,8 @@ async function refresh(manual = true) {
   }
 }
 
-// ログインボーナス（本体のhub）は学習の完了として数えない。
-const isLearningDone=e=>e.kind==='unit_completed'&&!(e.source_app==='hub'&&/ログインボーナス/.test(String(e.body||'')+String(e.title||'')));
+// 学習アプリで単元をやり終えた記録だけを数える。本体（hub）のごほうびメダル（ログイン・復習のがんばり・ぜんぶ達成・親への質問など）は学習の完了ではない。
+const isLearningDone=e=>e.kind==='unit_completed'&&e.source_app!=='hub';
 function renderHome(){const today=day(new Date()),events=state.events.filter(e=>day(e.created_at)===today),messages=state.messages;$('#learner').textContent=state.username;
  $('#completed').replaceChildren(document.createTextNode(events.filter(isLearningDone).length),textNode('small','回'));$('#started').replaceChildren(document.createTextNode(state.started_today??events.filter(e=>e.kind==='unit_started').length),textNode('small','回'));
  renderDifficultCount();
