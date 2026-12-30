@@ -519,6 +519,15 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
     <p id="betStatsNote" class="fine"></p>
     <details id="betStatsLogBox" class="login-recent-box" hidden><summary>賭けた記録</summary><div id="betStatsLog"></div></details>
   </section>
+  <section class="card" aria-labelledby="doutokuTitle">
+    <div class="login-head">
+      <h2 id="doutokuTitle">道徳の会話</h2>
+      <select id="doutokuDays" aria-label="期間"><option value="14">14日</option><option value="30" selected>30日</option><option value="90">90日</option></select>
+      <button type="button" id="doutokuLoad" class="text" aria-label="更新">↻</button>
+    </div>
+    <p id="doutokuStatus" class="fine" role="status"></p>
+    <div id="doutokuList"></div>
+  </section>
 </section>
 <section id="talkPage" hidden><div class="section-head"><div><span class="eyebrow">A LITTLE ENCOURAGEMENT</span><h2>気持ちを、ひとつ届けよう。</h2></div></div><div class="card"><h3>スタンプで応援</h3><p class="muted">学習中の画面にお届けします。</p><div id="stamps" class="stamps"></div></div><div class="section-head"><h2>スタンプの履歴</h2></div><div id="messages" class="messages"></div></section>
 <section id="postPage" hidden><div class="card"><h3 id="postTitle">きょうの投稿文</h3>
@@ -559,7 +568,7 @@ function clearError(){$('#alert').hidden=true;for(const a of document.querySelec
 const SETTINGS_API=API.replace('/chokomana-watch','/chokomana-watch-settings');
 async function api(action,data={},endpoint=API){const requestToken=token;const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-CM-Session':token},body:JSON.stringify({action,...data}),cmAction:action,signal:AbortSignal.timeout(30000)});const result=await r.json();if(!r.ok){if(r.status===401&&action!=='login'&&token===requestToken){token='';localStorage.removeItem(STORE);showLogin()}throw new Error(result.error||('通信に失敗しました（HTTP '+r.status+'）'))}return result}
 async function perform(button,fn){if(button.disabled)return;clearError();button.disabled=true;try{await fn()}catch(e){error(e)}finally{button.disabled=false}}
-function showLogin(){if(betStats){betStats.loaded=false;++betStats.serial;for(const id of ['#betStatsTable','#betStatsLog'])$(id).replaceChildren();$('#betStatsNote').textContent=''}if(loginLog){loginLog.loaded=false;++loginLog.serial;for(const id of ['#loginLogSummary','#loginLogChart','#loginLogRecent'])$(id).replaceChildren();$('#loginLogStatus').textContent=''}dashboardAt=0;homeExtrasAt=0;planLoaded=false;reportedShows=null;$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;activeLesson=null;renderActiveLesson();actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
+function showLogin(){if(doutokuLog){doutokuLog.loaded=false;++doutokuLog.serial;$('#doutokuList').replaceChildren();$('#doutokuStatus').textContent=''}if(betStats){betStats.loaded=false;++betStats.serial;for(const id of ['#betStatsTable','#betStatsLog'])$(id).replaceChildren();$('#betStatsNote').textContent=''}if(loginLog){loginLog.loaded=false;++loginLog.serial;for(const id of ['#loginLogSummary','#loginLogChart','#loginLogRecent'])$(id).replaceChildren();$('#loginLogStatus').textContent=''}dashboardAt=0;homeExtrasAt=0;planLoaded=false;reportedShows=null;$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;activeLesson=null;renderActiveLesson();actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
 function showApp(){$('#loginPage').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;$('#logout').hidden=false;switchPage(page)}
 function switchPage(next) {
   if (!['home','stats','talk','settings','post'].includes(next)) next = 'home';
@@ -580,6 +589,7 @@ function switchPage(next) {
     if ($('#analysisBalance').open) { void loadPlanSettings(); void loadDailyLimit(); }
     if (loginLog && !loginLog.loaded) loadLoginLog().catch(error);
     if (betStats && !betStats.loaded) loadBetStats().catch(error);
+    if (doutokuLog && !doutokuLog.loaded) loadDoutoku().catch(error);
   }
   if (next === 'settings') {
     renderPin();
@@ -2078,6 +2088,42 @@ async function loadBetStats() {
     renderBetStats(r || {});
   } finally { if (serial === betStats.serial) $('#betStatsStatus').textContent = ''; }
 }
+// 道徳アプリで話した内容を、場面ごとに新しい順で見せる（読み取りだけ）。
+const DOUTOKU_API = API.replace('/chokomana-watch', '/chokomana-watch-doutoku');
+var doutokuLog = {loaded: false, serial: 0};
+function renderDoutoku(rows) {
+  const list = $('#doutokuList');
+  list.replaceChildren();
+  $('#doutokuStatus').textContent = rows.length ? rows.length + '場面' : 'この期間の会話はありません。';
+  for (const talk of rows) {
+    const box = textNode('details', '', 'login-recent-box');
+    const flag = talk.careless ? '　⚠適当の注意あり' : talk.done ? '' : '　途中でやめた';
+    box.append(textNode('summary', stampDate(talk.at) + '　' + talk.scene_name + flag));
+    box.append(textNode('p', (['初級', '中級', '上級'][talk.level_no - 1] || '') + '・' + (talk.mode === 'roles' ? 'なりきる' : '見る') + (talk.done ? '・ヒント' + talk.hints + '個' : ''), 'fine'));
+    for (const turn of talk.turns) {
+      const line = textNode('p', ''); line.style.cssText = 'margin:6px 0;overflow-wrap:anywhere;line-height:1.7';
+      line.append(textNode('b', turn.speaker), '　' + turn.text + (turn.careless ? '　⚠' : ''));
+      box.append(line);
+      if (turn.reply) box.append(textNode('p', 'AI　' + turn.reply.replace(/\([ぁ-ん]+\)/g, ''), 'fine'));
+    }
+    list.append(box);
+  }
+}
+async function loadDoutoku() {
+  const who = token, serial = ++doutokuLog.serial;
+  $('#doutokuStatus').textContent = '読み込んでいます…';
+  try {
+    const r = await api('doutoku_talks', {days: Number($('#doutokuDays').value) || 30}, DOUTOKU_API);
+    if (who !== token || serial !== doutokuLog.serial) return;
+    doutokuLog.loaded = true;
+    renderDoutoku(Array.isArray(r.rows) ? r.rows : []);
+  } catch (e) {
+    if (serial === doutokuLog.serial) $('#doutokuStatus').textContent = '';
+    throw e;
+  }
+}
+$('#doutokuLoad').onclick = () => perform($('#doutokuLoad'), loadDoutoku);
+$('#doutokuDays').onchange = () => perform($('#doutokuLoad'), loadDoutoku);
 $('#betStatsLoad').onclick = () => perform($('#betStatsLoad'), loadBetStats);
 $('#betStatsDays').onchange = () => perform($('#betStatsLoad'), loadBetStats);
 $('#loginLogLoad').onclick = () => perform($('#loginLogLoad'), loadLoginLog);
