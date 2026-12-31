@@ -15,6 +15,7 @@ as $fn$
 declare
   rep jsonb;
   beh jsonb;
+  fac jsonb;
 begin
   rep := (with params as (select p_end as e),
 rng as (select e - 13 as p0, e - 7 as p1, e - 6 as t0, e as t1 from params),
@@ -100,6 +101,12 @@ agg as (
 select json_agg(json_build_object('kind', kind, 'wk', wk, 'app', agg.app, 'menu', agg.menu, 'label', coalesce(lbl.label, plbl.label, agg.menu),
                                   'cat', coalesce(lbl.cat, plbl.cat), 'c', c, 'sub', coalesce(sub, 0), 'dates', dates) order by kind, wk, c desc)
 from agg left join lbl using (menu) left join plbl using (menu))::jsonb;
-  return rep || jsonb_build_object('behavior', coalesce(beh, '[]'::jsonb));
+  -- 学習への向き合い方の指標。失敗してもレポートのほかの部分は出す。
+  begin
+    fac := public.cm_learning_factors_v1(p_profile, p_end);
+  exception when others then
+    fac := null;
+  end;
+  return rep || jsonb_build_object('behavior', coalesce(beh, '[]'::jsonb), 'factors', fac);
 end;
 $fn$;
