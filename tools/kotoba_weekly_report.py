@@ -57,6 +57,9 @@ from reportlab.platypus import (  # noqa: E402
     Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import attitude  # noqa: E402
+
 FONT_CANDIDATES = [
     "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
     "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
@@ -862,6 +865,8 @@ def slack_text(report, prev_report=None):
     if any(t and t.get("mark") in ("◎", "○", "△", "×", "未実施") for _, t in trends):
         lines.append("先週から：" + "／".join(f"{UNIT_NAMES.get(u['unit'], u['unit'])} {t['mark']}" for u, t in trends if t and t.get("mark") in ("◎", "○", "△", "×", "未実施"))
                      + "（◎○＝改善、△×＝悪化、未実施＝先週の課題を解いていない）")
+    if attitude.slack_line(report.get("attitude")):
+        lines.append(attitude.slack_line(report["attitude"]))
     return "\n".join(lines)
 
 
@@ -1042,6 +1047,7 @@ def compact_story(report, out, prev_report, temp):
         story.append(Paragraph("誤答が少なく判定していない単元（直近4週）：" + "／".join(
             f"{UNIT_NAMES.get(o['unit'], o['unit'])} {o['answers']}問・{pct(o['correct'], o['answers'])}" for o in others)
             + "　　先週から：◎＝大きく改善、○＝改善、△＝悪化、×＝大きく悪化、未実施＝先週の課題に当たる問題を解いていない、空欄＝比べられない", S["note"]))
+    story += attitude.block(report.get("attitude"), WIDTH, S["h1"])
     idx = 0
     for u in units:
         d = diags.get(u["unit"])

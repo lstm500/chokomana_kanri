@@ -29,6 +29,7 @@ from datetime import datetime, timedelta, timezone
 import matplotlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import attitude  # noqa: E402
 import parent_study  # noqa: E402
 import soroban_cause as sc  # noqa: E402
 
@@ -577,7 +578,8 @@ def hbar(items, path, width_in, highlight=None):
     return Image(path, width=width_in * 25.4 * mm * k, height=h * 25.4 * mm * k)
 
 
-def build_once(report, sm, out):
+def build_once(report, sm, out, short=False):
+    """short：2ページに収めるため、「原因の内わけ」と重なる分類別のグラフを省き、内わけを上位5つにする。"""
     tw, pw = sm["weeks"]["this"], sm["weeks"]["prev"]
     rt, rp, et, ep = tw["n"], pw["n"], tw["e"], pw["e"]
     start, end = md(report["period_start"]), md(report["period_end"])
@@ -655,19 +657,21 @@ def build_once(report, sm, out):
                  for k in order if tw["groups"].get(k) or pw["groups"].get(k)]
         p = out + ".groups.png"
         temp.append(p)
-        story.append(KeepTogether([Paragraph("つまずきの分類別の誤答数（候補が複数ある誤答は、確からしさで分けて数えます）", S["note"]),
-                                   hbar(items, p, 6.6, highlight=GROUPS[top]["short"])]))
+        if not short:
+            story.append(KeepTogether([Paragraph("つまずきの分類別の誤答数（候補が複数ある誤答は、確からしさで分けて数えます）", S["note"]),
+                                       hbar(items, p, 6.6, highlight=GROUPS[top]["short"])]))
     else:
         story.append(Paragraph("今週は、原因を推定できる誤答がありませんでした。", S["body"]))
 
     # ここからはページで区切らず続けて流す（ページの埋まりは文字と余白の倍率で調整する）
     story.append(GAP(4))
-    keys = sorted(set(tw["subs"]) | set(pw["subs"]), key=lambda k: (-tw["subs"].get(k, 0), -pw["subs"].get(k, 0)))[:8]
+    story += attitude.block(report.get("attitude"), WIDTH, S["h1"], SC, split=short)
+    keys = sorted(set(tw["subs"]) | set(pw["subs"]), key=lambda k: (-tw["subs"].get(k, 0), -pw["subs"].get(k, 0)))[:5 if short else 8]
     if keys:
         p = out + ".types.png"
         temp.append(p)
         lab = {k: SUBS[k]["name"].split("（")[0] for k in keys}
-        story.append(KeepTogether([Paragraph("原因の内わけ（全体）", S["h1"]),
+        story.append(KeepTogether([Paragraph("原因の内わけ（全体" + ("・上位5つ" if short else "") + "）", S["h1"]),
                                    hbar([(lab[k], round(tw["subs"].get(k, 0), 1), round(pw["subs"].get(k, 0), 1))
                                          for k in keys], p, 6.6, highlight=lab.get(sub))]))
 
@@ -760,19 +764,21 @@ def build(report, out):
 def build(report, sm, out):
     """ページで区切らずに流し、文字と余白の倍率を変えて何回か作る。
     2ページ以内に収まり、1ページ目が75%以上・最後のページが30%以上埋まるもののうち、文字がいちばん大きいものを選ぶ。
+    文字を0.9倍より小さくしないと収まらない週は、先にグラフを減らす（分類別を省き、原因の内わけは上位5つ）。
     満たすものがなければ、2ページ以内で空きが最も少ないもの（それもなければ最も小さい倍率）。"""
     best = None
-    for scale in (1.3, 1.25, 1.2, 1.15, 1.1, 1.05, 1.0, 0.95, 0.9, 0.85):
+    scales = (1.3, 1.25, 1.2, 1.15, 1.1, 1.05, 1.0, 0.95, 0.9)
+    for scale, short in [(x, False) for x in scales] + [(x, True) for x in scales] + [(0.85, False), (0.85, True)]:
         set_scale(scale)
-        fills = build_once(report, sm, out)
+        fills = build_once(report, sm, out, short)
         bad = sum(1 for f in fills[:-1] if f < 0.75) + (1 if fills[-1] < 0.30 else 0)
         if len(fills) <= 2 and bad == 0:
             return scale, fills
-        key = (len(fills) > 2, bad, -scale)
+        key = (len(fills) > 2, bad, short, -scale)
         if best is None or key < best[0]:
-            best = (key, scale)
+            best = (key, scale, short)
     set_scale(best[1])
-    return best[1], build_once(report, sm, out)
+    return best[1], build_once(report, sm, out, best[2])
 
 
 def slack_text(report, sm):
@@ -793,6 +799,8 @@ def slack_text(report, sm):
             lines.append(f"おうちで{'（' + head + '）' if head else ''}：{tips[0]}")
     else:
         lines.append("いまのボトルネック：今週は原因をしぼれる誤答がありませんでした")
+    if attitude.slack_line(report.get("attitude")):
+        lines.append(attitude.slack_line(report["attitude"]))
     return "\n".join(lines)
 
 

@@ -65,6 +65,9 @@ from reportlab.platypus import (  # noqa: E402
     CondPageBreak, Image, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import attitude  # noqa: E402
+
 FONT_CANDIDATES = [
     "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
     "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf",
@@ -1132,6 +1135,9 @@ def build(data, analysis, out):
                                + [("ALIGN", (2, 0), (2, -1), "CENTER")]),
                   GAP(4), Paragraph("判定は数字だけで機械的に出しています（○＝よい、△＝どちらとも言えない、×＝よくない）。"
                                     "正確さは同じ級どうしで比べ、定着はその場の解き直しを数えず別の日の最初の答えで見ます。", SMALL)]
+    att = attitude.block(data.get("attitude"), WIDTH, H2, SC, size=11.5)
+    if att:
+        story += [GAP(14)] + att
     # 学年別チャレンジ（図形チャレンジと同じく、単元ごとの今週・前週の正答率）
     if grade_rows:
         tbl = [["単元", "今週", "正答率", "前週の正答率"]]
@@ -1276,6 +1282,8 @@ def slack_text(data, items, here, top, label=None):
             for i in items))
     if here:
         lines.append(f"数検でいうと：図形は{here.split('（')[0]}の途中")
+    if attitude.slack_line(data.get("attitude")):
+        lines.append(attitude.slack_line(data["attitude"]))
     lines.append("詳しくは添付のPDFをご覧ください（Dropboxにも保存済み）")
     return "\n".join(lines) + "\n"
 

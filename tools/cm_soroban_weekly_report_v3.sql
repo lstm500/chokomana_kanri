@@ -1,9 +1,10 @@
+-- 注：レポートが呼ぶ cm_soroban_weekly_report_v3 は、この _core の結果に「学習への向き合い方」を足す関数（tools/cm_weekly_reports_attitude.sql）。
 -- そろばん週次レポート v3：原因の推定は tools/soroban_cause.py（ルール soroban-cause-v3）で行うため、
 -- DB は「直近28日間の、足し算・引き算の1回目の解答（正解もふくむ）」をそのまま返す。読み取りのみ。
 --   rows: [日時(MM/DD HH24:MI・日本時間), 週(this=直近7日 / prev=その前の7日 / base=さらに前の14日), 単元名,
 --          数の並び, 演算子の並び, 正しい答え, 子どもの答え(数でなければ null), 正誤, 考えた時間ms, 状態]
 --   other_units: 掛け算・割り算など（原因の推定の対象外）の単元ごとの解答数・誤答数
-create or replace function public.cm_soroban_weekly_report_v3(p_profile uuid, p_now timestamptz default now())
+create or replace function public.cm_soroban_weekly_report_v3_core(p_profile uuid, p_now timestamptz default now())
 returns jsonb language sql stable set search_path to '' as $function$
   with resp as (
     select r.attempt_id, r.occurrence_id, r.occurred_at, r.payload rp
@@ -83,5 +84,5 @@ returns jsonb language sql stable set search_path to '' as $function$
             from marked m where not m.addsub and m.wk in ('this','prev') group by m.unit) o), '[]')
   )
 $function$;
-revoke all on function public.cm_soroban_weekly_report_v3(uuid, timestamptz) from public, anon, authenticated;
-grant execute on function public.cm_soroban_weekly_report_v3(uuid, timestamptz) to service_role;
+revoke all on function public.cm_soroban_weekly_report_v3_core(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function public.cm_soroban_weekly_report_v3_core(uuid, timestamptz) to service_role;

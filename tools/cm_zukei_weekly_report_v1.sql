@@ -1,3 +1,4 @@
+-- 注：レポートが呼ぶ cm_zukei_weekly_report_v1 は、この _core の結果に「学習への向き合い方」を足す関数（tools/cm_weekly_reports_attitude.sql）。
 -- 図形のアトリエ 週次レポート（水曜〜火曜）用の集計。読み取りのみ。
 -- p_end は集計の火曜日（省略時は日本時間の直近の火曜日。火曜日に実行するとその日）。前週はその前の7日間。
 -- 正答率は各出題の最初の答え（解き直しの出題 retry_index>0 は除く）。
@@ -12,7 +13,7 @@
 --   skills に recent5_n・recent5_ok（直近5回）・last_at（最後に解いた日）・definition（その種類でできるようになること）を追加。
 --   unseen：まだ1回も解いていない種類（family・label・definition）。
 --   calc：そろばんアプリの計算の記録（kuku＝九九名人、mul＝かけ算、div＝わり算）。面積・何倍などの前提になる計算の状態。
-create or replace function public.cm_zukei_weekly_report_v1(p_profile text, p_end date default null)
+create or replace function public.cm_zukei_weekly_report_v1_core(p_profile text, p_end date default null)
 returns jsonb
 language sql
 stable
@@ -194,5 +195,5 @@ select jsonb_build_object(
     from an left join lab on lab.entry_id = an.fam), '[]'::jsonb)
 );
 $function$;
-revoke all on function public.cm_zukei_weekly_report_v1(text, date) from public, anon, authenticated;
-grant execute on function public.cm_zukei_weekly_report_v1(text, date) to service_role;
+revoke all on function public.cm_zukei_weekly_report_v1_core(text, date) from public, anon, authenticated;
+grant execute on function public.cm_zukei_weekly_report_v1_core(text, date) to service_role;

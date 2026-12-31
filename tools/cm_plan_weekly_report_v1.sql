@@ -101,12 +101,12 @@ agg as (
 select json_agg(json_build_object('kind', kind, 'wk', wk, 'app', agg.app, 'menu', agg.menu, 'label', coalesce(lbl.label, plbl.label, agg.menu),
                                   'cat', coalesce(lbl.cat, plbl.cat), 'c', c, 'sub', coalesce(sub, 0), 'dates', dates) order by kind, wk, c desc)
 from agg left join lbl using (menu) left join plbl using (menu))::jsonb;
-  -- 学習への向き合い方の指標。失敗してもレポートのほかの部分は出す。
+  -- 学習への向き合い方（自分のレポートがない教科だけ）。失敗してもレポートのほかの部分は出す。
   begin
-    fac := public.cm_learning_factors_v1(p_profile, p_end);
+    select jsonb_agg(public.cm_learning_attitude_v1(p_profile, a, ((p_end + 1)::timestamp at time zone 'Asia/Tokyo')) order by o) into fac from (values ('geography', 1), ('english', 2), ('history', 3)) v(a, o);
   exception when others then
     fac := null;
   end;
-  return rep || jsonb_build_object('behavior', coalesce(beh, '[]'::jsonb), 'factors', fac);
+  return rep || jsonb_build_object('behavior', coalesce(beh, '[]'::jsonb), 'attitudes', fac);
 end;
 $fn$;

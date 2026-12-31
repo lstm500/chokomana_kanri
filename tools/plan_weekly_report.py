@@ -11,7 +11,7 @@ report.json は Supabase の
 
 考え方：「今日やること」に載った単元を、予定した回数・達成した回数・正答率で一覧にし、
 親がこの週の学習計画を見直す（回数・単元・級）ための材料にする。
-「学習への向き合い方」の4つの指標は cm_learning_factors_v1（定義は tools/cm_learning_factors_v1.sql）の値を使う。
+「学習への向き合い方」は、自分のレポートがない教科（ちり・英語など）だけを載せる（tools/attitude.py）。
 つまずきの中身は各教科のレポート（国語：木曜、そろばん：金曜）で見る。
 """
 import json
@@ -28,6 +28,9 @@ from reportlab.pdfbase.ttfonts import TTFont  # noqa: E402
 from reportlab.platypus import (  # noqa: E402
     KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import attitude  # noqa: E402
 
 FONT_CANDIDATES = [
     "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
@@ -141,9 +144,6 @@ S = {
     "twarnr": ParagraphStyle("twarnr", fontName="JP", fontSize=7.8, leading=9.6, textColor=ACCENT, alignment=2),
     "h2g": ParagraphStyle("h2g", fontName="JP", fontSize=11, leading=15, textColor=GREEN, spaceBefore=8, spaceAfter=3,
                           keepWithNext=1),
-    "h2g0": ParagraphStyle("h2g0", fontName="JP", fontSize=11, leading=15, textColor=GREEN, spaceAfter=2),
-    "focus": ParagraphStyle("focus", fontName="JP", fontSize=10.5, leading=15, textColor=ACCENT, spaceBefore=3, wordWrap="CJK"),
-    "note2": ParagraphStyle("note2", fontName="JP", fontSize=10, leading=14.5, wordWrap="CJK"),
     "body2": ParagraphStyle("body2", fontName="JP", fontSize=10.5, leading=17),
     "thead": ParagraphStyle("thead", fontName="JP", fontSize=7.6, leading=9.6),
     "dayh": ParagraphStyle("dayh", fontName="JP", fontSize=8.6, leading=11, alignment=1),
@@ -219,6 +219,10 @@ def bname(x):
     return f"{APPS_SHORT.get(x['app'], x['app'])} {unit_name(x, with_app=False)}"
 
 
+def has_attitudes(report):
+    return any(a and attitude.read(a)[0] for a in report.get("attitudes") or [])
+
+
 def behavior_block(report, middle=(), tight=0):
     """取り組み方から見える気持ちの動き（推定）。「今日やること」を最後までやらなかった回は全件のせる。"""
     beh = report.get("behavior")
@@ -242,7 +246,7 @@ def behavior_block(report, middle=(), tight=0):
                    f"前週 {q_p}回" + (f"・うちすぐやり直し {q_re}回" if q_re else "") + f"<br/>多い：{top(qw)}", q_n >= 5),
                   ("「今日やること」を最後までやらなかった", f"{n_n}回",
                    f"前週 {n_p}回・うち開かなかった {n_un}回<br/>主なものは下、全件は2ページ目", n_n > 0)],
-                 height=(35 if report.get("factors") else 44) * mm)]
+                 height=(35 if has_attitudes(report) else 44) * mm)]
 
     out += list(middle)
     # 最後までやらなかった回：主なもの3つ（全件は2ページ目の一覧にある）
@@ -265,8 +269,8 @@ def behavior_block(report, middle=(), tight=0):
 
     # 読み取れること（記録からの推定。短く1行ずつ）
     reads = []
-    has_factors = bool(report.get("factors"))
-    if q_n >= 5 and q_n >= q_p and not has_factors:  # 指標の考察③に同じ内容が出る
+    has_factors = has_attitudes(report)
+    if q_n >= 5 and q_n >= q_p:
         reads.append(f"間違えると、すぐやめてやり直すことが{'増えた' if q_p and q_n > q_p else '多い'}"
                      f"（{q_n}回、前週{q_p}回）。間違いを残したくない気持ちかもしれません。")
     if n_un >= 3:
@@ -300,138 +304,6 @@ def behavior_block(report, middle=(), tight=0):
     return out
 
 
-# 学習への向き合い方（4つの指標）。数字は cm_learning_factors_v1 が作り、ここでは文だけを組み立てる。
-MIN_PAIRS = 20    # ③ 比べられる問題がこれ未満の週は、ふだんとの差を判断しない
-MIN_INVITES = 10  # ② 質問へ誘った問題がこれ未満なら「記録待ち」
-MIN_CONF = 10     # ④ 「絶対これ」「迷っている」がそれぞれこれ未満なら「記録待ち」
-
-
-def factor_values(report):
-    """4つの指標の値と判断。記録が足りないものは None。"""
-    f = report.get("factors")
-    if not f:
-        return None
-
-    def get(name, wk):
-        return (f.get(name) or {}).get(wk) or {}
-    out = {"apps": f.get("by_app") or []}
-    a, b = get("persist", "this"), get("persist", "prev")
-    out["persist"] = a if a.get("units") else None
-    out["persist_prev"] = b if b.get("units") else None
-    out["stuck"] = [x for x in a.get("stuck") or [] if x["n_week"] > 0]  # 今週も解いている単元だけ
-    for key, wk in (("after", "this"), ("after_prev", "prev")):
-        x = get("after_error", wk)
-        n = x.get("n") or 0
-        if n < MIN_PAIRS:
-            out[key] = None
-            continue
-        z = (x["ok"] - x["usual"]) / max(x["var"], 0.01) ** 0.5
-        out[key] = {"n": n, "ok": x["ok"], "usual": x["usual"], "judge": "high" if z >= 2 else "low" if z <= -2 else "same"}
-    out["after_n"] = get("after_error", "this").get("n") or 0
-    out["help"] = get("help", "this")
-    out["help_prev"] = get("help", "prev")
-    c = get("insight", "this")
-    sure, unsure = c.get("sure") or {"n": 0, "ok": 0}, c.get("unsure") or {"n": 0, "ok": 0}
-    out["sure"], out["unsure"] = sure, unsure
-    out["insight"] = (sure["ok"] / sure["n"] - unsure["ok"] / unsure["n"]) * 100 \
-        if sure["n"] >= MIN_CONF and unsure["n"] >= MIN_CONF else None
-    return out
-
-
-def factor_notes(v, report):
-    """考察（記録から言えることだけ）と、今週の重点。"""
-    beh = report.get("behavior") or []
-    q_n, q_p = bsum(beh, "quit_wrong", "this"), bsum(beh, "quit_wrong", "prev")
-    notes, focus = [], None
-    if v["persist"]:
-        if v["stuck"]:
-            names = "、".join(f"「{bname(x)}」（{x['n']}問中{x['ok']}問正解）" for x in v["stuck"][:2])
-            more = f"ほか{len(v['stuck']) - 2}単元" if len(v["stuck"]) > 2 else ""
-            notes.append(f"<b>① 粘り</b>：{names}{more}は、くり返しても3問連続の正解がまだありません。量を増やすだけでは伸びにくい可能性があります。")
-        else:
-            notes.append("<b>① 粘り</b>：今週解いた単元に、くり返しても3問連続で正解できないものはありません。")
-    h = v["help"]
-    if (h.get("invited") or 0) >= MIN_INVITES:
-        r = h["asked"] / h["invited"]
-        notes.append(f"<b>② 助けの求め方</b>：迷った{h['invited']}問のうち、質問できたのは{h['asked']}問です。"
-                     + ("迷っても聞かずに進むほうが多い状態です。" if r < 0.5 else "半分以上で聞けています。"))
-    elif h.get("wrong"):
-        notes.append(f"<b>② 助けの求め方</b>：間違いは{h['wrong']}問、質問ボタンは{h.get('pressed') or 0}回でした。"
-                     "困っていないのか、聞けないのかは、まだ区別できません。")
-    a = v["after"]
-    if a:
-        t = {"low": "ふだんより低く、間違いのあとに崩れています。", "high": "ふだんより高く、間違いのあとも立て直せています。",
-             "same": "ふだんとの差は誤差の範囲で、続けて解けば崩れていません。"}[a["judge"]]
-        if q_n >= 5:
-            t += f"ただし、間違えた直後にやめた回が{q_n}回（前週{q_p}回）あり、この数字には入っていません。"
-        notes.append("<b>③ 間違いへの向き合い</b>：" + t)
-    elif q_n >= 5:
-        notes.append(f"<b>③ 間違いへの向き合い</b>：比べられる問題が少なく判断できません。間違えた直後にやめた回は{q_n}回（前週{q_p}回）です。")
-    if v["insight"] is not None:
-        s_, g = v["sure"], v["insight"]
-        miss = 100 - s_["ok"] / s_["n"] * 100
-        notes.append("<b>④ 理解への気づき</b>：" + (
-            "自信の有無で正答率がはっきり違い、分かっている所と迷う所を見分けています。" if g >= 20 else
-            "自信があるときも迷うときも正答率があまり変わらず、自信と結果がまだ結びついていません。")
-            + (f"「絶対これ」の{miss:.0f}%が間違いでした。" if miss >= 20 else ""))
-    # 今週の重点：1つだけ。崩れ → 空回り → すぐやめる → 聞けない、の順に見る。
-    if a and a["judge"] == "low":
-        focus = "間違えたら、次へ進む前に、その1問を親子で見直す"
-    elif v["stuck"]:
-        focus = f"「{bname(v['stuck'][0])}」は回数を増やさず、1問を一緒に解いて止まる所を見つける"
-    elif q_n >= 5:
-        focus = "間違えても最後まで続ける。終わったら、間違えた1問だけ一緒に見直す"
-    elif h.get("wrong") and (h.get("pressed") or 0) <= 1:
-        focus = "始める前に「迷ったら『これ難しい』を押してね」と声をかける"
-    return notes, focus
-
-
-def factor_block(report):
-    v = factor_values(report)
-    if not v:
-        return []
-    p, pp, a, ap, h = v["persist"], v["persist_prev"], v["after"], v["after_prev"], v["help"]
-    wait = "記録待ち"
-    t1 = ("① 粘りの質", pct(p["reached"], p["units"]) if p else wait,
-          (f"3問連続で正解できた単元<br/>{p['reached']}/{p['units']}単元（直近4週）<br/>先週時点 "
-           + (pct(pp["reached"], pp["units"]) if pp else "－")) if p else "10問以上解いた単元がありません", bool(v["stuck"]))
-    inv = h.get("invited") or 0
-    press = f"質問ボタン {h.get('pressed') or 0}回・前週{v['help_prev'].get('pressed') or 0}回"
-    if inv >= MIN_INVITES:
-        t2 = ("② 助けの求め方", pct(h["asked"], inv), f"迷って質問できた割合<br/>{h['asked']}/{inv}問（直近4週）<br/>{press}",
-              h["asked"] / inv < 0.5)
-    else:
-        t2 = ("② 助けの求め方", wait, f"迷って質問できた割合<br/>あと{MIN_INVITES - inv}問で計算<br/>{press}", False)
-    if a:
-        t3 = ("③ 間違いへの向き合い", pct(a["ok"], a["n"]), f"間違えた次の問題の正答率<br/>同じ単元のふだん {pct(a['usual'], a['n'])}<br/>前週 "
-              + (f"{pct(ap['ok'], ap['n'])}（ふだん {pct(ap['usual'], ap['n'])}）" if ap else "－"), a["judge"] == "low")
-    else:
-        t3 = ("③ 間違いへの向き合い", wait, f"間違えた次の問題の正答率<br/>比べられる問題が{v['after_n']}問で不足", False)
-    s_, u_ = v["sure"], v["unsure"]
-    if v["insight"] is not None:
-        t4 = ("④ 理解への気づき", f"{v['insight']:+.0f}点差", f"自信と正答率の差（国語）<br/>"
-              f"絶対これ {pct(s_['ok'], s_['n'])}<br/>迷っている {pct(u_['ok'], u_['n'])}", v["insight"] < 20)
-    else:
-        t4 = ("④ 理解への気づき", wait, "自信と正答率の差（国語）<br/>"
-              f"絶対これ あと{max(0, MIN_CONF - s_['n'])}問<br/>迷っている あと{max(0, MIN_CONF - u_['n'])}問", False)
-    out = [Paragraph("学習への向き合い方（4つの指標）", S["h1"]), tiles([t1, t2, t3, t4], gap=3 * mm, height=32 * mm, big=17)]
-    # 教科別の内訳（件数が少ないので参考。判断は全体の数字でする）
-    apps = sorted([x for x in v["apps"] if x["units"] or x["n"]], key=lambda x: APP_ORDER.index(x["app"]) if x["app"] in APP_ORDER else 99)
-    if apps:
-        rows = [["教科別（かっこ＝ふだんの見込み）"] + [APPS_SHORT.get(x["app"], x["app"]) for x in apps],
-                ["① 3問連続で正解できた単元"] + [f"{x['reached']}/{x['units']}" if x["units"] else "－" for x in apps],
-                ["③ 間違えた次の問題の正解数"] + [f"{x['ok']}/{x['n']}（{x['usual']:.0f}）" if x["n"] else "－" for x in apps]]
-        first = 56 * mm
-        out += [Spacer(1, 2 * mm), table(rows, [first] + [(WIDTH - first) / len(apps)] * len(apps), extra=COMPACT)]
-    notes, focus = factor_notes(v, report)
-    inner = [Paragraph("考察", S["h2g0"])] + [Paragraph(n, S["note2"]) for n in notes]
-    if focus:
-        inner.append(Paragraph("<b>来週の重点：</b>" + focus, S["focus"]))
-    if notes or focus:
-        out += [Spacer(1, 2.5 * mm), boxed(inner, pad=8)]
-    return out
-
-
 def slack_text(report):
     units = report.get("units") or []
     daily = report.get("daily") or []
@@ -446,10 +318,6 @@ def slack_text(report):
     if beh:
         lines.insert(2, f"間違えた直後にやめた {bsum(beh, 'quit_wrong', 'this')}回（前週 {bsum(beh, 'quit_wrong', 'prev')}回）"
                         f"・最後までやらなかった {bsum(beh, 'not_done', 'this')}回（前週 {bsum(beh, 'not_done', 'prev')}回）")
-    v = factor_values(report)
-    focus = factor_notes(v, report)[1] if v else None
-    if focus:
-        lines.insert(len(lines) - 1, "来週の重点：" + focus)
     return "\n".join(lines)
 
 
@@ -490,7 +358,7 @@ def build_once(report, out, tight=0):
                      ("正答率", pct(t["ok"], t["n"]), f"{t['n']}問<br/>前週 {pct(p['ok'], p['n'])}", False),
                      ("全部達成した日", f"{all_this}日",
                       f"「今日やること」があった{len(this_days)}日のうち<br/>前週 {all_prev}日／{len(prev_days)}日", False)],
-                    height=(25 if report.get("factors") else 31) * mm),
+                    height=(25 if has_attitudes(report) else 31) * mm),
               Spacer(1, 2 * mm),
               Paragraph("見てほしい単元（2ページ目）：" + ("、".join(f"<b>{unit_name(u)}</b>" for u, *_ in w[:MAX_WATCH])
                                                       if w else "なし"), S["body2"])]
@@ -511,9 +379,9 @@ def build_once(report, out, tight=0):
                             table([head, r2], [WIDTH / 7] * 7, extra=extra)])]
 
 
-    factors = factor_block(report)
-    if factors:  # 内容を続けて流す（区切って余白を残さない）
-        story += daily_block + factors + behavior_block(report, tight=tight)
+    if has_attitudes(report):  # 内容を続けて流す（区切って余白を残さない）
+        story += daily_block + behavior_block(report, tight=tight)
+        story += attitude.multi_block(report["attitudes"], APPS_SHORT, WIDTH, S["h1"])
     else:
         story += behavior_block(report, middle=daily_block)
         story.append(PageBreak())
