@@ -631,9 +631,9 @@ let difficultOffset=0,difficultSerial=0,difficultBusy=false;
 // 「この問題を開く」：各教科のアプリを確認モード（記録しない）で開き、その1問を解く。
 // URLが分かっているアプリは直接、それ以外はちょこまな本体（アプリのURLを持っている）を経由する。
 const DIFFICULT_PREVIEW_HUB='https://chokomana-hkgx4uyxxezjtr2sj35jwj.streamlit.app/';
-const DIFFICULT_PREVIEW_DIRECT={english:'https://chokomanaeigojunior-wuyqysc66uknyiyvpdvaw2.streamlit.app/',soroban:'https://soroban-98xejlffwjgd2gpanwmcxy.streamlit.app/'};
+const DIFFICULT_PREVIEW_DIRECT={english:'https://chokomanaeigojunior-wuyqysc66uknyiyvpdvaw2.streamlit.app/',soroban:'https://soroban-98xejlffwjgd2gpanwmcxy.streamlit.app/',geography:'https://chokomanasocialgeography-zcrrjkj2kznmos8j28zae5.streamlit.app/'};
 function difficultPreviewUrl(row){const app=String(row.source_app||''),id=String(row.id||'').toLowerCase();
- if(!['kotoba','soroban','geometry','english'].includes(app)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id))return '';
+ if(!['kotoba','soroban','geometry','english','geography'].includes(app)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id))return '';
  return DIFFICULT_PREVIEW_DIRECT[app]?DIFFICULT_PREVIEW_DIRECT[app]+'?cm_preview='+id:DIFFICULT_PREVIEW_HUB+'?cm_open='+app+'&cm_preview='+id}
 const difficultResolved=new Set();
 async function loadDifficult(){
@@ -643,7 +643,7 @@ async function loadDifficult(){
  const host=$('#difficultList');host.replaceChildren();$('#difficultCount').textContent=r.total+'件';$('#difficultSection').classList.toggle('has-difficulties',r.total>0);$('#difficultCount').setAttribute('aria-label','未解決 '+r.total+'件');
  if(!r.rows.length)host.append(textNode('p','いま、未解決の「親への質問」はありません。','empty'));
  difficultOpen={owner:who,total:r.total};renderDifficultCount();
- const names={kotoba:'国語・ことば',geometry:'算数',soroban:'そろばん',english:'英語',moji:'ひらがな・カタカナ',reading:'読書',hub:'ちょこまな'};
+ const names={kotoba:'国語・ことば',geometry:'算数',soroban:'そろばん',english:'英語',moji:'ひらがな・カタカナ',reading:'読書',hub:'ちょこまな',geography:'社会・地理'};
  for(const row of r.rows){if(difficultResolved.has(row.id))continue;
   const card=textNode('article','','difficult-item'),body=textNode('div','','difficult-body');const know=(row.snapshot||{}).cm_kind==='know',kindTag=textNode('b',know?'これを知りたい':'これ難しい','difficult-kind'+(know?' know':''));const head=textNode('small','');head.append(kindTag,document.createTextNode(' '+names[row.source_app]+' · '+stampDate(row.reported_at)));body.append(head,textNode('h3',row.category_label),textNode('p',row.question_label));
   const snapshot=row.snapshot||{},q=snapshot.question||{},details=document.createElement('details'),summary=textNode('summary','問題・解説を確認');details.append(summary);
