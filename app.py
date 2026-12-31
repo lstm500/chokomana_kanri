@@ -2159,7 +2159,10 @@ const PLAN_GROUPS = {
   science: ['理科', []],
   social: ['社会', [['geography', '地理']]],
   english: ['英語', [['english', '英語']]],
+  moral: ['道徳', []],
 };
+// 教科の配分（道徳を含む）の読み込みと保存。
+const BALANCE_API = API.replace('/chokomana-watch', '/chokomana-watch-balance');
 const FOCUS_SOURCES = new Set(Object.values(PLAN_GROUPS).flatMap(([, sources]) => sources.map(([key]) => key)));
 let planLoaded = false;
 let planSettingsRequest = null;
@@ -2208,7 +2211,7 @@ function renderPlanSettings(settings, preserveDraft = false) {
     head.append(textNode('b', subject), label);
     group.append(head);
     const chips = textNode('div', '', 'balance-chips');
-    if (!sources.length) chips.append(textNode('small', '未連携', 'muted'));
+    if (!sources.length) chips.append(textNode('small', key === 'moral' ? '「きょうやること」にはまだ出ません' : '未連携', 'muted'));
     for (const [source, name] of sources) {
       const stopped = excluded.has(source);
       const button = textNode('button', (stopped ? '' : '✓ ') + name, 'balance-chip');
@@ -2238,7 +2241,7 @@ function renderPlanSettings(settings, preserveDraft = false) {
 async function loadPlanSettings(force = false) {
   if ((!force && planLoaded) || planSettingsRequest) return;
   const actor = token;
-  const request = api('plan_settings').then(result => {
+  const request = api('plan_settings', {}, BALANCE_API).then(result => {
     if (token !== actor) return;
     renderPlanSettings(result.settings);
     planLoaded = true;
@@ -2262,7 +2265,7 @@ $('#planBalanceForm').onsubmit = event => {
   const actor = token;
   const values = Object.fromEntries([...new FormData(event.currentTarget)].map(([key, value]) => [key, Number(value)]));
   planSettingsRequest = perform($('#savePlanBalance'), async () => {
-    const result = await api('plan_balance', { values });
+    const result = await api('plan_balance', { values }, BALANCE_API);
     if (actor !== token) return;
     renderPlanSettings(result.settings);
     toast('教科配分を保存しました。');
