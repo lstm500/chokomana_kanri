@@ -3,6 +3,7 @@
 数値は Supabase の cm_learning_attitude_v1（定義は tools/cm_learning_attitude_v1.sql）。レポートの JSON の "attitude" に入っている。
 方針：
   - 数字で言えることだけを書く。気持ちは記録から分からないので「〜かもしれません」と書く。
+  - 「心がけ」は、ふだんの声かけや接し方だけを書く。問題を選び出す・出し直すなど、親の手作業が要ることは書かない。
   - 件数が足りない指標は、割合も文章も出さない（MIN の件数）。教科どうしは比べず、同じ教科の前の4週間と並べる。
 """
 from reportlab.lib import colors
@@ -66,7 +67,7 @@ def cells(att):
 
 
 def read(att):
-    """数値から読み取れること。戻り値：(ひとことの見立て, 文のリスト, おうちでできること)。言えることがなければ (None, [], None)。"""
+    """数値から読み取れること。戻り値：(ひとことの見立て, 文のリスト, 親の心がけ)。言えることがなければ (None, [], None)。"""
     if not att:
         return None, [], None
     think, help_, fix, quit_ = (_get(att, k) for k in ("think", "help", "fix", "quit"))
@@ -108,19 +109,19 @@ def read(att):
             lines.append(f"間違えた問題の{s['over'] * 100:.0f}%で「絶対これ」を選んでいて、思い込みで答えることがあるようです。")
     # ひとことの見立て：続ける → 直す → 考える の順に、いちばん目立つものを1つ
     if qr is not None and qr >= 0.25:
-        return (("間違えると、続けるより最初からやり直すほうを選びやすい", lines, "間違えた回も最後まで続け、終わってから間違えた1問だけを一緒に見直す") if redo else
-                ("間違えると、続けにくくなりやすい", lines, "問題数の少ない単元で、間違えても最後まで終える経験を重ねる"))
+        return (("間違えると、続けるより最初からやり直すほうを選びやすい", lines, "間違いが出たら「最後まで行ってみよう」と声をかける。全問正解かどうかより、やり切ったことを認める") if redo else
+                ("間違えると、続けにくくなりやすい", lines, "間違えても続けたときに、その場で「やめなかったね」と伝える。間違いを責めたり、すぐ答えを教えたりしない"))
     if fr is not None and fr < 0.6:
         head = "よく考えているが、間違いが次に生きにくい" if tk == "long" else \
             "最後まで続けるが、同じ問題でまた間違えやすい" if qr is not None and qr < 0.1 else "同じ問題でまた間違えやすい"
-        return head, lines, "間違えた1問を2日後にもう一度出し、どう考えたかを言葉で説明してもらう"
+        return head, lines, "正解か間違いかより先に「どう考えたの？」と聞く。答えが分かったところで終わらせず、わけまで話せたことを認める"
     if tk == "quick":
-        return "答えを早めに決めやすい" + ("が、後で直せている" if fr is not None and fr >= 0.7 else ""), lines, "答える前に「どうしてそう思った？」とひとこと聞く"
+        return "答えを早めに決めやすい" + ("が、後で直せている" if fr is not None and fr >= 0.7 else ""), lines, "早く答えたことより、よく考えてから答えたことをほめる。「ゆっくりでいいよ」と声をかける"
     if fr is not None and fr >= 0.7:
         return ("間違えても続け、後から自分で直せている" if qr is not None and qr < 0.1 else "間違いを後から自分で直せている"), lines, \
-            "直せた問題を1つ選び、前と何を変えたかを話してもらう"
+            "「前はできなかったのに、できるようになったね」と、直せたことを言葉にして伝える。間違いは伸びるもとだと話す"
     if tk == "long":
-        return "分からない問題にも、時間をかけて向き合っている", lines, "考えた道すじを聞き、途中まで合っていた所を伝える"
+        return "分からない問題にも、時間をかけて向き合っている", lines, "考えている間は急がせずに待つ。答えが違っても、長く考えたことを認める"
     if not lines:
         return None, [], None
     return "はっきりした傾向は、まだ言えない", lines, None
@@ -156,7 +157,7 @@ def box(att, width, sc=1.0, name="", size=10):
     inner = [Paragraph(f"<b>{name}{head}</b>", _style("al", size + 2, (size + 2) * 1.4, sc, GREEN, spaceAfter=2 * sc)),
              Paragraph("".join(lines), body)]
     if home:
-        inner.append(Paragraph(f"<b>おうちで</b>：{home}", _style("ao", size, size * 1.45, sc, colors.HexColor("#c2571a"), spaceBefore=2 * sc)))
+        inner.append(Paragraph(f"<b>心がけ</b>：{home}", _style("ao", size, size * 1.45, sc, colors.HexColor("#c2571a"), spaceBefore=2 * sc)))
     t = Table([[inner]], colWidths=[width])
     t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), LIGHT), ("BOX", (0, 0), (-1, -1), 0.9, GREEN),
                            ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9),
