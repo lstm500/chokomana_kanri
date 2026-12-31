@@ -1067,8 +1067,12 @@ const hideRetiredGeography = units => units.filter(unit => !(unit.source_app ===
 const GEOGRAPHY_UNIT_REGIONS = [['north', '北海道・東北'], ['kanto', '関東'], ['chubu', '中部'], ['kinki', '近畿'],
   ['chugoku', '中国'], ['shikoku', '四国'], ['kyushu', '九州・沖縄']];
 const GEOGRAPHY_UNIT_LEVELS = { '2': [1, '初級（5問）'], intermediate: [2, '中級（7問）'], advanced: [3, '上級（9問）'] };
+// 2027-01-01：地図記号名人（初級→中級→上級→名人）。並びを級の順にする。
+const GEOGRAPHY_SYMBOL_LEVELS = { japan: 1, intermediate: 2, advanced: 3, master: 4 };
 function labelGeographyUnits(units) {
   return units.map(unit => {
+    const symbol = unit.source_app === 'geography' && /^geography\.symbols\.([a-z]+)$/.exec(unit.menu_id || '');
+    if (symbol && GEOGRAPHY_SYMBOL_LEVELS[symbol[1]]) return { ...unit, sort_label: '地図記号名人 ' + GEOGRAPHY_SYMBOL_LEVELS[symbol[1]] };
     const match = unit.source_app === 'geography' && /^geography\.discovery\.([a-z]+)\.([a-z0-9]+)$/.exec(unit.menu_id || '');
     const region = match && GEOGRAPHY_UNIT_REGIONS.findIndex(([code]) => code === match[1]);
     const level = match && GEOGRAPHY_UNIT_LEVELS[match[2]];
