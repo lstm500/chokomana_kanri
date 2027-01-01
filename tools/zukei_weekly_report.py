@@ -36,6 +36,12 @@ analysis.json の形：
 }
 "verdict": {"label": "効果はまだ見えない", "text": "今週の取り組みに意味があったかの、きびしめの判定（1〜2文）"} も書ける
 （label を書かなければ、下の week_review() の観点ごとの判定から自動で決める）。
+"shift": {"text": "学習内容の変化が、先週のレポートに沿った合理的なものだったかの振り返り（1〜2文）"} も書ける
+（先週いちばん解いた単元を今週ほとんど解いていないときだけ出す。書かなければ focus_review() が数字から自動の文を作る）。
+
+先週いちばん解いた単元の今週（2027-01-01）：skills の prev_n が多い上位3単元の、先週と今週の正答率と評価（focus_review）。
+上位3単元を今週ほとんど解いていない（今週の解答数が先週の30%未満）ときは、正答率の評価はせず
+「先週とはかなり学習内容が変化しました」とだけ評価し、その変化が先週のレポートに沿ったものだったかを振り返る。
 tsumazuki には "last_week"（先週とくらべてどうか・先週の対策を踏まえた見直し）と
 "stage"（"first"＝はじめて / "next"＝減ったので次の段階 / "alt"＝増えた・変わらないのでやり方を変える）も書ける。
 書かないときは、先週と今週の誤答の数（report.json の skills）と先週のレポート（last_report）から自動で文を作る。
@@ -108,7 +114,7 @@ SUKEN = [
 ]
 GOOD, WEAK, MIN_N = 0.85, 0.70, 5  # 直近15回の正答率：85%以上＝できている、70%未満＝弱い、その間＝もう少し
 
-ANALYSIS_KEYS = ("hitokoto", "tsumazuki", "weak", "next", "sonotsugi", "follow", "verdict")
+ANALYSIS_KEYS = ("hitokoto", "tsumazuki", "weak", "next", "sonotsugi", "follow", "verdict", "shift")
 STAGE_HEAD = {"first": "おうちでできること", "next": "おうちでできること（次の段階）", "alt": "おうちでできること（やり方を変えます）"}
 TREND_NOTE = {"up": "先週より増加", "down": "先週より減少", "flat": "先週とほぼ同じ"}
 
@@ -241,7 +247,7 @@ def em(text):
 # 読む負荷を下げるための、文の長さの目安（字）。超えたら main() が知らせる。
 LIMITS = {"verdict.text": 130, "hitokoto": 90, "summary": 60, "last_week": 80, "kind": 40, "what": 130, "bottleneck": 130,
           "home": 150, "home_why": 80, "weak.text": 90, "next.why": 80, "next.know": 50, "next.how": 90, "next.sign": 50,
-          "sonotsugi": 60, "follow.text": 70}
+          "sonotsugi": 60, "follow.text": 70, "shift.text": 130}
 
 
 def too_long(analysis):
@@ -252,6 +258,7 @@ def too_long(analysis):
         if n > LIMITS[key]:
             out.append(f"{where}：{n}字（目安 {LIMITS[key]}字まで）")
     chk("verdict.text", "verdict.text", (analysis.get("verdict") or {}).get("text"))
+    chk("shift.text", "shift.text", (analysis.get("shift") or {}).get("text"))
     for i, h in enumerate(analysis.get("hitokoto") or []):
         chk("hitokoto", f"hitokoto[{i}]", h)
     for i, t in enumerate(analysis.get("tsumazuki") or []):
@@ -985,6 +992,75 @@ def week_review(data):
     return rows, label
 
 
+FOCUS_TOP, FOCUS_CHANGED = 3, 0.3  # 先週いちばん解いた上位3単元。今週の解答数が先週の30%未満なら「学習内容が変化」
+
+
+def focus_review(data, analysis=None):
+    """先週いちばん解いた単元（skills の prev_n の上位3つ）の、今週の正答率とその評価（2027-01-01）。
+    上位3単元の今週の解答数が先週の30%未満なら、正答率の評価はせず「先週とはかなり学習内容が変化しました」とだけ評価し、
+    その変化が先週のレポート（last_report の課題）に沿ったものだったかの振り返り（analysis の shift.text、なければ自動の文）を付ける。
+    それ以外は単元ごとに、両週とも5問以上解いたときだけ正答率を比べ、偶然の範囲をこえた差だけを「上がった／下がった」とする。
+    戻り値：{"rows": [(単元, 先週, 今週, 評価)], "changed", "verdict", "shift", "short"}。先週の解答がないときは None。"""
+    sk = [x for x in data.get("skills") or [] if (x.get("prev_n") or 0) > 0]
+    if not sk:
+        return None
+    top = sorted(sk, key=lambda x: (-(x.get("prev_n") or 0), str(x.get("label"))))[:FOCUS_TOP]
+    pn = sum(x["prev_n"] for x in top)
+    tn = sum(x.get("this_n") or 0 for x in top)
+    changed = tn < pn * FOCUS_CHANGED
+
+    def cell(n, ok):
+        return f"{n}問・正答率 {pct(ok, n)}" if n else "0問"
+
+    rows = []
+    for x in top:
+        a, an = x.get("this_ok") or 0, x.get("this_n") or 0
+        b, bn = x.get("prev_ok") or 0, x["prev_n"]
+        if changed:
+            ev = ""
+        elif an < 5 or bn < 5:
+            ev = "問題数が少なく比べられない"
+        else:
+            te, qe = an - a, bn - b
+            m, n = te + qe, an + bn
+            ex = an * m / n
+            var = an * bn * m * (n - m) / (n * n * (n - 1)) if n > 1 else 0
+            chi = (max(0.0, abs(te - ex) - 0.5) ** 2 / var) if var else 0.0
+            diff = (a / an - b / bn) * 100
+            if chi >= 2.71 and abs(diff) >= 5:
+                ev = ("上がった" if diff > 0 else "下がった") + "（偶然では説明しにくい差）"
+            elif abs(diff) >= 10:
+                ev = ("上がった傾向" if diff > 0 else "下がった傾向") + "（問題数が少なく偶然の範囲）"
+            else:
+                ev = "変わらない（差は偶然の範囲）"
+        rows.append((x.get("label") or short(x["family"]), cell(bn, b), cell(an, a), ev))
+    first = top[0]
+    short_ = f"{first.get('label')} 先週{first['prev_n']}問・{pct(first.get('prev_ok') or 0, first['prev_n'])}→今週{first.get('this_n') or 0}問"
+    if changed:
+        verdict = "先週とはかなり学習内容が変化しました"
+        short_ += "（学習内容が変化）"
+    else:
+        verdict = f"上位{len(top)}単元を今週も解いています（先週{pn}問 → 今週{tn}問）"
+        if first.get("this_n"):
+            short_ += f"・{pct(first.get('this_ok') or 0, first['this_n'])}　評価：{rows[0][3]}"
+    shift = None
+    if changed:
+        shift = ((analysis or {}).get("shift") or {}).get("text")
+        if not shift:
+            fams = {short(str(i.get("family") or "")) for i in (data.get("last_report") or {}).get("items") or []} - {""}
+            all_n = sum(x.get("this_n") or 0 for x in data.get("skills") or [])
+            in_n = sum(x.get("this_n") or 0 for x in data.get("skills") or [] if short(x["family"]) in fams)
+            most = max(data.get("skills") or [], key=lambda x: x.get("this_n") or 0, default=None)
+            if not fams:
+                shift = "先週のレポートの課題の記録がないため、先週のレポートに沿った変化だったかは、まだ確かめられていません。"
+            else:
+                share = in_n / all_n if all_n else 0
+                shift = (f"今週の{all_n}問のうち、先週のレポートの課題（{len(fams)}種類）の問題は{in_n}問（{round(share * 100)}%）です。"
+                         + (f"今週いちばん多く解いたのは「{most.get('label')}」（{most.get('this_n')}問）で、" if most and most.get("this_n") else "")
+                         + ("先週のレポートに沿った変化です。" if share >= 0.5 else "先週のレポートに沿った変化ではありません。"))
+    return {"rows": rows, "changed": changed, "verdict": verdict, "shift": shift, "short": short_, "pn": pn, "tn": tn}
+
+
 def pick_tsumazuki(data, analysis):
     errs = data.get("errors") or []
     by_fam = OrderedDict()
@@ -1135,6 +1211,24 @@ def build(data, analysis, out):
                                + [("ALIGN", (2, 0), (2, -1), "CENTER")]),
                   GAP(4), Paragraph("判定は数字だけで機械的に出しています（○＝よい、△＝どちらとも言えない、×＝よくない）。"
                                     "正確さは同じ級どうしで比べ、定着はその場の解き直しを数えず別の日の最初の答えで見ます。", SMALL)]
+    # 先週いちばん解いた単元の今週（上位3単元）
+    fo = focus_review(data, analysis)
+    if fo:
+        col = ACCENT if fo["changed"] else GREEN
+        if fo["changed"]:
+            tbl = [["単元（先週の多い順）", "先週", "今週"]] + [[esc(a), b, c] for a, b, c, _ in fo["rows"]]
+            t = grid(tbl, [70 * mm, 53 * mm, WIDTH - 123 * mm])
+        else:
+            tbl = [["単元（先週の多い順）", "先週", "今週", "評価"]] + [[esc(a), b, c, esc(d)] for a, b, c, d in fo["rows"]]
+            t = grid(tbl, [50 * mm, 36 * mm, 36 * mm, WIDTH - 122 * mm])
+        blk = [Paragraph("先週いちばん解いた単元の今週", H2), GAP(4),
+               box([Paragraph(f'<b>評価：<font color="{RED if fo["changed"] else GREEN}">{esc(fo["verdict"])}</font></b>', BIG)]
+                   + ([Paragraph(f"上位{len(fo['rows'])}単元の解答：先週 {fo['pn']}問 → 今週 {fo['tn']}問", BODY)] if fo["changed"] else [])
+                   + ([GAP(4), Paragraph("<b>先週のレポートに沿った変化だったか：</b>" + esc(fo["shift"]), BODY)] if fo.get("shift") else []),
+                   LIGHT, col), GAP(6), t, GAP(4),
+               Paragraph("上位3単元の今週の解答数が先週の30%未満のときは、正答率の評価はせず「学習内容が変化した」とだけ評価します。"
+                         "そうでないときは、両週とも5問以上解いた単元だけを比べ、偶然の範囲をこえた差だけを「上がった／下がった」とします。", SMALL)]
+        story += [GAP(14), KeepTogether(blk)]
     att = attitude.block(data.get("attitude"), WIDTH, H2, SC, size=11.5)
     if att:
         story += [GAP(14)] + att
@@ -1280,6 +1374,9 @@ def slack_text(data, items, here, top, label=None):
         lines.append("つまずき：" + "、".join(
             f"{i['title']}（" + "・".join(x for x in (f"{len(i['errors'])}回", TREND_NOTE.get(history(i["family"], data)[2]["tr"])) if x) + "）"
             for i in items))
+    fo = focus_review(data)
+    if fo:
+        lines.append(f"先週いちばん解いた単元：{fo['short']}")
     if here:
         lines.append(f"数検でいうと：図形は{here.split('（')[0]}の途中")
     if attitude.slack_line(data.get("attitude")):
