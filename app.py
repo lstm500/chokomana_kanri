@@ -345,6 +345,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .ps-gap{display:inline-block;font-size:11px;font-weight:700;color:#8a4b12;background:#fff1dc;border-radius:999px;padding:1px 8px;margin:2px 0}
 .ps-q{font-size:12px;margin:3px 0;line-height:1.5}.ps-q b{color:#b4472f}.ps-q em{font-style:normal;color:#247968;font-weight:700}
 .ps-how{font-size:12px;margin:4px 0 0;padding:6px 8px;background:var(--mint,#e9f3ee);border-radius:8px;line-height:1.55}
+.ps-tip{font-size:13px;margin:6px 0 0;padding:8px 10px;background:#fff6d6;border:1px solid #e6c65a;border-radius:8px;line-height:1.7;white-space:pre-line}
+.ps-tip b{display:block;font-size:12px;color:#7a5600}
 .ps-actions{display:flex;flex-direction:column;gap:5px;align-items:stretch}
 .ps-actions a,.ps-actions button{font-size:12px!important;min-height:30px!important;padding:4px 10px!important;border-radius:999px!important;text-align:center;white-space:nowrap}
 .ps-item{grid-template-columns:minmax(0,1fr)!important;padding:14px 0 18px!important}.ps-foot{display:flex;justify-content:space-between;align-items:center;gap:24px;margin-top:10px}.ps-foot a{font-size:12px;min-height:32px;padding:6px 14px;border-radius:999px;text-decoration:none;display:inline-flex;align-items:center}
@@ -724,6 +726,9 @@ function renderParentStudy(){
   body.append(unit);if(meta)body.append(textNode('small',meta));
   body.append(textNode('span',it.gap||'','ps-gap'),q);
   if(others)body.append(textNode('p',others,'ps-others'));
+  // 伝え方：この種類のつまずきについて、ネットの教え方（日本語以外もふくむ）を集めて精査し、「親が子どもにどう伝えるか」だけにまとめたもの。
+  // 定期実行（教え方の自動収集）が cm_parent_study.coach_tip に書き込む。まだ無い問題には出ない。
+  if(it.coach_tip){const tip=textNode('p','','ps-tip');tip.append(textNode('b','子どもへの伝え方'),document.createTextNode(it.coach_tip));body.append(tip)}
   if(it.how_to_teach)body.append(textNode('p','教え方：'+it.how_to_teach,'ps-how'));
   const actions=textNode('div','','ps-actions'),openUrl=difficultPreviewUrl(it);
   if(openUrl){const a=textNode('a','この問題を開く','primary');a.href=openUrl;a.target='_blank';a.rel='noopener';a.title='記録されない確認モードで、この1問を解けます';actions.append(a)}
