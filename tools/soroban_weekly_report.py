@@ -325,6 +325,7 @@ def assess(sm):
         word = {"up": "はっきり下がりました", "down": "はっきり上がりました", "same": "差は偶然の範囲です"}[a]
         lines.append(f"正確さ（同じ単元を、その前の3週間と比較・{acc['n']}問）：誤答率 "
                      + red(f"{acc['prev']:.0f}% → {acc['this']:.0f}%。{word}"))
+    lines.append(top_prev_line(by))
     if lv == "up":
         names = "・".join(u.split("｜")[0].replace("初級・", "") for u in level["new"][:2])
         lines.append(f"内容のレベル：{red('上がりました')}。新しい単元（{names}{'など' if len(level['new']) > 2 else ''}）が解答の{level['share']:.0f}%。"
@@ -339,6 +340,37 @@ def assess(sm):
                                        red(f"約{pc:.0f}%{'短く' if speed < 1 else '長く'}なりました"))
     lines.append("量と速さ：" + tail)
     return {"verdict": verdict, "tone": tone, "lines": lines, "acc": acc, "level": level, "raw_clear": raw_clear}
+
+
+def top_prev_line(by):
+    """先週いちばん多く解いた単元の、今週の誤答率とその評価。今週解いていなければ、今週も解いた単元で先週いちばん多いものも添える。"""
+    def short(u):
+        return (u.split("｜")[0] if unit_rank(u) else u).replace("初級・", "")
+
+    def judge(u):
+        t, q = by[u]["this"], by[u]["prev"]
+        et, ep = sum(not r["ok"] for r in t), sum(not r["ok"] for r in q)
+        rt, rp = et / len(t) * 100, ep / len(q) * 100
+        head = f"{short(u)}（{len(q)}問 → {len(t)}問）：誤答率 {rp:.0f}% → {rt:.0f}%。"
+        if len(t) < 10:
+            return head + "今週の問題数が少なく、評価できません"
+        pool = (et + ep) / (len(t) + len(q))
+        se = (pool * (1 - pool) * (1 / len(t) + 1 / len(q))) ** 0.5
+        if se and abs(rt - rp) / 100 / se >= 1.64 and abs(rt - rp) >= 5:   # 偶然では10回に1回も起きない差
+            return head + red("はっきり良くなりました（身につき始めています）" if rt < rp else "はっきり悪くなりました（見直しが必要です）")
+        return head + ("良くなった傾向です（差は偶然の範囲なので、来週も確かめます）" if rt < rp else
+                       "悪くなった傾向です（差は偶然の範囲なので、来週も確かめます）" if rt > rp else "変わっていません")
+    ranked = sorted((u for u, v in by.items() if v["prev"]), key=lambda u: -len(by[u]["prev"]))
+    if not ranked:
+        return "先週いちばん多く解いた単元：先週の解答がありません"
+    top = ranked[0]
+    if by[top]["this"]:
+        return "先週いちばん多く解いた単元 " + judge(top)
+    text = f"先週いちばん多く解いた単元：{short(top)}（{len(by[top]['prev'])}問）は、今週は解いていません"
+    alt = next((u for u in ranked[1:] if by[u]["this"]), None)
+    if alt:
+        text += "。今週も解いた中で先週いちばん多い " + judge(alt)
+    return text
 
 
 def per100(week, sub):
