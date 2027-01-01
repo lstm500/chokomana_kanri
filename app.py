@@ -2039,6 +2039,7 @@ async function loadLoginLog() {
 const BETS_API = API.replace('/chokomana-watch', '/chokomana-watch-bets');
 const BET_SOURCE = {kotoba: '国語', geometry: '算数', soroban: 'そろばん', english: '英語', geography: '社会', moji: 'もじ'};
 const BET_RESULT = {open: '挑戦中', won: '完了', lost: '没収', returned: '返却'};
+const BET_STAKE = {silver: '銀を賭けて', kerorin: 'ケロリンを賭けて'}; // 金を賭けた回は、これまでどおり何も付けない
 const BET_FEW = 30; // 賭けた回がこの問題数より少ない間は、差を判断しないよう添える
 var betStats = {loaded: false, serial: 0};
 function betRow(label, a, b, diff) {
@@ -2077,7 +2078,7 @@ function renderBetStats(r) {
   for (const x of log) {
     const tr = document.createElement('tr');
     tr.append(textNode('td', stampDate(x.at)), textNode('td', (BET_SOURCE[x.source_app] || x.source_app) + '・' + (x.review ? '復習' : x.label || '－')),
-      textNode('td', x.total ? x.correct + '/' + x.total : '－'), textNode('td', (BET_RESULT[x.status] || x.status) + (x.status === 'won' && x.grade ? '（' + ({gold: '金', silver: '銀', bronze: '銅', white: '白'}[x.grade] || '') + (x.bonus_count > 0 ? (x.bonus_count + 1) + '倍' : '1枚のまま') + '）' : '')));
+      textNode('td', x.total ? x.correct + '/' + x.total : '－'), textNode('td', (BET_STAKE[x.stake] || '') + (BET_RESULT[x.status] || x.status) + (x.status === 'won' && x.grade ? '（' + ({gold: '金', silver: '銀', bronze: '銅', white: '白'}[x.grade] || '') + (x.bonus_count > 0 ? (x.bonus_count + 1) + '倍' : '1枚のまま') + '）' : '')));
     list.append(tr);
   }
   $('#betStatsLog').append(list);
