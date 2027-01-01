@@ -34,6 +34,9 @@ SQLの控えは chokomana_kokugo_kotoba/db/kotoba_unit_diagnosis_v3.sql）。
 今週の取り組みの評価（2026-12-26）：report.json の effort・effort_cells から、量・内容のレベル・同じ条件での正答率・
 正解までの時間・解き直しを前週と比べる（effort_review。そろばんの週次レポートの「今週の取り組みの判定」と同じ考え方・同じ言い方）。
 全体の正答率は、解いた単元や級が変わると上下するので、それだけでは成果と判定しない。
+
+先週いちばん解いた単元の今週（2027-01-01）：effort_cells で先週の解答がいちばん多い単元の、今週の正答率と評価（focus_review）。
+評価は両週とも5問以上解いた級どうしで比べ、effort_review と同じ検定で偶然の範囲をこえた差だけを「上がった／下がった」とする。
 """
 import json
 import os
@@ -840,6 +843,67 @@ def effort_review(report):
     return {"verdict": verdict, "tone": tone, "lines": lines}
 
 
+def focus_review(report):
+    """先週いちばん解いた単元の、今週の正答率とその評価（2027-01-01）。
+    単元全体の正答率は級の混ざり方で上下するので、評価は「両週とも5問以上解いた級」どうしで比べ、
+    偶然の範囲をこえた差（effort_review と同じ検定・同じ線）だけを「上がった／下がった」とする。
+    戻り値：{"unit", "short", "verdict", "tone", "lines"}。effort_cells がない、先週の解答がないときは None。"""
+    cells = report.get("effort_cells") or []
+    old, cur = {}, {}
+    for c in cells:
+        (old if c["wk"] == "prev" else cur if c["wk"] == "this" else {}).setdefault(c["unit"], {})[c["level"]] = c
+    if not old:
+        return None
+    tot = lambda d: (sum(c["n"] for c in d.values()), sum(c["ok"] for c in d.values()))
+    unit = max(old, key=lambda u: tot(old[u])[0])
+    name = UNIT_NAMES.get(unit, unit)
+    pn, pok = tot(old[unit])
+    tn, tok = tot(cur.get(unit, {}))
+    head = f"先週いちばん解いた「{name}」：先週 {pn}問・正答率 {pct(pok, pn)} → 今週 "
+    if not tn:
+        verdict = "今週は解いていない（評価できない）"
+        return {"unit": name, "short": f"{name} {pct(pok, pn)}→今週なし", "verdict": verdict, "tone": "bad",
+                "lines": [head + red("0問")]}
+    lines = [head + f"{tn}問・正答率 {pct(tok, tn)}"]
+    lv = [f"{LEVEL_NAMES.get(l, l)} " + (f"{pct(old[unit][l]['ok'], old[unit][l]['n'])}（{old[unit][l]['n']}問）" if l in old[unit] else "なし")
+          + " → " + (f"{pct(cur[unit][l]['ok'], cur[unit][l]['n'])}（{cur[unit][l]['n']}問）" if l in cur[unit] else "なし")
+          for l in sorted(set(old[unit]) | set(cur[unit]), key=lambda l: LEVELS.index(l) if l in LEVELS else 9)]
+    lines.append("級ごとの正答率：" + "／".join(lv))
+    common = [l for l in cur[unit] if l in old[unit] and cur[unit][l]["n"] >= 5 and old[unit][l]["n"] >= 5]
+    if not common:
+        verdict, tone, short = "比べられない（同じ級を両週とも5問以上解いていない）", "mid", "比べられない"
+    else:
+        a = ex = var = 0.0
+        n1 = e1 = std = 0.0
+        for l in common:
+            t, q = cur[unit][l], old[unit][l]
+            te, qe = t["n"] - t["ok"], q["n"] - q["ok"]
+            m, n = te + qe, t["n"] + q["n"]
+            a += te
+            ex += t["n"] * m / n
+            var += t["n"] * q["n"] * m * (n - m) / (n * n * (n - 1)) if n > 1 else 0
+            n1 += t["n"]
+            e1 += te
+            std += t["n"] * qe / q["n"]
+        chi = (max(0.0, abs(a - ex) - 0.5) ** 2 / var) if var else 0.0
+        rt, rp = 100 - e1 / n1 * 100, 100 - std / n1 * 100   # 正答率（先週は今週の級の配分にそろえた値）
+        lvname = "・".join(LEVEL_NAMES.get(l, l) for l in common)
+        diff = rt - rp
+        if chi >= 2.71 and abs(diff) >= 5:
+            verdict, tone = ("上がった", "good") if diff > 0 else ("下がった", "bad")
+            verdict += "（偶然では説明しにくい差）"
+        elif abs(diff) >= 10:
+            verdict, tone = ("上がった傾向" if diff > 0 else "下がった傾向") + "（ただし問題数が少なく、偶然の範囲）", "mid"
+        else:
+            verdict, tone = "変わらない（差は偶然の範囲）", "mid"
+        short = f"{lvname} {rp:.0f}%→{rt:.0f}%"
+        lines.append(f"同じ級（{lvname}）どうしで比べた正答率：{rp:.0f}% → {rt:.0f}%（今週 {int(n1)}問）")
+    if tn < pn * 0.5:
+        lines.append(f"量：{pn}問 → {tn}問（" + red(f"先週の{tn / pn * 100:.0f}%に減りました") + "）")
+    return {"unit": name, "short": f"{name} {pct(pok, pn)}→{pct(tok, tn)}（{short}）", "verdict": verdict, "tone": tone,
+            "lines": lines}
+
+
 def slack_text(report, prev_report=None):
     """Slack投稿の本文（短い要約）。"""
     summ = report.get("summary") or {}
@@ -865,6 +929,9 @@ def slack_text(report, prev_report=None):
     if any(t and t.get("mark") in ("◎", "○", "△", "×", "未実施") for _, t in trends):
         lines.append("先週から：" + "／".join(f"{UNIT_NAMES.get(u['unit'], u['unit'])} {t['mark']}" for u, t in trends if t and t.get("mark") in ("◎", "○", "△", "×", "未実施"))
                      + "（◎○＝改善、△×＝悪化、未実施＝先週の課題を解いていない）")
+    focus = focus_review(report)
+    if focus:
+        lines.append(f"先週いちばん解いた単元：{focus['short']}　評価：{focus['verdict']}")
     if attitude.slack_line(report.get("attitude")):
         lines.append(attitude.slack_line(report["attitude"]))
     return "\n".join(lines)
@@ -1034,6 +1101,14 @@ def compact_story(report, out, prev_report, temp):
         head = re.sub(r"（(.+)）$", lambda m: red("（" + m.group(1) + "）"), review["verdict"])
         story += [Paragraph("今週の取り組みの判定", S["h1"]),
                   boxed([Paragraph(head, big)] + [Paragraph("・" + x, S["text"]) for x in review["lines"]], bg=colors.white, border=col)]
+    focus = focus_review(report)
+    if focus:
+        col = {"good": GREEN, "mid": ACCENT, "bad": colors.HexColor("#b3261e")}[focus["tone"]]
+        big = ParagraphStyle("focus", parent=S["big"], textColor=col, wordWrap="CJK")
+        story += [Paragraph(f"先週いちばん解いた単元（{focus['unit']}）の今週", S["h1"]),
+                  boxed([Paragraph(focus["verdict"], big)] + [Paragraph("・" + x, S["text"]) for x in focus["lines"]], bg=colors.white, border=col),
+                  Paragraph("単元全体の正答率は、解いた級（初級・中級）の混ざり方で上下するので、評価は両週とも5問以上解いた級どうしで比べています。"
+                            "「上がった／下がった」は偶然の範囲をこえた差だけで、差が10ポイント以上でも問題数が少なく偶然の範囲なら「傾向」としています。", S["note"])]
     rows = [["単元", "今週", "直近4週", "真の原因", "先週から"]]
     for u in units:
         d, t = diags.get(u["unit"]), trends.get(u["unit"])
