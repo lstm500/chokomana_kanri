@@ -314,6 +314,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #todayPlan .plan-support-row{padding:7px 0!important;gap:8px!important;margin:0!important;border-radius:0!important;background:none!important;border-left:0!important;border-bottom:1px solid #ebe7df}
 #todayPlan .plan-support-row:last-child{border-bottom:0}
 #todayPlan .plan-support-row strong{font-size:14px!important;line-height:1.35}
+.plan-nth{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;background:#eef1f4;color:#445468;font-size:11px;font-weight:700;line-height:1.8;vertical-align:middle;white-space:nowrap}.plan-nth.first{background:#c8192c;color:#fff}
 #todayPlan .plan-support-row small{font-size:11px!important;margin:1px 0 0!important;line-height:1.35}
 #todayPlan .plan-support-row>.grow{flex:1;min-width:0}
 #todayPlan .plan-support-row.is-completed>.grow>strong{color:#2f7a5c}
@@ -886,7 +887,14 @@ function renderTodayPlan(){const h=$('#todayPlan');h.replaceChildren();
     const progress = counted && reps > 1 ? (done ? '（'+reps+'回）' : Math.min(count,reps)+'/'+reps+'回 · ') : '';
     const row = textNode('div','','plan-support-row'+(done?' is-completed':''));
     const body = textNode('div','','grow');
-    body.append(textNode('strong',plain(item.label||item.name||item.menu_id)),
+    const title = textNode('strong',plain(item.label||item.name||item.menu_id));
+    // 何回目か：今日より前にやり終えた回数（times_before。本体が予定を作るときに入れる）から出す。初めての単元は赤い「初回」。
+    if (Number.isInteger(item.times_before)) {
+      const c = Number.isFinite(count) ? count : 0;
+      const nth = item.times_before + (done ? Math.max(c,1) : c+1);
+      title.append(textNode('span', nth<=1 ? '初回' : nth+'回目', 'plan-nth'+(nth<=1?' first':'')));
+    }
+    body.append(title,
       textNode('small',(item.required?'【必須】':'')+(SUBJECTS[item.source_app]||item.source_app)+' · '+(done?'✓ 本日達成済み'+progress:progress+(item.reason||'これから取り組む課題'))));
     const earned = rewards.get(item);
     if (earned.length) {
