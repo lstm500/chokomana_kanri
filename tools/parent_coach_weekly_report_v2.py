@@ -11,6 +11,8 @@
   4 復習での取り組み方（適当に答えたと思われる問題と、特別じっくり考えた問題だけ）
   5 単元の設定の見直し（みまもり「今週の提案」と同じ内容）
   6 毎日の続け方（きょうやること・復習・生活のリズム。朝に開いた時刻から前日の就寝の目安を逆算）
+    表の下の1段落は、きょうやることの「7日後の確かめ」（低かった単元／6/8以上だった単元の、最初の答えの正解数／出題数）・
+    出せずに回した数・1日の学習時間（予定の学習／自主学習／中断の平均）。集約アプリの記録（cm_plan_spaced_week_v1）がある週だけ出す
 原因は記録から言える範囲の推定で、断定しない。
 """
 import io
@@ -250,6 +252,21 @@ def chart_rhythm(r):
     return img(fig)
 
 
+def spaced_lines(sp):
+    """きょうやることの「7日後の確かめ・出せずに回した数・1日の学習時間」を1段落で（集約アプリの記録。cm_plan_spaced_week_v1）。
+    ページを増やさないよう、今週の数字だけを短く書く（前週の数字は集計の spaced.prev にある）。記録のない週は何も出さない。"""
+    this = sp.get('this') or {}
+    frac = lambda x: f"{x.get('correct', 0)}／{x['asked']}問" if x and x.get('asked') else '－'
+    low, ok, ca, tm = this.get('low'), this.get('ok'), this.get('carried') or {}, this.get('time') or {}
+    parts = []
+    if any(x and x.get('asked') for x in (low, ok)) or ca.get('total'):
+        parts.append(f"7日後の確かめ（最初の正解）：低かった単元 <b>{frac(low)}</b>・6/8以上の単元 <b>{frac(ok)}</b>。"
+                     f"出せずに回した数 <b>{ca.get('total', 0)}件</b>。")
+    if tm.get('days'):
+        parts.append(f"1日の学習時間：予定 <b>{tm['planned_min']:g}分</b>（目安{tm['target_min']:g}分）・自主 {tm['self_min']:g}分・中断 {tm['interrupted_min']:g}分。")
+    return [''.join(parts)] if parts else []
+
+
 def build(r, out):
     """6項目。1項目は「図か表1つ ＋ 1〜2行」にして、やることを先に書く。"""
     t, p, rt = r['this'], r['prev'], r['retention']
@@ -407,6 +424,9 @@ def build(r, out):
           ('朝に学習を始めた日', now['morning'], before['morning'], '毎日'),
           ('夕方17時までに始めた日', now['evening'], before['evening'], '毎日'),
           ('平日の就寝の目安', now['bed'], before['bed'], f'{SLEEP_HOURS:g}時間ねる想定')], (70, 32, 32, 36))
+    for text in spaced_lines(r.get('spaced') or {}):
+        story.append(Spacer(1, 2))
+        story.append(Paragraph(text, BODY))
     story.append(Spacer(1, 3))
     todo = []
     for text in [fl.get('balance_finding'), *(r.get('day_actions') or []), *(lf.get('actions') or [])]:
@@ -477,6 +497,10 @@ def sample_report():
             {'app': 'kotoba', 'label': '反対語 中級', 'listed': 0, 'listed2w': 0, 'rate': 94, 'down': '', 'up': '「次の級へ」を押して上級を試す'},
             {'app': 'soroban', 'label': '初級・足し算6', 'listed': 0, 'listed2w': 0, 'rate': 96, 'down': '', 'up': '「修了」にして、足し算7（3桁）を重点にする'}],
             'finding': '国語は復習が4日つづけて上限の6問。慣用句の場面を止めると、1日3〜4問におさまる見込みです。'},
+        'spaced': {'this': {'low': {'units': 3, 'done': 3, 'asked': 24, 'correct': 17}, 'ok': {'given': 6, 'asked': 5, 'correct': 4},
+                            'carried': {'total': 4, 'still': 1}, 'time': {'days': 7, 'planned_min': 46, 'self_min': 21, 'interrupted_min': 3, 'target_min': 48}},
+                   'prev': {'low': {'units': 2, 'done': 2, 'asked': 16, 'correct': 9}, 'ok': {'given': 4, 'asked': 4, 'correct': 3},
+                            'carried': {'total': 7, 'still': 2}, 'time': {'days': 6, 'planned_min': 44, 'self_min': 30, 'interrupted_min': 6, 'target_min': 48}}},
         'flow': {
             'balance': [('1日の件数（平均）', '10.1件', '9〜10件（終えられた日の量）', False, 'やや多い'),
                         ('かかった時間（平均）', '58分', '51分以内（みまもりの設定）', False, '7分こえている'),
@@ -604,6 +628,7 @@ def real_report(raw):
                                                       '件数は、ひとりで終えられた日の量に合わせる',
                                                       (f"平日の就寝の目安は{bed}ごろ。" if bed else '') + '学習が19時をすぎた日は残りを翌日に回し、寝る時刻を優先する']},
     }
+    report['spaced'] = raw.get('spaced') or {}
     report['prereq'] = [x for x in prereq_trace.analyse(raw.get('unit_stats') or []) if x['app'] != 'kotoba']
     try:
         report['prereq'] += prereq_trace.analyse_kotoba(raw['kotoba'])
