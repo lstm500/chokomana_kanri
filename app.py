@@ -318,12 +318,15 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .guide b{font-weight:600}
 .guide .who{display:inline-block;margin-bottom:4px;padding:0 10px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:600;line-height:1.8;color:var(--muted);background:var(--paper)}
 .guide .child .who{background:var(--cream);border-color:var(--cream-line);color:var(--cream-ink)}
-.guide .parent .who{background:var(--mint);border-color:#c7d9c7;color:var(--green)}
+.guide .parent .who{background:var(--green);border-color:var(--green);color:#fff}
 .guide-steps{list-style:none;margin:0;padding:0;counter-reset:step}
 .guide-steps li{position:relative;counter-increment:step;margin:0 0 24px 40px;padding:12px 14px;background:var(--paper);border-radius:14px}
 .guide-steps li::before{content:counter(step);position:absolute;left:-40px;top:12px;width:30px;height:30px;border-radius:50%;background:var(--mint);color:var(--green);font-weight:600;display:grid;place-items:center}
 .guide-steps li:not(:last-child)::after{content:'';position:absolute;left:-26px;top:46px;bottom:-32px;width:2px;background:var(--line)}
 .guide-steps li:last-child{margin-bottom:4px}.guide-steps b,.guide-day b{display:block}
+.guide-def{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;margin:8px 0 0;font-size:13px;line-height:1.7}
+.guide-def dt{align-self:start;padding:0 10px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--muted);font-weight:600;white-space:nowrap}
+.guide-def dd{margin:0;color:var(--ink)}
 .guide-notes{display:grid;gap:8px;margin-top:16px}
 .guide-notes>div{padding:10px 14px;border-radius:12px;background:var(--paper);font-size:13px;line-height:1.7;color:var(--muted)}
 .guide-notes b{display:block;font-size:14px;color:var(--ink)}
@@ -617,7 +620,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div class="card guide-card"><h3>まちがえた「問題」がもどってくる道</h3>
 <p class="guide-lead">まちがえた問題は、その日のうちにリストに入り、親と学んだ次の日に、子どもが自分でもう一度解きます。</p>
 <ol class="guide-steps">
-<li class="child"><span class="who">子ども</span><b>問題をまちがえる</b><small>国語・算数・そろばんで、最初の答えが不正解（6:00〜19:59）。</small></li>
+<li class="child"><span class="who">子ども</span><b>問題をまちがえる</b><small>次の3つに当てはまる問題を「まちがえた問題」として数えます。</small><dl class="guide-def"><dt>教科</dt><dd>国語・算数・そろばん</dd><dt>数え方</dt><dd>1回目の答えがまちがいだった問題。その場で解き直して正解しても、まちがいに数えます。</dd><dt>時間</dt><dd>朝6:00〜夜7:59に解いた分。夜8:00〜朝6:00に解いた分は、保護者の確認とみなして数えません。</dd></dl></li>
 <li class="app"><span class="who">アプリ</span><b>その日のうちに「親と学習しようリスト」へ</b><small>1時間ごとに自動で入ります。表示は1単元3問まで。残りは裏でストックし、片づくと補充します。</small></li>
 <li class="parent"><span class="who">親</span><b>一緒に解いて「一緒にやった」を押す</b><small>「この問題を開く」で、記録に残らない確認モードでその1問を開けます。</small></li>
 <li class="app"><span class="who">アプリ</span><b>次の日から「復習-国語／算数／そろばん」へ</b><small>「きょうやること」の先頭に出ます。教科ごとに1日6問まで。入りきらない分は次の日に回ります。</small></li>
