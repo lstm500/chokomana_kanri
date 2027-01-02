@@ -304,6 +304,52 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #homePage .section-head h2{font-size:18px;margin:0}
 #homePage .section-head .text{white-space:nowrap}
 #settingsPage #supporterManagement,#settingsPage .notice{margin-top:0}
+/* 2027-01-03：「学習の仕組み」（レポートのフォルダの1つ。まちがいの復習・1日の進め方・レポートの使い方を図で残す）。 */
+.guide{--child:#c9682a;--child-bg:#fdf1e7;--parent:#247968;--parent-bg:#e9f3ee;--app:#5b7083;--app-bg:#eef2f5;font-size:15px}
+.guide-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:14px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.guide-tabs button{min-height:44px;padding:6px 2px;background:transparent;color:var(--muted);font-weight:600;line-height:1.4}
+.guide-tabs button[aria-selected=true]{background:var(--green);color:#fff}
+.guide-card{margin-bottom:14px}.guide-card h3{margin:0 0 4px;font-size:17px}
+.guide-lead{margin:0 0 14px;color:var(--muted)}
+.guide small{display:block;font-size:14px;line-height:1.7;color:#55685f;font-weight:400}
+.guide .who{display:inline-block;margin-bottom:2px;padding:1px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#fff;background:var(--c)}
+.guide .child{--c:var(--child);--bg:var(--child-bg)}.guide .parent{--c:var(--parent);--bg:var(--parent-bg)}.guide .app{--c:var(--app);--bg:var(--app-bg)}
+.guide-steps{list-style:none;margin:0;padding:0;counter-reset:step}
+.guide-steps li{position:relative;counter-increment:step;margin:0 0 22px 18px;padding:10px 12px 10px 28px;background:var(--bg);border-left:4px solid var(--c);border-radius:0 12px 12px 0}
+.guide-steps li::before{content:counter(step);position:absolute;left:-18px;top:10px;width:30px;height:30px;border-radius:50%;background:var(--c);color:#fff;font-weight:700;display:grid;place-items:center}
+.guide-steps li:not(:last-child)::after{content:'↓';position:absolute;left:-10px;bottom:-24px;color:var(--muted);font-weight:700}
+.guide-steps li:last-child{margin-bottom:6px}.guide-steps b,.guide-day b{display:block}
+.guide-notes{display:grid;gap:8px;margin-top:14px}
+.guide-notes>div{padding:10px 12px;border:1px dashed #cfd9d2;border-radius:12px;font-size:14px;line-height:1.7;color:#55685f}
+.guide-notes b{display:block;color:var(--ink)}
+.guide-branch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.guide-branch .top{grid-column:1/-1;justify-self:center;padding:6px 22px;border-radius:999px;background:var(--ink);color:#fff;font-weight:700}
+.guide-branch .col{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:10px 8px;border-radius:14px;background:var(--bg)}
+.guide-branch .low{--c:var(--child);--bg:var(--child-bg)}.guide-branch .high{--c:var(--parent);--bg:var(--parent-bg)}
+.guide-branch .tag{align-self:center;padding:2px 14px;border-radius:999px;background:var(--c);color:#fff;font-weight:700}
+.guide-branch .box{padding:8px 10px;background:#fff;border:1px solid var(--c);border-radius:10px}.guide-branch .box b{display:block;line-height:1.5}
+.guide-branch .box.back{border-style:dashed;color:var(--child);border-color:var(--child);text-align:center;padding:8px 2px;white-space:nowrap;font-size:14px}
+.guide-branch i{font-style:normal;text-align:center;color:var(--muted);font-size:13px;font-weight:700}
+.guide-day{list-style:none;margin:0;padding:0}
+.guide-day li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:stretch;margin-bottom:8px}
+.guide-day time{display:grid;place-items:center;text-align:center;border-radius:12px;background:var(--c);color:#fff;font-weight:700;font-size:13px;line-height:1.5}
+.guide-day li>div{padding:10px 12px;border-radius:12px;background:var(--bg)}
+.guide-three{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.guide-three>div,.guide-cycle>div{padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.guide-three i{display:grid;place-items:center;width:28px;height:28px;margin-bottom:4px;border-radius:50%;background:var(--green);color:#fff;font-style:normal;font-weight:700}
+.guide-three b,.guide-cycle b,.guide-read b{display:block}
+.guide-week{display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:8px}
+.guide-week>div{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:var(--mint)}
+.guide-week em{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--green);color:#fff;font-style:normal;font-weight:700}
+.guide-week b{line-height:1.4;color:var(--ink)}
+.guide-cycle{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.guide-cycle>div{position:relative;border-color:var(--green)}
+.guide-cycle>div:not(:last-child)::after{content:'→';position:absolute;right:-17px;top:50%;transform:translateY(-50%);color:var(--green);font-weight:700}
+.guide-cycle i{display:inline-block;margin-bottom:4px;padding:1px 12px;border-radius:999px;background:var(--green);color:#fff;font-style:normal;font-weight:700;font-size:13px}
+.guide-loop{margin:10px 0 0;text-align:center;color:var(--green);font-weight:700}
+.guide-read{margin:0;padding-left:1.5em}.guide-read li{margin-bottom:10px;padding-left:4px}.guide-read li::marker{color:var(--green);font-weight:700}
+.guide-foot{margin:4px 2px 0}
+@media(max-width:640px){.guide-cycle{grid-template-columns:1fr;gap:22px}.guide-cycle>div:not(:last-child)::after{content:'↓';right:auto;left:50%;top:auto;bottom:-24px;transform:translateX(-50%)}.guide-branch{gap:6px}.guide-branch .col{padding:8px 6px}}
 .report-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:14px}
 .report-folders button{display:flex;align-items:center;gap:8px;text-align:left;background:#fff;border:1px solid var(--line);padding:10px 12px;line-height:1.5}
 .report-folders button[aria-pressed=true]{background:var(--mint);border-color:var(--green);color:var(--green)}
@@ -555,6 +601,68 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <section id="reportsPage" hidden>
 <div id="reportFolders" class="report-folders" role="group" aria-label="レポートのフォルダ"></div>
 <div id="reportListBox" class="card"><h3 id="reportListTitle"></h3><p id="reportStatus" class="fine" role="status"></p><div id="reportList"></div></div>
+<div id="reportGuide" class="guide" hidden>
+<div class="guide-tabs" role="tablist" aria-label="学習の仕組みの内容"><button type="button" role="tab" data-guide="flow" aria-selected="true">復習のしくみ</button><button type="button" role="tab" data-guide="day" aria-selected="false">1日の進め方</button><button type="button" role="tab" data-guide="report" aria-selected="false">レポート活用</button></div>
+
+<div data-guide-panel="flow">
+<div class="card guide-card"><h3>まちがえた「問題」がもどってくる道</h3>
+<p class="guide-lead">まちがえた問題は、その日のうちにリストに入り、親と学んだ次の日に、子どもが自分でもう一度解きます。</p>
+<ol class="guide-steps">
+<li class="child"><span class="who">子ども</span><b>問題をまちがえる</b><small>国語・算数・そろばんで、最初の答えが不正解（6:00〜19:59）。</small></li>
+<li class="app"><span class="who">アプリ</span><b>その日のうちに「親と学習しようリスト」へ</b><small>1時間ごとに自動で入ります。表示は1単元3問まで。残りは裏でストックし、片づくと補充します。</small></li>
+<li class="parent"><span class="who">親</span><b>一緒に解いて「一緒にやった」を押す</b><small>「この問題を開く」で、記録に残らない確認モードでその1問を開けます。</small></li>
+<li class="app"><span class="who">アプリ</span><b>次の日から「復習-国語／算数／そろばん」へ</b><small>「きょうやること」の先頭に出ます。教科ごとに1日6問まで。入りきらない分は次の日に回ります。</small></li>
+<li class="child"><span class="who">子ども</span><b>自分の力でもう一度解く</b><small>国語：同じ問題　算数：同じ種類の別の問題　そろばん：同じ単元で数を変えた問題</small></li>
+</ol>
+<div class="guide-notes"><div><b>リストから自動で外れるとき</b>別の日に、最初の答えで正解したとき（算数・そろばんは1回、国語は別の日に2回）。</div>
+<div><b>リストに入らないもの</b>そろばんは、計算チャレンジで同じ日に同じ単元を3問以上まちがえたときだけ入ります。修了・時期尚早の単元と、英語・社会などは入りません。</div>
+<div><b>復習に出ないもの</b>「一緒にやった」から21日を過ぎた問題、そのあと子どもが自分で答えた問題、国語の読解・要約。</div></div></div>
+
+<div class="card guide-card"><h3>できが悪かった「単元」がもどってくる道</h3>
+<p class="guide-lead">1回（8問なら6問）の正答率で、次にいつ出すかが決まります。出るのは同じ単元の別の問題です。</p>
+<div class="guide-branch"><div class="top">1回の正答率</div>
+<div class="col low"><span class="tag">6/8 未満</span><div class="box"><b>次の学習日に「やり直し」</b><small>先に、前提の単元を復習の中で1問確かめます。残念なら、前提の単元に一段もどります。</small></div><i>↓</i><div class="box"><b>7日後にもう一度</b><small>できるようになった単元も、まだの単元も出ます。</small></div></div>
+<div class="col high"><span class="tag">6/8 以上</span><div class="box"><b>7日後に1問だけ確かめ</b><small>復習の中に1問入ります。</small></div><i>↓ 残念なら</i><div class="box"><b>次の学習日に別の問題で確かめ</b><small>1問のまちがいだけでは決めません。</small></div><i>↓ それも残念なら</i><div class="box back"><b>←「やり直し」へ</b></div></div></div>
+<div class="guide-notes"><div><b>はじめての単元</b>親と一緒にやる想定です。正答率に関係なく次の学習日に2回目を出し、2回目の正答率で上の判定をします。</div>
+<div><b>そろばん「ざっくり名人」</b>まちがえた問題は3日後に同じ問題、正解したら7日後に似た問題が1問出ます。</div></div></div>
+</div>
+
+<div data-guide-panel="day" hidden>
+<div class="card guide-card"><h3>1日の流れ</h3>
+<p class="guide-lead">子どもは夕方までに自分の分を終え、夕方は親子で「親と学習」に集中します。時間はみまもりの設定で変えられます。</p>
+<ol class="guide-day">
+<li class="child"><time>朝<br>6:00〜</time><div><span class="who">子ども（1人で）</span><b>「きょうやること」を上から進める</b><small>復習が先頭です。朝のゴールデンタイムにログインすると、ログインのメダルが3倍になります。</small></div></li>
+<li class="child"><time>夕方<br>まで</time><div><span class="who">子ども（1人で）</span><b>自分でやる分を終える</b><small>予定の学習が1日の目安の時間に届いたら、その日は達成です。残りは次の学習日に回ります。</small></div></li>
+<li class="parent"><time>夕方<br>30〜45分</time><div><span class="who">親子で</span><b>「親と学習しようリスト」を一緒に解く</b><small>はじめての単元（1日1〜2つ）も、このとき一緒にやります。終わったら「一緒にやった」を押します。</small></div></li>
+<li class="app"><time>20:00<br>〜6:00</time><div><span class="who">アプリ</span><b>おやすみモード</b><small>アプリは使えません。1日10時間の睡眠を優先します。</small></div></li>
+</ol></div>
+<div class="card guide-card"><h3>親が教えるときの3つ</h3>
+<div class="guide-three"><div><i>1</i><b>まず聞く</b><small>答えを言う前に「どうしてそれを選んだの？」と聞き、どこで止まったかを見分けます。</small></div>
+<div><i>2</i><b>一緒に確かめる</b><small>リストの「教え方」のとおりに、図や実物で一緒に確かめます。</small></div>
+<div><i>3</i><b>次の日を見る</b><small>次の日の復習で、自分の力で解けたかを見ます。解けなければ、また一緒に。</small></div></div>
+<div class="guide-notes"><div><b>リストが多いとき</b>全部やろうとせず、まだ早い内容は「時期尚早」（同じ内容を2週間出さない）、必要ないものは「今は不要」で整理します。</div>
+<div><b>毎日見るところ</b>「きょうの学習」で達成を確かめ、スタンプで応援し、リストの件数を見ます。</div></div></div>
+</div>
+
+<div data-guide-panel="report" hidden>
+<div class="card guide-card"><h3>レポートが届く日</h3>
+<p class="guide-lead">どれも20:00に作り始めます。この画面のフォルダのほか、SlackとDropboxにも入ります。</p>
+<div class="guide-week"><div><em>火</em><b>算数</b></div><div><em>木</em><b>国語</b></div><div><em>金</em><b>そろばん</b></div><div><em>土</em><b>きょうやること</b></div><div><em>日</em><b>親と学習・復習</b></div></div></div>
+<div class="card guide-card"><h3>1週間の回し方</h3>
+<p class="guide-lead">レポートは、毎週の「確認」と「見直し」の材料です。読んだあと、次の1週間に何をするかを決めます。</p>
+<div class="guide-cycle"><div><i>計画</i><b>レポートの対策</b><small>「おうちでできること」と、できたかの目安。</small></div>
+<div><i>実行</i><b>親と学習</b><small>対策の問題は自動でリストに入ります。教えたら「一緒にやった」。</small></div>
+<div><i>確認</i><b>次の週のレポート</b><small>誤答が減ったか、目安に届いたかを数字で見ます。</small></div>
+<div><i>見直し</i><b>次の対策を決める</b><small>続ける・次の段階へ・やり方を変える・土台にもどる。</small></div></div>
+<p class="guide-loop">↻ 毎週くり返す</p></div>
+<div class="card guide-card"><h3>読む順番</h3>
+<ol class="guide-read"><li><b>「今週の取り組みの判定」と「ひとことで」</b><small>まずここだけ読めば、今週の結果が分かります。</small></li>
+<li><b>つまずきと「おうちでできること」</b><small>問題を書き写す必要はありません。対象の問題は、自動で「親と学習しようリスト」に入ります。</small></li>
+<li><b>日曜の「今週の提案」</b><small>「分析・管理」に、重点・時期尚早・次の級へ などの提案が出ます。ボタンでそのまま設定できます。</small></li></ol>
+<div class="guide-notes"><div><b>気をつけること</b>「一緒にやった」の記録がない課題は、レポートに「未実施」と出ます。実行していない対策の効果は判定されません。</div></div></div>
+</div>
+<p class="fine guide-foot">2027年1月3日時点の仕組みです。仕組みを変えたときは、この説明も直します。</p>
+</div>
 <div id="reportView" hidden><div class="report-bar"><button type="button" id="reportBack" class="secondary">← 一覧へ</button><strong id="reportViewTitle"></strong></div>
 <div class="report-bar"><button type="button" id="reportSmaller" class="secondary" aria-label="小さくする">－</button><button type="button" id="reportBigger" class="secondary" aria-label="大きくする">＋</button><a id="reportFile" class="secondary" target="_blank" rel="noopener">PDFを開く・保存</a></div>
 <p id="reportViewStatus" class="fine" role="status"></p><div id="reportPages"></div></div></section>
@@ -2396,6 +2504,8 @@ async function loadShowRequests() {
 // PDFはこのアプリ専用の保存先にあるので、SlackやDropboxが使えなくても読める。新しい分は、作られたときに自動で入る。
 const REPORT_API = API.replace('/chokomana-watch', '/chokomana-watch-reports');
 const REPORT_KINDS = [['kotoba','国語'],['zukei','算数'],['soroban','そろばん'],['plan','きょうやること'],['mimamori','親と学習・復習']];
+// 「学習の仕組み」：PDFではなく、この画面に書いてある説明（まちがいの復習・1日の進め方・レポートの使い方）を出すフォルダ。
+const REPORT_GUIDE = 'guide';
 const REPORT_PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
 let reports = { owner: '', rows: null, kind: 'kotoba', zoom: 100, serial: 0 }, reportPdfjs = null;
 const reportDate = date => new Intl.DateTimeFormat('ja-JP', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' }).format(new Date(date + 'T00:00:00Z'));
@@ -2415,19 +2525,24 @@ function closeReport() {
   ++reports.serial;
   $('#reportPages').replaceChildren();
   $('#reportView').hidden = true;
-  $('#reportListBox').hidden = $('#reportFolders').hidden = false;
+  $('#reportFolders').hidden = false;
+  $('#reportListBox').hidden = reports.kind === REPORT_GUIDE;
+  $('#reportGuide').hidden = reports.kind !== REPORT_GUIDE;
 }
 function drawReports() {
   const rows = reports.rows || [];
-  $('#reportFolders').replaceChildren(...REPORT_KINDS.map(([kind, name]) => {
-    const button = textNode('button', '', ''), label = textNode('span', name);
+  $('#reportFolders').replaceChildren(...[...REPORT_KINDS, [REPORT_GUIDE, '学習の仕組み']].map(([kind, name]) => {
+    const button = textNode('button', '', ''), label = textNode('span', name), guide = kind === REPORT_GUIDE;
     button.type = 'button';
     button.setAttribute('aria-pressed', String(kind === reports.kind));
-    label.append(textNode('small', reports.rows ? rows.filter(row => row.kind === kind).length + '件' : '…'));
-    button.append(textNode('span', '📁'), label);
+    label.append(textNode('small', guide ? '図で見る' : reports.rows ? rows.filter(row => row.kind === kind).length + '件' : '…'));
+    button.append(textNode('span', guide ? '📘' : '📁'), label);
     button.onclick = () => { reports.kind = kind; drawReports(); };
     return button;
   }));
+  $('#reportGuide').hidden = reports.kind !== REPORT_GUIDE;
+  $('#reportListBox').hidden = reports.kind === REPORT_GUIDE;
+  if (reports.kind === REPORT_GUIDE) return;
   $('#reportListTitle').textContent = reportName(reports.kind);
   const own = rows.filter(row => row.kind === reports.kind).sort((a, b) => a.date < b.date ? 1 : -1);
   $('#reportList').replaceChildren(...own.map(row => {
@@ -2460,7 +2575,7 @@ function zoomReport(step) {
 async function showReport(row) {
   const serial = ++reports.serial, owner = token, current = () => serial === reports.serial && owner === token;
   clearError();
-  $('#reportListBox').hidden = $('#reportFolders').hidden = true;
+  $('#reportListBox').hidden = $('#reportFolders').hidden = $('#reportGuide').hidden = true;
   $('#reportView').hidden = false;
   $('#reportViewTitle').textContent = reportName(row.kind) + '　' + reportDate(row.date) + 'までの週';
   $('#reportFile').removeAttribute('href');
@@ -2495,6 +2610,11 @@ async function showReport(row) {
   } finally { void pdf?.destroy(); }
 }
 $('#reportBack').onclick = () => { closeReport(); void openReports(); $('#managerScroll').scrollTop = 0; };
+// 「学習の仕組み」の中の切り替え（復習のしくみ／1日の進め方／レポート活用）。
+document.querySelectorAll('#reportGuide [data-guide]').forEach(tab => tab.onclick = () => {
+  document.querySelectorAll('#reportGuide [data-guide]').forEach(other => other.setAttribute('aria-selected', String(other === tab)));
+  document.querySelectorAll('#reportGuide [data-guide-panel]').forEach(panel => panel.hidden = panel.dataset.guidePanel !== tab.dataset.guide);
+});
 $('#reportSmaller').onclick = () => zoomReport(-50);
 $('#reportBigger').onclick = () => zoomReport(50);
 
