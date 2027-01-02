@@ -177,6 +177,10 @@ def apply(tips_path, review_path, final=False):
           f"（{rv.get('model')}・推論 {rv.get('effort')}{'・' + rv['note'] if rv.get('note') else ''}）")
     if rv.get("missing"):
         print("判定が返らなかった案：" + "、".join(rv["missing"]) + "（そのまま残しています）")
+    auto = rv.get("auto") or {}
+    if auto.get("new_tiers"):  # 2027-01-02：いちばん上のモデルの自動選択（model: auto）で、知らない段の名前が出た
+        print("【要確認】OpenAI に、自動選択の対象にない新しい種類のモデルがあります：" + "、".join(auto["new_tiers"])
+              + "（cm_watch_config の ai_review.tiers の見直しが必要。実行結果に書く）")
 
 
 def main():

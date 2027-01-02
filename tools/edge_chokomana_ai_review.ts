@@ -8,15 +8,22 @@
 //        → {"ok": true, "model": "...", "effort": "...", "reviews": [{"key", "verdict", ...}], "usage": {...}}
 //   GET  /chokomana-ai-review/models   使えるモデルの一覧（選ぶときの確認用）
 //   GET  /chokomana-ai-review/config   いまの設定（モデル・推論の強さ）
-// 設定は cm_watch_config の key='ai_review'：{"model": "gpt-6.2-sol", "effort": "high", "mode": "standard"}
+// 設定は cm_watch_config の key='ai_review'：{"model": "auto", "effort": "max", "mode": "standard"}
 //   本文の model / effort / mode が優先。なければ設定、それもなければ下の既定値。
+// 2027-01-02 利用者の指示：モデルを指定せず、その都度いちばん上の推論モデルを使う（model: "auto"）。
+//   auto は OpenAI のモデル一覧から、いちばん上の段（tiers の順。既定は astra → sol → terra → luna）の
+//   いちばん新しい版を選ぶ（日付つきの版・healthcare など用途別の版は除く）。選べなかった・呼べなかったときは
+//   fallback_model（既定 gpt-6.3-astra）を使う。推論の強さは max から、受け付けられる強さまで1段ずつ下げる。
+//   結果の new_tiers に、tiers にない新しい段の名前が出たら、tiers の見直しが必要。
 // 入力は OpenAI に保存させない（store: false）。子どもの名前は受け取らない・送らない。
 // 必要な Secrets：OPENAI_API_KEY
 import { createClient } from 'npm:@supabase/supabase-js@2.84.0';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   { auth: { persistSession: false, autoRefreshToken: false } });
-const DEFAULTS = { model: 'gpt-6.2-sol', effort: 'high', mode: 'standard' };
+const DEFAULTS = { model: 'auto', effort: 'max', mode: 'standard', tiers: ['astra', 'sol', 'terra', 'luna'], fallback_model: 'gpt-6.3-astra' };
+// 段の名前ではない語（用途別・旧い呼び名）。これらがついたモデルは auto で選ばない。
+const NOT_TIER = /^(mini|nano|codex|chat|pro|healthcare|preview|latest|audio|realtime|search|turbo)$/;
 const EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const MAX_ITEMS = 8, MAX_BODY = 200_000, TIMEOUT_MS = 140_000;
 
@@ -84,6 +91,46 @@ function outputText(out: any): string {
   return parts.join('');
 }
 
+async function listModels(secret: string): Promise<string[]> {
+  const r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + secret }, signal: AbortSignal.timeout(20000) });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('models_failed');
+  return (out.data ?? []).map((m: any) => String(m.id));
+}
+
+// いちばん上の推論モデルを選ぶ：tiers の順で、その段があればその段のいちばん新しい版。
+function pickBest(ids: string[], tiers: string[]) {
+  const rows: { id: string; ver: number[]; tier: string }[] = [];
+  const newTiers = new Set<string>();
+  for (const id of ids) {
+    const m = /^gpt-(\d+)(?:\.(\d+))?-([a-z]+)$/.exec(id);
+    if (!m) continue;
+    const tier = m[3];
+    if (NOT_TIER.test(tier)) continue;
+    if (!tiers.includes(tier)) { newTiers.add(tier); continue; }
+    rows.push({ id, ver: [Number(m[1]), Number(m[2] ?? 0)], tier });
+  }
+  let best: (typeof rows)[number] | null = null;
+  for (const t of tiers) {
+    const cand = rows.filter(r => r.tier === t).sort((a, b) => b.ver[0] - a.ver[0] || b.ver[1] - a.ver[1]);
+    if (cand.length) { best = cand[0]; break; }
+  }
+  const newer = best ? rows.filter(r => r.ver[0] > best!.ver[0] || (r.ver[0] === best!.ver[0] && r.ver[1] > best!.ver[1])).map(r => r.id) : [];
+  return { model: best?.id ?? '', new_tiers: [...newTiers].sort(), newer_other_tiers: newer.sort() };
+}
+
+async function resolveModel(secret: string, cfg: any, asked: string) {
+  if (asked && asked !== 'auto') return { model: asked, auto: null };
+  try {
+    const tiers = Array.isArray(cfg.tiers) && cfg.tiers.length ? cfg.tiers.map(String) : DEFAULTS.tiers;
+    const pick = pickBest(await listModels(secret), tiers);
+    if (pick.model) return { model: pick.model, auto: pick };
+    return { model: String(cfg.fallback_model || DEFAULTS.fallback_model), auto: { ...pick, note: 'auto で選べなかったため fallback_model を使用' } };
+  } catch {
+    return { model: String(cfg.fallback_model || DEFAULTS.fallback_model), auto: { note: 'モデル一覧を取れなかったため fallback_model を使用' } };
+  }
+}
+
 async function callOpenAI(secret: string, model: string, effort: string, mode: string, input: string) {
   const reasoning: Record<string, string> = {};
   if (effort) reasoning.effort = effort;
@@ -113,7 +160,10 @@ Deno.serve(async (req: Request) => {
     if (!secret) return json({ error: 'OPENAI_API_KEY が未設定です' }, 500);
     const cfg = { ...DEFAULTS, ...((await getConfig('ai_review')) ?? {}) };
 
-    if (req.method === 'GET' && action === 'config') return json({ ok: true, config: cfg, efforts: EFFORTS });
+    if (req.method === 'GET' && action === 'config') {
+      const r = await resolveModel(secret, cfg, String(cfg.model || 'auto'));
+      return json({ ok: true, config: cfg, efforts: EFFORTS, model_now: r.model, auto: r.auto });
+    }
 
     if (req.method === 'GET' && action === 'models') {
       const r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + secret }, signal: AbortSignal.timeout(20000) });
@@ -121,7 +171,7 @@ Deno.serve(async (req: Request) => {
       if (!r.ok) return json({ error: 'openai_failed', status: r.status, message: out?.error?.message ?? '' }, 502);
       const ids = (out.data ?? []).map((m: any) => String(m.id)).filter((id: string) => /^(gpt-|o\d)/.test(id)
         && !/(audio|realtime|transcribe|tts|image|search|embedding|moderation)/.test(id)).sort();
-      return json({ ok: true, current: cfg, models: ids });
+      return json({ ok: true, current: cfg, models: ids, auto: pickBest(ids, Array.isArray(cfg.tiers) && cfg.tiers.length ? cfg.tiers.map(String) : DEFAULTS.tiers) });
     }
 
     if (req.method === 'POST' && action === 'review') {
@@ -135,21 +185,31 @@ Deno.serve(async (req: Request) => {
         if (typeof it?.key !== 'string' || !it.key || typeof it?.tip !== 'string' || !it.tip.trim()) return json({ error: 'items の key と tip は必須です' }, 400);
       }
       if (body?.progress == null) return json({ error: 'progress（現在の進捗度）は必須です' }, 400);
-      const model = String(body.model || cfg.model).trim();
+      const resolved = await resolveModel(secret, cfg, String(body.model || cfg.model || 'auto').trim());
+      let model = resolved.model;
       let effort = String(body.effort || cfg.effort).trim();
       const mode = String(body.mode || cfg.mode || 'standard').trim();
       if (!EFFORTS.includes(effort)) return json({ error: `effort は ${EFFORTS.join(' / ')} のどれかです` }, 400);
       const input = JSON.stringify({ progress: body.progress, items });
 
       let { status, out } = await callOpenAI(secret, model, effort, mode, input);
-      let note = '';
-      // その強さを受け付けないモデルのときは、1つ下の強さで1回だけやり直す（例：max → xhigh）。
-      if (status === 400 && /effort/i.test(String(out?.error?.message ?? '')) && EFFORTS.indexOf(effort) > 2) {
-        const lower = EFFORTS[EFFORTS.indexOf(effort) - 1];
-        note = `effort ${effort} は使えなかったため ${lower} で実行しました`;
-        effort = lower;
+      const notes: string[] = [];
+      if (resolved.auto?.note) notes.push(resolved.auto.note);
+      // auto で選んだモデルが呼べない（404・モデルの誤り）ときは、fallback_model で1回だけやり直す。
+      const fb = String(cfg.fallback_model || DEFAULTS.fallback_model);
+      if (resolved.auto && model !== fb && (status === 404 || (status === 400 && /model/i.test(String(out?.error?.message ?? '')) && !/effort/i.test(String(out?.error?.message ?? ''))))) {
+        notes.push(`${model} は使えなかったため ${fb} で実行しました`);
+        model = fb;
         ({ status, out } = await callOpenAI(secret, model, effort, mode, input));
       }
+      // その強さを受け付けないモデルのときは、受け付けられる強さまで1段ずつ下げる（例：max → xhigh → high）。
+      const from = effort;
+      while (status === 400 && /effort/i.test(String(out?.error?.message ?? '')) && EFFORTS.indexOf(effort) > 2) {
+        effort = EFFORTS[EFFORTS.indexOf(effort) - 1];
+        ({ status, out } = await callOpenAI(secret, model, effort, mode, input));
+      }
+      if (effort !== from) notes.push(`effort ${from} は使えなかったため ${effort} で実行しました`);
+      const note = notes.join('／');
       if (status < 200 || status >= 300) return json({ error: 'openai_failed', status, model, effort, message: String(out?.error?.message ?? '').slice(0, 500) }, 502);
       const text = outputText(out);
       let parsed: any = null;
@@ -160,7 +220,7 @@ Deno.serve(async (req: Request) => {
       const keys = new Set(items.map((it: any) => it.key));
       const reviews = parsed.reviews.filter((v: any) => keys.has(v?.key));
       const missing = [...keys].filter(k => !reviews.some((v: any) => v.key === k));
-      return json({ ok: true, model: out?.model ?? model, effort, mode, note, reviews, missing, usage: out?.usage ?? null });
+      return json({ ok: true, model: out?.model ?? model, effort, mode, note, auto: resolved.auto, reviews, missing, usage: out?.usage ?? null });
     }
 
     return json({ error: 'not_found' }, 404);
