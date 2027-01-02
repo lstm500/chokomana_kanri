@@ -623,7 +623,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div class="card guide-card"><h3>まちがえた「問題」がもどってくる道</h3>
 <p class="guide-lead">まちがえた問題は、その日のうちにリストに入り、親と学んだ次の日に、子どもが自分でもう一度解きます。</p>
 <ol class="guide-steps">
-<li class="child"><span class="who">子ども</span><b>問題をまちがえる</b><small>次の3つに当てはまる問題を「まちがえた問題」として数えます。</small><dl class="guide-def"><dt>教科</dt><dd>国語・算数・そろばん</dd><dt>数え方</dt><dd>問題が出て、子どもが最初に出した答えがまちがっていたら「まちがえた問題」です。そのあとすぐに解き直して正解しても、まちがえた問題のままです。前に正解したことがある問題でも同じです。<span class="guide-ex">例：「3＋4」に、まず「8」と答えた → 解き直して「7」と正解 → まちがえた問題に数える</span></dd><dt>時間</dt><dd>朝6:00〜夜7:59に解いた分。夜8:00〜朝6:00に解いた分は、保護者の確認とみなして数えません。</dd></dl></li>
+<li class="child"><span class="who">子ども</span><b>問題をまちがえる</b><small>次の3つに当てはまる問題を「まちがえた問題」として数えます。</small><dl class="guide-def"><dt>教科</dt><dd>国語・算数・そろばん</dd><dt>数え方</dt><dd>問題が出て、子どもが最初に出した答えがまちがっていたら「まちがえた問題」です。そのあとすぐに解き直して正解しても、まちがえた問題のままです。前に正解したことがある問題でも同じです。<span class="guide-ex">例：「3＋4」に、まず「8」と答えた → 解き直して「7」と正解 → まちがえた問題に数える</span></dd><dt>時間</dt><dd>時計の時刻だけで決まります。朝6:00〜夜7:59に解いた分を数え、夜8:00〜朝6:00に解いた分は、保護者の確認とみなして数えません。<span class="guide-ex">おやすみタイム（朝のあと・夜に設定できます）とは関係ありません。朝のあとのおやすみタイム中に、解除して解いた分は数えます。</span></dd></dl></li>
 <li class="app"><span class="who">アプリ</span><b>その日のうちに「親と学習しようリスト」へ</b><small>1時間ごとに自動で入ります。表示は1単元3問まで。残りは裏でストックし、片づくと補充します。</small></li>
 <li class="parent"><span class="who">親</span><b>一緒に解いて「一緒にやった」を押す</b><small>「この問題を開く」で、記録に残らない確認モードでその1問を開けます。</small></li>
 <li class="app"><span class="who">アプリ</span><b>次の日から「復習-国語／算数／そろばん」へ</b><small>「きょうやること」の先頭に出ます。教科ごとに1日6問まで。入りきらない分は次の日に回ります。</small></li>
@@ -649,7 +649,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <li class="child"><time>朝<br>6:00〜</time><div><span class="who">子ども（1人で）</span><b>「きょうやること」を上から進める</b><small>復習が先頭です。はじめての単元は、開くと「親と一緒にやりましょう」と出るので、夕方に回します。朝のゴールデンタイムにログインすると、ログインのメダルが3倍になります。</small></div></li>
 <li class="child"><time>夕方<br>まで</time><div><span class="who">子ども（1人で）</span><b>自分でやる分を終える</b><small>はじめての単元は残しておきます。予定の学習が1日の目安の時間に届いたら、その日は達成です。残りは次の学習日に回ります。</small></div></li>
 <li class="parent"><time>夕方<br>30〜45分</time><div><span class="who">親子で</span><b>「親と学習しようリスト」と、はじめての単元を一緒にやる</b><dl class="guide-def stack"><dt>リスト</dt><dd>まちがえた問題を一緒に解きます。終わったら「一緒にやった」を押します。</dd><dt>はじめての単元</dt><dd>「きょうやること」に1日1〜2つ入ります。親と一緒に1回目をやり、次の学習日に子どもが1人で2回目をやります。</dd></dl></div></li>
-<li class="app"><time>20:00<br>〜6:00</time><div><span class="who">アプリ</span><b>おやすみモード</b><small>アプリは使えません。1日10時間の睡眠を優先します。</small></div></li>
+<li class="app"><time>おやすみ<br>タイム</time><div><span class="who">アプリ</span><b>おやすみモード</b><small>おやすみタイムのあいだ、アプリは使えません。おやすみタイムは、朝のあとと夜の2つを、みまもりで設定できます（初期設定は夜8:00〜朝6:00だけ）。夜は1日10時間の睡眠を優先します。</small></div></li>
 </ol></div>
 <div class="card guide-card"><h3>親が教えるときの3つ</h3>
 <div class="guide-three"><div><i>1</i><b>まず聞く</b><small>答えを言う前に「どうしてそれを選んだの？」と聞き、どこで止まったかを見分けます。</small></div>
