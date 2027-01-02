@@ -284,6 +284,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
   #nav button span { overflow-wrap: normal; }
   /* 2027-01-03：「レポート」が増えて6つになったので、3つずつ2段にする（1段だと文字がはみ出す）。 */
   #nav:not([hidden]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* 「学習の仕組み」で7つになった。3つずつ並べ、あまった最後の1つは横いっぱいにする。 */
+  #nav button:last-child:nth-child(3n+1) { grid-column: 1 / -1; }
   #nav button { flex-direction: row; gap: 4px; min-height: 44px; }
   #nav i { top: 5px; left: 50%; margin-left: 12px; }
   #managerScroll { padding-bottom: 72px; }
@@ -304,7 +306,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #homePage .section-head h2{font-size:18px;margin:0}
 #homePage .section-head .text{white-space:nowrap}
 #settingsPage #supporterManagement,#settingsPage .notice{margin-top:0}
-/* 2027-01-03：「学習の仕組み」（レポートのフォルダの1つ。まちがいの復習・1日の進め方・レポートの使い方を図で残す）。 */
+/* 2027-01-03：「学習の仕組み」（メニューの1つ。復習のしくみ・1日の進め方・レポート活用を図で残す）。 */
 .guide{--child:#c9682a;--child-bg:#fdf1e7;--parent:#247968;--parent-bg:#e9f3ee;--app:#5b7083;--app-bg:#eef2f5;font-size:15px}
 .guide-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:14px;background:#fff;border:1px solid var(--line);border-radius:14px}
 .guide-tabs button{min-height:44px;padding:6px 2px;background:transparent;color:var(--muted);font-weight:600;line-height:1.4}
@@ -464,7 +466,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #timeline .event-reward small.fine{font-size:11px}
 #timeline .empty{padding:14px 8px}
 </style></head>
-<body><div class="layout"><aside><a class="brand" href="#home"><span class="brandmark">ち</span><span>ちょこまな<small>みまもり</small></span></a><div class="side-note">離れていても、<br>がんばりのそばに。</div><nav id="nav" hidden><button data-page="home">◉ <span>きょうの学習</span></button><button data-page="stats">▥ <span>分析・管理</span></button><button data-page="talk">♬ <span>スタンプ</span><i id="unread" hidden></i></button><button data-page="settings">⚙ <span>保護者の設定</span></button><button data-page="post">✎ <span>投稿</span></button><button data-page="reports">▤ <span>レポート</span></button></nav><div class="side-bottom"><span class="leaf">❧</span><p>小さな「できた！」を、<br>いっしょに。</p><small>CHOKOMANA MIMAMORI</small></div></aside>
+<body><div class="layout"><aside><a class="brand" href="#home"><span class="brandmark">ち</span><span>ちょこまな<small>みまもり</small></span></a><div class="side-note">離れていても、<br>がんばりのそばに。</div><nav id="nav" hidden><button data-page="home">◉ <span>きょうの学習</span></button><button data-page="stats">▥ <span>分析・管理</span></button><button data-page="talk">♬ <span>スタンプ</span><i id="unread" hidden></i></button><button data-page="settings">⚙ <span>保護者の設定</span></button><button data-page="post">✎ <span>投稿</span></button><button data-page="reports">▤ <span>レポート</span></button><button data-page="guide">❖ <span>学習の仕組み</span></button></nav><div class="side-bottom"><span class="leaf">❧</span><p>小さな「できた！」を、<br>いっしょに。</p><small>CHOKOMANA MIMAMORI</small></div></aside>
 <main id="managerScroll" tabindex="0" aria-label="メイン画面"><header><div><div class="eyebrow" id="date"></div><h1 id="pageTitle">お子さまの学びと、つながる。</h1></div><button class="text" id="logout" hidden>ログアウト</button></header>
 <div id="alert" role="alert" hidden></div>
 <section id="loginPage" class="login-layout"><div class="welcome"><div class="welcome-art"><span class="orbit one">✦</span><span class="orbit two">♡</span><div class="bigmark">ち<span>❧</span></div><span class="art-badge">ひとつずつ、できた！</span></div><h2>がんばる毎日に、<br>応援を。</h2><p>学習をやりとげた記録を。<br>ちょこまなの学習を、ここから見守れます。</p><div class="feature-pills"><span>学習のお知らせ</span><span>応援スタンプ</span></div></div><div class="card login-card"><span class="eyebrow">WELCOME</span><h2>ちょこまなと連携</h2><p class="muted">お子さまが使っているIDとパスワードを入力してください。</p><form id="loginForm"><label>ID<input name="username" autocomplete="username" required maxlength="32" autocapitalize="none" spellcheck="false" placeholder="ちょこまなのID"></label><label>パスワード<input name="password" autocomplete="current-password" type="password" required maxlength="128" placeholder="パスワードを入力"></label><button class="primary full" type="submit">連携してはじめる <span>→</span></button></form><p class="fine">新規のID作成は、ちょこまな本体で行ってください。</p></div></section>
@@ -601,7 +603,10 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <section id="reportsPage" hidden>
 <div id="reportFolders" class="report-folders" role="group" aria-label="レポートのフォルダ"></div>
 <div id="reportListBox" class="card"><h3 id="reportListTitle"></h3><p id="reportStatus" class="fine" role="status"></p><div id="reportList"></div></div>
-<div id="reportGuide" class="guide" hidden>
+<div id="reportView" hidden><div class="report-bar"><button type="button" id="reportBack" class="secondary">← 一覧へ</button><strong id="reportViewTitle"></strong></div>
+<div class="report-bar"><button type="button" id="reportSmaller" class="secondary" aria-label="小さくする">－</button><button type="button" id="reportBigger" class="secondary" aria-label="大きくする">＋</button><a id="reportFile" class="secondary" target="_blank" rel="noopener">PDFを開く・保存</a></div>
+<p id="reportViewStatus" class="fine" role="status"></p><div id="reportPages"></div></div></section>
+<section id="guidePage" hidden><div id="guideBody" class="guide">
 <div class="guide-tabs" role="tablist" aria-label="学習の仕組みの内容"><button type="button" role="tab" data-guide="flow" aria-selected="true">復習のしくみ</button><button type="button" role="tab" data-guide="day" aria-selected="false">1日の進め方</button><button type="button" role="tab" data-guide="report" aria-selected="false">レポート活用</button></div>
 
 <div data-guide-panel="flow">
@@ -662,10 +667,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div class="guide-notes"><div><b>気をつけること</b>「一緒にやった」の記録がない課題は、レポートに「未実施」と出ます。実行していない対策の効果は判定されません。</div></div></div>
 </div>
 <p class="fine guide-foot">2027年1月3日時点の仕組みです。仕組みを変えたときは、この説明も直します。</p>
-</div>
-<div id="reportView" hidden><div class="report-bar"><button type="button" id="reportBack" class="secondary">← 一覧へ</button><strong id="reportViewTitle"></strong></div>
-<div class="report-bar"><button type="button" id="reportSmaller" class="secondary" aria-label="小さくする">－</button><button type="button" id="reportBigger" class="secondary" aria-label="大きくする">＋</button><a id="reportFile" class="secondary" target="_blank" rel="noopener">PDFを開く・保存</a></div>
-<p id="reportViewStatus" class="fine" role="status"></p><div id="reportPages"></div></div></section>
+</div></section>
 <section id="settingsPage" hidden>
 <div class="card"><h3>スマホの管理アプリ</h3><p id="installNote" class="muted">他の学習アプリと同じ構成で起動する、独立した管理用Streamlitアプリです。</p><button type="button" id="installApp" class="secondary">ホーム画面に追加・インストール</button><p class="fine">このStreamlit版だけでは、閉じている間の自動通知はできません。</p></div><section id="supporterManagement" class="card" aria-labelledby="supporterManagementTitle"><h3 id="supporterManagementTitle">管理する人</h3><label>この端末でスタンプを押す人<select id="activeSupporter"></select></label><div id="supporterList"></div><form id="supporterAddForm" class="person-row"><input id="supporterAddName" maxlength="24" required placeholder="新しい人の名前" aria-label="追加する人の名前"><select id="supporterAddColor" aria-label="追加する人の枠色"><option value="blue">青</option><option value="rose">ピンク</option><option value="green">緑</option><option value="purple">紫</option><option value="orange">オレンジ</option><option value="teal">青緑</option></select><button id="supporterAddSave" type="submit" class="secondary">追加</button></form></section><div class="notice card"><div class="notice-symbol">♧</div><div><h3 id="pushTitle">スマホにお知らせを届ける</h3><p id="pushStatus">通知を有効にすると、画面を閉じていても学習の開始・完了が届きます。</p><p id="installHelp" class="fine" hidden></p></div><button id="enablePush" class="primary">通知を有効に</button></div><div class="card pin-card"><div><span class="eyebrow">PARENT CONTROL</span><h2>保護者の設定</h2><p class="muted" id="pinState"></p></div><form id="pinForm"><label id="pinLabel">管理用PIN（数字6桁）<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label><label id="pinConfirm" hidden>確認用PIN<input name="confirmation" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label><button class="primary" type="submit" id="pinSubmit">PINで解除</button></form></div><div class="card"><h3>学習者の年齢と学習時間</h3><p class="muted">「今日やること」の1日の目安時間（年齢×掛け目）に使います。</p><form id="ageForm" class="inline"><label>年齢<select name="age" id="age"></select></label><label>掛け目（1歳あたり）<select name="minutes_per_year" id="minutesPerYear"></select></label><button class="secondary" type="submit">変更を保存</button></form><p id="planMinutes" class="fine"></p></div><div class="card"><h3>修了認定</h3><p class="muted">単元・問題ごとに認定、解除できます。子ども側は次の同期時に反映します。</p><div class="filters"><label>教科<select id="subject"></select></label><label>表示<select id="targetType"><option value="unit:">単元</option><option value="question:">個別の問題</option></select></label><label class="grow">検索<input id="targetSearch" type="search" placeholder="単元・問題の名前"></label></div><div id="targets"></div><button id="loadMore" class="text" hidden>さらに読み込む</button><p class="fine">現在、修了認定を備えている国語・そろばん・算数に対応しています。</p></div><div class="card"><h3>通知</h3><p class="muted">この管理端末への通知を設定します。</p><div class="inline"><button id="testPush" class="secondary">テスト通知を送る</button><button id="disablePush" class="text">この端末の通知を停止</button></div><p id="pushFailures" class="fine"></p><p class="fine">通知を継続するため、30日ごと、またはパスワード変更後に再ログインしてください。</p></div><div class="card"><div class="section-head"><h3>設定の変更履歴</h3><button id="auditBtn" class="text">確認する</button></div><div id="audit" class="fine">変更した日時と内容を記録します。</div></div></section>
 </div><footer>ちょこまな みまもり <span></span></footer></main></div><dialog id="stampDialog" aria-labelledby="stampDialogTitle"><div class="section-head"><h2 id="stampDialogTitle">スタンプで応援</h2><button type="button" id="stampClose" class="text">閉じる</button></div><p id="stampDestination"></p><label for="stampMessage">ひとことメッセージ（任意・160文字まで）</label><textarea id="stampMessage" maxlength="160" rows="2" style="width:100%;padding:10px;font:inherit;font-size:16px" placeholder="金メダル、がんばったね！"></textarea><label style="display:flex;gap:.5em;align-items:center"><input id="stampGold" type="checkbox" style="width:auto;margin:0">🥇 金メダルを1枚つける</label><div id="stampChoices"></div><button type="button" id="sendTargetStamp" class="primary full">このスタンプを送る</button></dialog>
@@ -699,7 +701,7 @@ async function perform(button,fn){if(button.disabled)return;clearError();button.
 function showLogin(){if(doutokuLog){doutokuLog.loaded=false;++doutokuLog.serial;$('#doutokuList').replaceChildren();$('#doutokuStatus').textContent=''}if(betStats){betStats.loaded=false;++betStats.serial;for(const id of ['#betStatsTable','#betStatsLog'])$(id).replaceChildren();$('#betStatsNote').textContent=''}if(loginLog){loginLog.loaded=false;++loginLog.serial;for(const id of ['#loginLogSummary','#loginLogChart','#loginLogRecent'])$(id).replaceChildren();$('#loginLogStatus').textContent=''}dashboardAt=0;homeExtrasAt=0;planLoaded=false;reportedShows=null;$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;activeLesson=null;renderActiveLesson();actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
 function showApp(){$('#loginPage').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;$('#logout').hidden=false;switchPage(page)}
 function switchPage(next) {
-  if (!['home','stats','talk','settings','post','reports'].includes(next)) next = 'home';
+  if (!['home','stats','talk','settings','post','reports','guide'].includes(next)) next = 'home';
   const changed = page !== next;
   if (changed) {
     $('#managerScroll').scrollTop = 0;
@@ -707,9 +709,9 @@ function switchPage(next) {
     if (page === 'settings') limitPinReturn = false;
   }
   page = next;
-  for (const name of ['home','stats','talk','settings','post','reports']) $('#' + name + 'Page').hidden = name !== next;
+  for (const name of ['home','stats','talk','settings','post','reports','guide']) $('#' + name + 'Page').hidden = name !== next;
   document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === next));
-  $('#pageTitle').textContent = ({home:'きょうの学習',stats:'分析・管理',talk:'スタンプ',settings:'保護者の設定',post:'投稿',reports:'レポート'})[next];
+  $('#pageTitle').textContent = ({home:'きょうの学習',stats:'分析・管理',talk:'スタンプ',settings:'保護者の設定',post:'投稿',reports:'レポート',guide:'学習の仕組み'})[next];
   if (!state) return;
   if (next === 'post') void renderPost();
   if (next === 'reports') void openReports();
@@ -2504,8 +2506,6 @@ async function loadShowRequests() {
 // PDFはこのアプリ専用の保存先にあるので、SlackやDropboxが使えなくても読める。新しい分は、作られたときに自動で入る。
 const REPORT_API = API.replace('/chokomana-watch', '/chokomana-watch-reports');
 const REPORT_KINDS = [['kotoba','国語'],['zukei','算数'],['soroban','そろばん'],['plan','きょうやること'],['mimamori','親と学習・復習']];
-// 「学習の仕組み」：PDFではなく、この画面に書いてある説明（まちがいの復習・1日の進め方・レポートの使い方）を出すフォルダ。
-const REPORT_GUIDE = 'guide';
 const REPORT_PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
 let reports = { owner: '', rows: null, kind: 'kotoba', zoom: 100, serial: 0 }, reportPdfjs = null;
 const reportDate = date => new Intl.DateTimeFormat('ja-JP', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' }).format(new Date(date + 'T00:00:00Z'));
@@ -2525,24 +2525,19 @@ function closeReport() {
   ++reports.serial;
   $('#reportPages').replaceChildren();
   $('#reportView').hidden = true;
-  $('#reportFolders').hidden = false;
-  $('#reportListBox').hidden = reports.kind === REPORT_GUIDE;
-  $('#reportGuide').hidden = reports.kind !== REPORT_GUIDE;
+  $('#reportListBox').hidden = $('#reportFolders').hidden = false;
 }
 function drawReports() {
   const rows = reports.rows || [];
-  $('#reportFolders').replaceChildren(...[...REPORT_KINDS, [REPORT_GUIDE, '学習の仕組み']].map(([kind, name]) => {
-    const button = textNode('button', '', ''), label = textNode('span', name), guide = kind === REPORT_GUIDE;
+  $('#reportFolders').replaceChildren(...REPORT_KINDS.map(([kind, name]) => {
+    const button = textNode('button', '', ''), label = textNode('span', name);
     button.type = 'button';
     button.setAttribute('aria-pressed', String(kind === reports.kind));
-    label.append(textNode('small', guide ? '図で見る' : reports.rows ? rows.filter(row => row.kind === kind).length + '件' : '…'));
-    button.append(textNode('span', guide ? '📘' : '📁'), label);
+    label.append(textNode('small', reports.rows ? rows.filter(row => row.kind === kind).length + '件' : '…'));
+    button.append(textNode('span', '📁'), label);
     button.onclick = () => { reports.kind = kind; drawReports(); };
     return button;
   }));
-  $('#reportGuide').hidden = reports.kind !== REPORT_GUIDE;
-  $('#reportListBox').hidden = reports.kind === REPORT_GUIDE;
-  if (reports.kind === REPORT_GUIDE) return;
   $('#reportListTitle').textContent = reportName(reports.kind);
   const own = rows.filter(row => row.kind === reports.kind).sort((a, b) => a.date < b.date ? 1 : -1);
   $('#reportList').replaceChildren(...own.map(row => {
@@ -2575,7 +2570,7 @@ function zoomReport(step) {
 async function showReport(row) {
   const serial = ++reports.serial, owner = token, current = () => serial === reports.serial && owner === token;
   clearError();
-  $('#reportListBox').hidden = $('#reportFolders').hidden = $('#reportGuide').hidden = true;
+  $('#reportListBox').hidden = $('#reportFolders').hidden = true;
   $('#reportView').hidden = false;
   $('#reportViewTitle').textContent = reportName(row.kind) + '　' + reportDate(row.date) + 'までの週';
   $('#reportFile').removeAttribute('href');
@@ -2611,9 +2606,9 @@ async function showReport(row) {
 }
 $('#reportBack').onclick = () => { closeReport(); void openReports(); $('#managerScroll').scrollTop = 0; };
 // 「学習の仕組み」の中の切り替え（復習のしくみ／1日の進め方／レポート活用）。
-document.querySelectorAll('#reportGuide [data-guide]').forEach(tab => tab.onclick = () => {
-  document.querySelectorAll('#reportGuide [data-guide]').forEach(other => other.setAttribute('aria-selected', String(other === tab)));
-  document.querySelectorAll('#reportGuide [data-guide-panel]').forEach(panel => panel.hidden = panel.dataset.guidePanel !== tab.dataset.guide);
+document.querySelectorAll('#guidePage [data-guide]').forEach(tab => tab.onclick = () => {
+  document.querySelectorAll('#guidePage [data-guide]').forEach(other => other.setAttribute('aria-selected', String(other === tab)));
+  document.querySelectorAll('#guidePage [data-guide-panel]').forEach(panel => panel.hidden = panel.dataset.guidePanel !== tab.dataset.guide);
 });
 $('#reportSmaller').onclick = () => zoomReport(-50);
 $('#reportBigger').onclick = () => zoomReport(50);
