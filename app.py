@@ -306,52 +306,56 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #homePage .section-head h2{font-size:18px;margin:0}
 #homePage .section-head .text{white-space:nowrap}
 #settingsPage #supporterManagement,#settingsPage .notice{margin-top:0}
-/* 2027-01-03：「学習の仕組み」（メニューの1つ。復習のしくみ・1日の進め方・レポート活用を図で残す）。 */
-.guide{--child:#c9682a;--child-bg:#fdf1e7;--parent:#247968;--parent-bg:#e9f3ee;--app:#5b7083;--app-bg:#eef2f5;font-size:15px}
-.guide-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:14px;background:#fff;border:1px solid var(--line);border-radius:14px}
+/* 2027-01-03：「学習の仕組み」（メニューの1つ。復習のしくみ・1日の進め方・レポート活用を図で残す）。
+   色はほかの画面と同じものだけを使う：緑（--green）・うすい緑（--mint）・紙の色（--paper）・線（--line）と、スタンプのボタンと同じクリーム色。 */
+.guide{--cream:#fff5df;--cream-line:#d7bc82;--cream-ink:#735719}
+.guide-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-bottom:16px;background:#fff;border:1px solid var(--line);border-radius:16px}
 .guide-tabs button{min-height:44px;padding:6px 2px;background:transparent;color:var(--muted);font-weight:600;line-height:1.4}
-.guide-tabs button[aria-selected=true]{background:var(--green);color:#fff}
-.guide-card{margin-bottom:14px}.guide-card h3{margin:0 0 4px;font-size:17px}
-.guide-lead{margin:0 0 14px;color:var(--muted)}
-.guide small{display:block;font-size:14px;line-height:1.7;color:#55685f;font-weight:400}
-.guide .who{display:inline-block;margin-bottom:2px;padding:1px 10px;border-radius:999px;font-size:12px;font-weight:700;color:#fff;background:var(--c)}
-.guide .child{--c:var(--child);--bg:var(--child-bg)}.guide .parent{--c:var(--parent);--bg:var(--parent-bg)}.guide .app{--c:var(--app);--bg:var(--app-bg)}
+.guide-tabs button[aria-selected=true]{background:var(--mint);color:var(--green)}
+.guide-card h3{margin:0 0 4px;font-size:16px}
+.guide-lead{margin:0 0 16px;color:var(--muted)}
+.guide small{display:block;font-size:13px;line-height:1.7;color:var(--muted);font-weight:400}
+.guide b{font-weight:600}
+.guide .who{display:inline-block;margin-bottom:4px;padding:0 10px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:600;line-height:1.8;color:var(--muted);background:var(--paper)}
+.guide .child .who{background:var(--cream);border-color:var(--cream-line);color:var(--cream-ink)}
+.guide .parent .who{background:var(--mint);border-color:#c7d9c7;color:var(--green)}
 .guide-steps{list-style:none;margin:0;padding:0;counter-reset:step}
-.guide-steps li{position:relative;counter-increment:step;margin:0 0 22px 18px;padding:10px 12px 10px 28px;background:var(--bg);border-left:4px solid var(--c);border-radius:0 12px 12px 0}
-.guide-steps li::before{content:counter(step);position:absolute;left:-18px;top:10px;width:30px;height:30px;border-radius:50%;background:var(--c);color:#fff;font-weight:700;display:grid;place-items:center}
-.guide-steps li:not(:last-child)::after{content:'↓';position:absolute;left:-10px;bottom:-24px;color:var(--muted);font-weight:700}
-.guide-steps li:last-child{margin-bottom:6px}.guide-steps b,.guide-day b{display:block}
-.guide-notes{display:grid;gap:8px;margin-top:14px}
-.guide-notes>div{padding:10px 12px;border:1px dashed #cfd9d2;border-radius:12px;font-size:14px;line-height:1.7;color:#55685f}
-.guide-notes b{display:block;color:var(--ink)}
+.guide-steps li{position:relative;counter-increment:step;margin:0 0 24px 40px;padding:12px 14px;background:var(--paper);border-radius:14px}
+.guide-steps li::before{content:counter(step);position:absolute;left:-40px;top:12px;width:30px;height:30px;border-radius:50%;background:var(--mint);color:var(--green);font-weight:600;display:grid;place-items:center}
+.guide-steps li:not(:last-child)::after{content:'';position:absolute;left:-26px;top:46px;bottom:-32px;width:2px;background:var(--line)}
+.guide-steps li:last-child{margin-bottom:4px}.guide-steps b,.guide-day b{display:block}
+.guide-notes{display:grid;gap:8px;margin-top:16px}
+.guide-notes>div{padding:10px 14px;border-radius:12px;background:var(--paper);font-size:13px;line-height:1.7;color:var(--muted)}
+.guide-notes b{display:block;font-size:14px;color:var(--ink)}
 .guide-branch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.guide-branch .top{grid-column:1/-1;justify-self:center;padding:6px 22px;border-radius:999px;background:var(--ink);color:#fff;font-weight:700}
-.guide-branch .col{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:10px 8px;border-radius:14px;background:var(--bg)}
-.guide-branch .low{--c:var(--child);--bg:var(--child-bg)}.guide-branch .high{--c:var(--parent);--bg:var(--parent-bg)}
-.guide-branch .tag{align-self:center;padding:2px 14px;border-radius:999px;background:var(--c);color:#fff;font-weight:700}
-.guide-branch .box{padding:8px 10px;background:#fff;border:1px solid var(--c);border-radius:10px}.guide-branch .box b{display:block;line-height:1.5}
-.guide-branch .box.back{border-style:dashed;color:var(--child);border-color:var(--child);text-align:center;padding:8px 2px;white-space:nowrap;font-size:14px}
-.guide-branch i{font-style:normal;text-align:center;color:var(--muted);font-size:13px;font-weight:700}
+.guide-branch .top{grid-column:1/-1;justify-self:center;padding:4px 22px;border-radius:999px;background:var(--mint);color:var(--green);font-weight:600}
+.guide-branch .col{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:12px 10px;border-radius:14px;background:var(--paper)}
+.guide-branch .tag{align-self:center;margin-bottom:4px;padding:0 14px;border:1px solid #c7d9c7;border-radius:999px;background:var(--mint);color:var(--green);font-weight:600}
+.guide-branch .low .tag{background:var(--cream);border-color:var(--cream-line);color:var(--cream-ink)}
+.guide-branch .box{padding:10px 12px;background:#fff;border:1px solid var(--line);border-radius:12px}.guide-branch .box b{display:block;line-height:1.6}
+.guide-branch .box.back{padding:8px 2px;background:var(--cream);border-color:var(--cream-line);color:var(--cream-ink);text-align:center;white-space:nowrap}
+.guide-branch i{font-style:normal;text-align:center;color:var(--muted);font-size:12px}
 .guide-day{list-style:none;margin:0;padding:0}
-.guide-day li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;align-items:stretch;margin-bottom:8px}
-.guide-day time{display:grid;place-items:center;text-align:center;border-radius:12px;background:var(--c);color:#fff;font-weight:700;font-size:13px;line-height:1.5}
-.guide-day li>div{padding:10px 12px;border-radius:12px;background:var(--bg)}
+.guide-day li{display:grid;grid-template-columns:70px minmax(0,1fr);gap:10px;align-items:stretch;margin-bottom:8px}
+.guide-day time{display:grid;place-items:center;text-align:center;border-radius:14px;background:var(--mint);color:var(--green);font-weight:600;font-size:13px;line-height:1.5}
+.guide-day li.app time{background:var(--paper);color:var(--muted)}
+.guide-day li>div{padding:12px 14px;border-radius:14px;background:var(--paper)}
 .guide-three{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
-.guide-three>div,.guide-cycle>div{padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff}
-.guide-three i{display:grid;place-items:center;width:28px;height:28px;margin-bottom:4px;border-radius:50%;background:var(--green);color:#fff;font-style:normal;font-weight:700}
+.guide-three>div,.guide-cycle>div{padding:14px;border-radius:14px;background:var(--paper)}
+.guide-three i{display:grid;place-items:center;width:28px;height:28px;margin-bottom:6px;border-radius:50%;background:var(--mint);color:var(--green);font-style:normal;font-weight:600}
 .guide-three b,.guide-cycle b,.guide-read b{display:block}
 .guide-week{display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));gap:8px}
-.guide-week>div{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:var(--mint)}
-.guide-week em{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--green);color:#fff;font-style:normal;font-weight:700}
-.guide-week b{line-height:1.4;color:var(--ink)}
-.guide-cycle{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
-.guide-cycle>div{position:relative;border-color:var(--green)}
-.guide-cycle>div:not(:last-child)::after{content:'→';position:absolute;right:-17px;top:50%;transform:translateY(-50%);color:var(--green);font-weight:700}
-.guide-cycle i{display:inline-block;margin-bottom:4px;padding:1px 12px;border-radius:999px;background:var(--green);color:#fff;font-style:normal;font-weight:700;font-size:13px}
-.guide-loop{margin:10px 0 0;text-align:center;color:var(--green);font-weight:700}
-.guide-read{margin:0;padding-left:1.5em}.guide-read li{margin-bottom:10px;padding-left:4px}.guide-read li::marker{color:var(--green);font-weight:700}
+.guide-week>div{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:var(--paper)}
+.guide-week em{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--mint);color:var(--green);font-style:normal;font-weight:600}
+.guide-week b{line-height:1.4}
+.guide-cycle{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.guide-cycle>div{position:relative}
+.guide-cycle>div:not(:last-child)::after{content:'→';position:absolute;right:-17px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.guide-cycle i{display:inline-block;margin-bottom:6px;padding:0 12px;border-radius:999px;background:var(--mint);color:var(--green);font-style:normal;font-weight:600;font-size:12px;line-height:1.9}
+.guide-loop{margin:12px 0 0;text-align:center;color:var(--muted);font-size:13px}
+.guide-read{margin:0;padding-left:1.5em}.guide-read li{margin-bottom:10px;padding-left:4px}.guide-read li::marker{color:var(--green);font-weight:600}
 .guide-foot{margin:4px 2px 0}
-@media(max-width:640px){.guide-cycle{grid-template-columns:1fr;gap:22px}.guide-cycle>div:not(:last-child)::after{content:'↓';right:auto;left:50%;top:auto;bottom:-24px;transform:translateX(-50%)}.guide-branch{gap:6px}.guide-branch .col{padding:8px 6px}}
+@media(max-width:640px){.guide-cycle{grid-template-columns:1fr;gap:24px}.guide-cycle>div:not(:last-child)::after{content:'↓';right:auto;left:50%;top:auto;bottom:-24px;transform:translateX(-50%)}.guide-branch{gap:6px}.guide-branch .col{padding:10px 6px}.guide-steps li{margin-left:36px}.guide-steps li::before{left:-36px}.guide-steps li:not(:last-child)::after{left:-22px}}
 .report-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:14px}
 .report-folders button{display:flex;align-items:center;gap:8px;text-align:left;background:#fff;border:1px solid var(--line);padding:10px 12px;line-height:1.5}
 .report-folders button[aria-pressed=true]{background:var(--mint);border-color:var(--green);color:var(--green)}
@@ -626,8 +630,8 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div class="card guide-card"><h3>できが悪かった「単元」がもどってくる道</h3>
 <p class="guide-lead">1回（8問なら6問）の正答率で、次にいつ出すかが決まります。出るのは同じ単元の別の問題です。</p>
 <div class="guide-branch"><div class="top">1回の正答率</div>
-<div class="col low"><span class="tag">6/8 未満</span><div class="box"><b>次の学習日に「やり直し」</b><small>先に、前提の単元を復習の中で1問確かめます。残念なら、前提の単元に一段もどります。</small></div><i>↓</i><div class="box"><b>7日後にもう一度</b><small>できるようになった単元も、まだの単元も出ます。</small></div></div>
-<div class="col high"><span class="tag">6/8 以上</span><div class="box"><b>7日後に1問だけ確かめ</b><small>復習の中に1問入ります。</small></div><i>↓ 残念なら</i><div class="box"><b>次の学習日に別の問題で確かめ</b><small>1問のまちがいだけでは決めません。</small></div><i>↓ それも残念なら</i><div class="box back"><b>←「やり直し」へ</b></div></div></div>
+<div class="col low"><span class="tag">6/8 未満</span><div class="box"><b>次の学習日に「やり直し」</b><small>先に、前提の単元を復習の中で1問確かめます。残念なら、前提の単元に一段もどります。</small></div><i>▾</i><div class="box"><b>7日後にもう一度</b><small>できるようになった単元も、まだの単元も出ます。</small></div></div>
+<div class="col high"><span class="tag">6/8 以上</span><div class="box"><b>7日後に1問だけ確かめ</b><small>復習の中に1問入ります。</small></div><i>▾ 残念なら</i><div class="box"><b>次の学習日に別の問題で確かめ</b><small>1問のまちがいだけでは決めません。</small></div><i>▾ それも残念なら</i><div class="box back"><b>←「やり直し」へ</b></div></div></div>
 <div class="guide-notes"><div><b>はじめての単元</b>親と一緒にやる想定です。正答率に関係なく次の学習日に2回目を出し、2回目の正答率で上の判定をします。</div>
 <div><b>そろばん「ざっくり名人」</b>まちがえた問題は3日後に同じ問題、正解したら7日後に似た問題が1問出ます。</div></div></div>
 </div>
