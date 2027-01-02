@@ -623,7 +623,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 <div class="card guide-card"><h3>まちがえた「問題」がもどってくる道</h3>
 <p class="guide-lead">まちがえた問題は、その日のうちにリストに入り、親と学んだ次の日に、子どもが自分でもう一度解きます。</p>
 <ol class="guide-steps">
-<li class="child"><span class="who">子ども</span><b>問題をまちがえる</b><small>次の3つに当てはまる問題を「まちがえた問題」として数えます。</small><dl class="guide-def"><dt>教科</dt><dd>国語・算数・そろばん</dd><dt>数え方</dt><dd>問題が出て、子どもが最初に出した答えがまちがっていたら「まちがえた問題」です。そのあとすぐに解き直して正解しても、まちがえた問題のままです。前に正解したことがある問題でも同じです。<span class="guide-ex">例：「3＋4」に、まず「8」と答えた → 解き直して「7」と正解 → まちがえた問題に数える</span></dd><dt>時間</dt><dd>朝6:00から夜8:00になる前までに解いた分を数えます。それ以外の時間（夜8:00〜朝6:00）に解いた分は数えません。<span class="guide-ex"><b>この時刻は設定できません</b>アプリで決まっている時刻です。ゴールデンタイムやおやすみタイムの設定を変えても、変わりません。</span><span class="guide-ex"><b>おやすみタイム中に親が解除して解いた分</b>解いた時刻が朝6:00〜夜8:00の前なら数えます。夜8:00〜朝6:00なら数えません。</span><span class="guide-ex"><b>例外</b>国語で、同じ問題を2回つづけてまちがえたときは、解いた時刻に関係なくリストに入ります。</span></dd></dl></li>
+<li class="child"><span class="who">子ども</span><b>問題をまちがえる</b><dl class="guide-def"><dt>教科</dt><dd>国語・算数・そろばん</dd><dt>数え方</dt><dd>最初に出した答えがまちがい。すぐ解き直して正解しても数えます。</dd><dt>時間</dt><dd>朝6:00〜夜8:00の前に解いた分。この時刻は固定で、設定では変わりません。</dd></dl></li>
 <li class="app"><span class="who">アプリ</span><b>その日のうちに「親と学習しようリスト」へ</b><small>1時間ごとに自動で入ります。表示は1単元3問まで。残りは裏でストックし、次の日以降に補充します。</small></li>
 <li class="parent"><span class="who">親</span><b>一緒に解いて「一緒にやった」を押す</b><small>「この問題を開く」で、記録に残らない確認モードでその1問を開けます。</small></li>
 <li class="app"><span class="who">アプリ</span><b>次の日から「復習-国語／算数／そろばん」へ</b><small>「きょうやること」の先頭に出ます。教科ごとに1日6問まで。入りきらない分は次の日に回ります。</small></li>
