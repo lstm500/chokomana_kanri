@@ -282,6 +282,9 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
   #nav { position: static; margin-top: 10px; padding: 4px; gap: 2px; border: 1px solid var(--line); border-radius: 16px; }
   #nav button { position: relative; align-items: center; justify-content: center; min-height: 48px; padding: 4px 2px !important; line-height: 1.5; white-space: nowrap; }
   #nav button span { overflow-wrap: normal; }
+  /* 2027-01-03：「レポート」が増えて6つになったので、3つずつ2段にする（1段だと文字がはみ出す）。 */
+  #nav:not([hidden]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #nav button { flex-direction: row; gap: 4px; min-height: 44px; }
   #nav i { top: 5px; left: 50%; margin-left: 12px; }
   #managerScroll { padding-bottom: 72px; }
   #toast { bottom: 24px; }
@@ -301,6 +304,14 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #homePage .section-head h2{font-size:18px;margin:0}
 #homePage .section-head .text{white-space:nowrap}
 #settingsPage #supporterManagement,#settingsPage .notice{margin-top:0}
+.report-folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:14px}
+.report-folders button{display:flex;align-items:center;gap:8px;text-align:left;background:#fff;border:1px solid var(--line);padding:10px 12px;line-height:1.5}
+.report-folders button[aria-pressed=true]{background:var(--mint);border-color:var(--green);color:var(--green)}
+.report-folders small{display:block;font-weight:400;color:var(--muted)}
+#reportList button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:12px 4px;border-radius:0;border-bottom:1px solid var(--line)}#reportList button:last-child{border-bottom:0}#reportList button::after{content:'読む ›';color:var(--green);white-space:nowrap}
+#reportStatus:empty,#reportViewStatus:empty{display:none}
+.report-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}.report-bar a{border-radius:12px;min-height:44px;padding:10px 18px;font-weight:600}.report-bar a:not([href]){display:none}
+#reportPages{overflow-x:auto}#reportPages canvas{display:block;height:auto;max-width:none;background:#fff;border:1px solid var(--line);margin-bottom:10px}
 .post-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 #postText{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;color:inherit;font:inherit;font-size:16px;line-height:1.8;resize:vertical}
 #postCount.over{color:#a0402a;font-weight:700}
@@ -407,7 +418,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 #timeline .event-reward small.fine{font-size:11px}
 #timeline .empty{padding:14px 8px}
 </style></head>
-<body><div class="layout"><aside><a class="brand" href="#home"><span class="brandmark">ち</span><span>ちょこまな<small>みまもり</small></span></a><div class="side-note">離れていても、<br>がんばりのそばに。</div><nav id="nav" hidden><button data-page="home">◉ <span>きょうの学習</span></button><button data-page="stats">▥ <span>分析・管理</span></button><button data-page="talk">♬ <span>スタンプ</span><i id="unread" hidden></i></button><button data-page="settings">⚙ <span>保護者の設定</span></button><button data-page="post">✎ <span>投稿</span></button></nav><div class="side-bottom"><span class="leaf">❧</span><p>小さな「できた！」を、<br>いっしょに。</p><small>CHOKOMANA MIMAMORI</small></div></aside>
+<body><div class="layout"><aside><a class="brand" href="#home"><span class="brandmark">ち</span><span>ちょこまな<small>みまもり</small></span></a><div class="side-note">離れていても、<br>がんばりのそばに。</div><nav id="nav" hidden><button data-page="home">◉ <span>きょうの学習</span></button><button data-page="stats">▥ <span>分析・管理</span></button><button data-page="talk">♬ <span>スタンプ</span><i id="unread" hidden></i></button><button data-page="settings">⚙ <span>保護者の設定</span></button><button data-page="post">✎ <span>投稿</span></button><button data-page="reports">▤ <span>レポート</span></button></nav><div class="side-bottom"><span class="leaf">❧</span><p>小さな「できた！」を、<br>いっしょに。</p><small>CHOKOMANA MIMAMORI</small></div></aside>
 <main id="managerScroll" tabindex="0" aria-label="メイン画面"><header><div><div class="eyebrow" id="date"></div><h1 id="pageTitle">お子さまの学びと、つながる。</h1></div><button class="text" id="logout" hidden>ログアウト</button></header>
 <div id="alert" role="alert" hidden></div>
 <section id="loginPage" class="login-layout"><div class="welcome"><div class="welcome-art"><span class="orbit one">✦</span><span class="orbit two">♡</span><div class="bigmark">ち<span>❧</span></div><span class="art-badge">ひとつずつ、できた！</span></div><h2>がんばる毎日に、<br>応援を。</h2><p>学習をやりとげた記録を。<br>ちょこまなの学習を、ここから見守れます。</p><div class="feature-pills"><span>学習のお知らせ</span><span>応援スタンプ</span></div></div><div class="card login-card"><span class="eyebrow">WELCOME</span><h2>ちょこまなと連携</h2><p class="muted">お子さまが使っているIDとパスワードを入力してください。</p><form id="loginForm"><label>ID<input name="username" autocomplete="username" required maxlength="32" autocapitalize="none" spellcheck="false" placeholder="ちょこまなのID"></label><label>パスワード<input name="password" autocomplete="current-password" type="password" required maxlength="128" placeholder="パスワードを入力"></label><button class="primary full" type="submit">連携してはじめる <span>→</span></button></form><p class="fine">新規のID作成は、ちょこまな本体で行ってください。</p></div></section>
@@ -534,13 +545,19 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 </section>
 <section id="talkPage" hidden><div class="section-head"><div><span class="eyebrow">A LITTLE ENCOURAGEMENT</span><h2>気持ちを、ひとつ届けよう。</h2></div></div><div class="card"><h3>スタンプで応援</h3><p class="muted">学習中の画面にお届けします。</p><div id="stamps" class="stamps"></div></div><div class="section-head"><h2>スタンプの履歴</h2></div><div id="messages" class="messages"></div></section>
 <section id="postPage" hidden><div class="card"><h3 id="postTitle">きょうの投稿文</h3>
-<p class="muted">達成した回数・金メダルの数・朝と夕方に始めた時刻・挑戦中の内容を記録からまとめ、AIが一言を添えます。ここから投稿はされません。</p>
+<p class="muted">達成した回数・金メダルの数・朝と夕方に始めた時刻・挑戦中の内容を記録からまとめ、AIが一言を添えます。毎晩22:30に、その日の文がX（りんまるくん）へ自動で投稿されます（始めた時刻の行は除きます）。</p>
 <label for="postText">投稿文（直すと自動で保存します）</label>
 <textarea id="postText" rows="9"></textarea>
 <p id="postCount" class="fine" role="status"></p><p id="postStatus" class="fine" role="status"></p>
 <div class="post-actions"><button type="button" id="postCopy" class="primary">コピーする</button><button type="button" id="postAgain" class="secondary">別の案を考える</button></div>
 <p class="fine">AI（OpenAI）に渡すのは、教科・単元名・正答数・やり切ったかどうかと、最近の投稿文です。登録した名前や学習した時刻は渡しません。直した文に名前などを書くと、次の案を考えるときに渡ります。</p></div>
 <div class="section-head"><h2>これまでの投稿文</h2></div><p class="fine">過去7日の文は、記録が後から届くと自動で書き換わります。自分で直した文は、「書き換える」を押したときだけ変わります。</p><div id="postHistory" class="card"></div></section>
+<section id="reportsPage" hidden>
+<div id="reportFolders" class="report-folders" role="group" aria-label="レポートのフォルダ"></div>
+<div id="reportListBox" class="card"><h3 id="reportListTitle"></h3><p id="reportStatus" class="fine" role="status"></p><div id="reportList"></div></div>
+<div id="reportView" hidden><div class="report-bar"><button type="button" id="reportBack" class="secondary">← 一覧へ</button><strong id="reportViewTitle"></strong></div>
+<div class="report-bar"><button type="button" id="reportSmaller" class="secondary" aria-label="小さくする">－</button><button type="button" id="reportBigger" class="secondary" aria-label="大きくする">＋</button><a id="reportFile" class="secondary" target="_blank" rel="noopener">PDFを開く・保存</a></div>
+<p id="reportViewStatus" class="fine" role="status"></p><div id="reportPages"></div></div></section>
 <section id="settingsPage" hidden>
 <div class="card"><h3>スマホの管理アプリ</h3><p id="installNote" class="muted">他の学習アプリと同じ構成で起動する、独立した管理用Streamlitアプリです。</p><button type="button" id="installApp" class="secondary">ホーム画面に追加・インストール</button><p class="fine">このStreamlit版だけでは、閉じている間の自動通知はできません。</p></div><section id="supporterManagement" class="card" aria-labelledby="supporterManagementTitle"><h3 id="supporterManagementTitle">管理する人</h3><label>この端末でスタンプを押す人<select id="activeSupporter"></select></label><div id="supporterList"></div><form id="supporterAddForm" class="person-row"><input id="supporterAddName" maxlength="24" required placeholder="新しい人の名前" aria-label="追加する人の名前"><select id="supporterAddColor" aria-label="追加する人の枠色"><option value="blue">青</option><option value="rose">ピンク</option><option value="green">緑</option><option value="purple">紫</option><option value="orange">オレンジ</option><option value="teal">青緑</option></select><button id="supporterAddSave" type="submit" class="secondary">追加</button></form></section><div class="notice card"><div class="notice-symbol">♧</div><div><h3 id="pushTitle">スマホにお知らせを届ける</h3><p id="pushStatus">通知を有効にすると、画面を閉じていても学習の開始・完了が届きます。</p><p id="installHelp" class="fine" hidden></p></div><button id="enablePush" class="primary">通知を有効に</button></div><div class="card pin-card"><div><span class="eyebrow">PARENT CONTROL</span><h2>保護者の設定</h2><p class="muted" id="pinState"></p></div><form id="pinForm"><label id="pinLabel">管理用PIN（数字6桁）<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required></label><label id="pinConfirm" hidden>確認用PIN<input name="confirmation" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label><button class="primary" type="submit" id="pinSubmit">PINで解除</button></form></div><div class="card"><h3>学習者の年齢と学習時間</h3><p class="muted">「今日やること」の1日の目安時間（年齢×掛け目）に使います。</p><form id="ageForm" class="inline"><label>年齢<select name="age" id="age"></select></label><label>掛け目（1歳あたり）<select name="minutes_per_year" id="minutesPerYear"></select></label><button class="secondary" type="submit">変更を保存</button></form><p id="planMinutes" class="fine"></p></div><div class="card"><h3>修了認定</h3><p class="muted">単元・問題ごとに認定、解除できます。子ども側は次の同期時に反映します。</p><div class="filters"><label>教科<select id="subject"></select></label><label>表示<select id="targetType"><option value="unit:">単元</option><option value="question:">個別の問題</option></select></label><label class="grow">検索<input id="targetSearch" type="search" placeholder="単元・問題の名前"></label></div><div id="targets"></div><button id="loadMore" class="text" hidden>さらに読み込む</button><p class="fine">現在、修了認定を備えている国語・そろばん・算数に対応しています。</p></div><div class="card"><h3>通知</h3><p class="muted">この管理端末への通知を設定します。</p><div class="inline"><button id="testPush" class="secondary">テスト通知を送る</button><button id="disablePush" class="text">この端末の通知を停止</button></div><p id="pushFailures" class="fine"></p><p class="fine">通知を継続するため、30日ごと、またはパスワード変更後に再ログインしてください。</p></div><div class="card"><div class="section-head"><h3>設定の変更履歴</h3><button id="auditBtn" class="text">確認する</button></div><div id="audit" class="fine">変更した日時と内容を記録します。</div></div></section>
 </div><footer>ちょこまな みまもり <span></span></footer></main></div><dialog id="stampDialog" aria-labelledby="stampDialogTitle"><div class="section-head"><h2 id="stampDialogTitle">スタンプで応援</h2><button type="button" id="stampClose" class="text">閉じる</button></div><p id="stampDestination"></p><label for="stampMessage">ひとことメッセージ（任意・160文字まで）</label><textarea id="stampMessage" maxlength="160" rows="2" style="width:100%;padding:10px;font:inherit;font-size:16px" placeholder="金メダル、がんばったね！"></textarea><label style="display:flex;gap:.5em;align-items:center"><input id="stampGold" type="checkbox" style="width:auto;margin:0">🥇 金メダルを1枚つける</label><div id="stampChoices"></div><button type="button" id="sendTargetStamp" class="primary full">このスタンプを送る</button></dialog>
@@ -574,7 +591,7 @@ async function perform(button,fn){if(button.disabled)return;clearError();button.
 function showLogin(){if(doutokuLog){doutokuLog.loaded=false;++doutokuLog.serial;$('#doutokuList').replaceChildren();$('#doutokuStatus').textContent=''}if(betStats){betStats.loaded=false;++betStats.serial;for(const id of ['#betStatsTable','#betStatsLog'])$(id).replaceChildren();$('#betStatsNote').textContent=''}if(loginLog){loginLog.loaded=false;++loginLog.serial;for(const id of ['#loginLogSummary','#loginLogChart','#loginLogRecent'])$(id).replaceChildren();$('#loginLogStatus').textContent=''}dashboardAt=0;homeExtrasAt=0;planLoaded=false;reportedShows=null;$('#planBalanceForm').hidden=true;$('#planBalanceFields').replaceChildren();$('#showRequests').replaceChildren();supporters=[];encouragements=[];stampDefinitions=[];resetAnalysis();planSettingsRequest=null;pendingGraduation=null;targets=[];targetState={};++targetRequestSerial;$('#targets').replaceChildren();todayPlan=null;activeLesson=null;renderActiveLesson();actorId='';if($('#stampDialog').open)$('#stampDialog').close();difficultOffset=0;difficultResolved.clear();$('#difficultSection').classList.remove('has-difficulties');$('#supporterList').replaceChildren();$('#activeSupporter').replaceChildren();++difficultSerial;$('#difficultList').replaceChildren();state=null;$('#loginPage').hidden=false;$('#app').hidden=true;$('#nav').hidden=true;$('#logout').hidden=true;$('#pageTitle').textContent='お子さまの学びと、つながる。'}
 function showApp(){$('#loginPage').hidden=true;$('#app').hidden=false;$('#nav').hidden=false;$('#logout').hidden=false;switchPage(page)}
 function switchPage(next) {
-  if (!['home','stats','talk','settings','post'].includes(next)) next = 'home';
+  if (!['home','stats','talk','settings','post','reports'].includes(next)) next = 'home';
   const changed = page !== next;
   if (changed) {
     $('#managerScroll').scrollTop = 0;
@@ -582,11 +599,12 @@ function switchPage(next) {
     if (page === 'settings') limitPinReturn = false;
   }
   page = next;
-  for (const name of ['home','stats','talk','settings','post']) $('#' + name + 'Page').hidden = name !== next;
+  for (const name of ['home','stats','talk','settings','post','reports']) $('#' + name + 'Page').hidden = name !== next;
   document.querySelectorAll('[data-page]').forEach(button => button.classList.toggle('active', button.dataset.page === next));
-  $('#pageTitle').textContent = ({home:'きょうの学習',stats:'分析・管理',talk:'スタンプ',settings:'保護者の設定',post:'投稿'})[next];
+  $('#pageTitle').textContent = ({home:'きょうの学習',stats:'分析・管理',talk:'スタンプ',settings:'保護者の設定',post:'投稿',reports:'レポート'})[next];
   if (!state) return;
   if (next === 'post') void renderPost();
+  if (next === 'reports') void openReports();
   if (next === 'stats') {
     void loadStatistics();
     if ($('#analysisBalance').open) { void loadPlanSettings(); void loadDailyLimit(); }
@@ -2373,6 +2391,112 @@ async function loadShowRequests() {
     if (actor === token) $('#showStatus').textContent = '「これ、みて！」を更新できませんでした。';
   }
 }
+
+// 2027-01-03：「レポート」。週次レポートのPDFを教科ごとのフォルダに分けて読む。
+// PDFはこのアプリ専用の保存先にあるので、SlackやDropboxが使えなくても読める。新しい分は、作られたときに自動で入る。
+const REPORT_API = API.replace('/chokomana-watch', '/chokomana-watch-reports');
+const REPORT_KINDS = [['kotoba','国語'],['zukei','算数'],['soroban','そろばん'],['plan','きょうやること'],['mimamori','親と学習・復習']];
+const REPORT_PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+let reports = { owner: '', rows: null, kind: 'kotoba', zoom: 100, serial: 0 }, reportPdfjs = null;
+const reportDate = date => new Intl.DateTimeFormat('ja-JP', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' }).format(new Date(date + 'T00:00:00Z'));
+const reportName = kind => REPORT_KINDS.find(([id]) => id === kind)[1];
+function loadReportPdfjs() {
+  return reportPdfjs ||= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = REPORT_PDFJS + 'pdf.min.js';
+    script.integrity = 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e';
+    script.crossOrigin = 'anonymous';
+    script.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = REPORT_PDFJS + 'pdf.worker.min.js'; resolve(window.pdfjsLib); };
+    script.onerror = () => { reportPdfjs = null; script.remove(); reject(Error('表示の部品を読み込めませんでした。')); };
+    document.head.append(script);
+  });
+}
+function closeReport() {
+  ++reports.serial;
+  $('#reportPages').replaceChildren();
+  $('#reportView').hidden = true;
+  $('#reportListBox').hidden = $('#reportFolders').hidden = false;
+}
+function drawReports() {
+  const rows = reports.rows || [];
+  $('#reportFolders').replaceChildren(...REPORT_KINDS.map(([kind, name]) => {
+    const button = textNode('button', '', ''), label = textNode('span', name);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(kind === reports.kind));
+    label.append(textNode('small', reports.rows ? rows.filter(row => row.kind === kind).length + '件' : '…'));
+    button.append(textNode('span', '📁'), label);
+    button.onclick = () => { reports.kind = kind; drawReports(); };
+    return button;
+  }));
+  $('#reportListTitle').textContent = reportName(reports.kind);
+  const own = rows.filter(row => row.kind === reports.kind).sort((a, b) => a.date < b.date ? 1 : -1);
+  $('#reportList').replaceChildren(...own.map(row => {
+    const button = textNode('button', reportDate(row.date) + 'までの週');
+    button.type = 'button';
+    button.onclick = () => showReport(row).catch(error);
+    return button;
+  }));
+  if (reports.rows) $('#reportStatus').textContent = own.length ? '' : 'レポートは、まだありません。';
+}
+async function openReports() {
+  const owner = token;
+  if (reports.owner !== owner) { closeReport(); reports = { ...reports, owner, rows: null, kind: 'kotoba' }; }
+  if (!$('#reportView').hidden) return;
+  if (!reports.rows) $('#reportStatus').textContent = '読み込んでいます…';
+  drawReports();
+  try {
+    const { rows } = await api('report_list', {}, REPORT_API);
+    if (token !== owner) return;
+    reports.rows = rows;
+    drawReports();
+  } catch (e) { if (token === owner && !reports.rows) $('#reportStatus').textContent = 'レポートの一覧を読み込めませんでした。' + e.message; }
+}
+function zoomReport(step) {
+  reports.zoom = Math.min(300, Math.max(100, reports.zoom + step));
+  for (const canvas of $('#reportPages').children) canvas.style.width = reports.zoom + '%';
+  $('#reportSmaller').disabled = reports.zoom <= 100;
+  $('#reportBigger').disabled = reports.zoom >= 300;
+}
+async function showReport(row) {
+  const serial = ++reports.serial, owner = token, current = () => serial === reports.serial && owner === token;
+  clearError();
+  $('#reportListBox').hidden = $('#reportFolders').hidden = true;
+  $('#reportView').hidden = false;
+  $('#reportViewTitle').textContent = reportName(row.kind) + '　' + reportDate(row.date) + 'までの週';
+  $('#reportFile').removeAttribute('href');
+  $('#reportPages').replaceChildren();
+  $('#reportViewStatus').textContent = '読み込んでいます…';
+  $('#managerScroll').scrollTop = 0;
+  zoomReport(0);
+  let pdf;
+  try {
+    const { url } = await api('report_open', { kind: row.kind, date: row.date }, REPORT_API);
+    if (!current()) return;
+    $('#reportFile').href = url;
+    const lib = await loadReportPdfjs();
+    pdf = await lib.getDocument({ url, isEvalSupported: false }).promise;
+    for (let number = 1; number <= pdf.numPages; number++) {
+      if (!current()) return;
+      const sheet = await pdf.getPage(number), size = sheet.getViewport({ scale: 1 });
+      // 拡大しても文字がぼやけない細かさ（横1600）で描く。
+      const viewport = sheet.getViewport({ scale: 1600 / size.width }), canvas = document.createElement('canvas');
+      canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+      canvas.style.width = reports.zoom + '%';
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', reportName(row.kind) + 'のレポート ' + number + 'ページ目');
+      await sheet.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+      if (!current()) return;
+      $('#reportPages').append(canvas);
+      $('#reportViewStatus').textContent = number < pdf.numPages ? number + ' / ' + pdf.numPages + 'ページ' : '';
+    }
+  } catch (e) {
+    if (current()) $('#reportViewStatus').textContent = $('#reportFile').hasAttribute('href')
+      ? 'この画面に表示できませんでした。「PDFを開く・保存」から読めます。' : 'レポートを開けませんでした。' + e.message;
+  } finally { void pdf?.destroy(); }
+}
+$('#reportBack').onclick = () => { closeReport(); void openReports(); $('#managerScroll').scrollTop = 0; };
+$('#reportSmaller').onclick = () => zoomReport(-50);
+$('#reportBigger').onclick = () => zoomReport(50);
 
 // 2026-12-24：「投稿」。その日に完了した学習からAIが投稿文の案を考え、日別に保存する（投稿はしない）。
 // 開かなかった日も、毎晩22:00に保存先で自動で作る。保護者が直した文は、自動では上書きしない。
