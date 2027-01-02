@@ -319,6 +319,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .guide .who{display:inline-block;margin-bottom:4px;padding:0 10px;border:1px solid var(--line);border-radius:999px;font-size:12px;font-weight:600;line-height:1.8;color:var(--muted);background:var(--paper)}
 .guide .child .who{background:var(--cream);border-color:var(--cream-line);color:var(--cream-ink)}
 .guide .parent .who{background:var(--green);border-color:var(--green);color:#fff}
+.guide .app .who{background:var(--mint);border-color:#c7d9c7;color:var(--green)}
 .guide-steps{list-style:none;margin:0;padding:0;counter-reset:step}
 .guide-steps li{position:relative;counter-increment:step;margin:0 0 24px 40px;padding:12px 14px;background:var(--paper);border-radius:14px}
 .guide-steps li::before{content:counter(step);position:absolute;left:-40px;top:12px;width:30px;height:30px;border-radius:50%;background:var(--mint);color:var(--green);font-weight:600;display:grid;place-items:center}
@@ -327,6 +328,7 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 .guide-def{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;margin:8px 0 0;font-size:13px;line-height:1.7}
 .guide-def dt{align-self:start;padding:0 10px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--muted);font-weight:600;white-space:nowrap}
 .guide-def dd{margin:0;color:var(--ink)}
+.guide-def.stack{grid-template-columns:minmax(0,1fr);gap:2px}.guide-def.stack dt{justify-self:start}.guide-def.stack dd{margin-bottom:8px}
 .guide-notes{display:grid;gap:8px;margin-top:16px}
 .guide-notes>div{padding:10px 14px;border-radius:12px;background:var(--paper);font-size:13px;line-height:1.7;color:var(--muted)}
 .guide-notes b{display:block;font-size:14px;color:var(--ink)}
@@ -641,11 +643,11 @@ if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',attach,{once:t
 
 <div data-guide-panel="day" hidden>
 <div class="card guide-card"><h3>1日の流れ</h3>
-<p class="guide-lead">子どもは夕方までに自分の分を終え、夕方は親子で「親と学習」に集中します。時間はみまもりの設定で変えられます。</p>
+<p class="guide-lead">子どもは夕方までに、自分でやる分を終えます。夕方は親子で、「親と学習しようリスト」と、はじめての単元を一緒にやります。時間はみまもりの設定で変えられます。</p>
 <ol class="guide-day">
-<li class="child"><time>朝<br>6:00〜</time><div><span class="who">子ども（1人で）</span><b>「きょうやること」を上から進める</b><small>復習が先頭です。朝のゴールデンタイムにログインすると、ログインのメダルが3倍になります。</small></div></li>
-<li class="child"><time>夕方<br>まで</time><div><span class="who">子ども（1人で）</span><b>自分でやる分を終える</b><small>予定の学習が1日の目安の時間に届いたら、その日は達成です。残りは次の学習日に回ります。</small></div></li>
-<li class="parent"><time>夕方<br>30〜45分</time><div><span class="who">親子で</span><b>「親と学習しようリスト」を一緒に解く</b><small>はじめての単元（1日1〜2つ）も、このとき一緒にやります。終わったら「一緒にやった」を押します。</small></div></li>
+<li class="child"><time>朝<br>6:00〜</time><div><span class="who">子ども（1人で）</span><b>「きょうやること」を上から進める</b><small>復習が先頭です。はじめての単元は、開くと「親と一緒にやりましょう」と出るので、夕方に回します。朝のゴールデンタイムにログインすると、ログインのメダルが3倍になります。</small></div></li>
+<li class="child"><time>夕方<br>まで</time><div><span class="who">子ども（1人で）</span><b>自分でやる分を終える</b><small>はじめての単元は残しておきます。予定の学習が1日の目安の時間に届いたら、その日は達成です。残りは次の学習日に回ります。</small></div></li>
+<li class="parent"><time>夕方<br>30〜45分</time><div><span class="who">親子で</span><b>「親と学習しようリスト」と、はじめての単元を一緒にやる</b><dl class="guide-def stack"><dt>リスト</dt><dd>まちがえた問題を一緒に解きます。終わったら「一緒にやった」を押します。</dd><dt>はじめての単元</dt><dd>「きょうやること」に1日1〜2つ入ります。親と一緒に1回目をやり、次の学習日に子どもが1人で2回目をやります。</dd></dl></div></li>
 <li class="app"><time>20:00<br>〜6:00</time><div><span class="who">アプリ</span><b>おやすみモード</b><small>アプリは使えません。1日10時間の睡眠を優先します。</small></div></li>
 </ol></div>
 <div class="card guide-card"><h3>親が教えるときの3つ</h3>
